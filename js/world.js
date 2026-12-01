@@ -1,0 +1,1283 @@
+// The mock world: a procedurally laid-out patch of ground (river, park,
+// fields, a town), six Mu's and three PTZ security cameras, a ground team on
+// TAK, a convoy, people to be found, persistent tasks, and a small
+// simulator that runs it all and raises alerts. Nothing here talks to
+// zenoh; it stands in for what SpiriSynq would deliver.
+//
+// Robots have a kind: "mu" (flies) or "ptz" (a fixed pan/tilt/zoom camera).
+// Both are robots: they can be selected, remoted into, and back tasks.
+
+(function () {
+  const { rng, clamp, angDiff, dist, D2R } = GCS.util;
+  const R = rng(7);
+  const rand = (a, b) => a + (b - a) * R();
+
+  const W = (GCS.world = {
+    t: 0,
+    bounds: { x0: -600, x1: 600, y0: -450, y1: 450 },
+    home: { x: -200, y: 40 },
+    robots: [],
+    people: [],
+    tak: [],
+    cars: [],
+    detections: [],
+    markers: [],
+    alerts: [],
+    areas: [],
+    chargeRate: 0.8, // %/s on the pad: mocked ~10x fast so rotation shows
+  });
+
+  // ---- Terrain ----------------------------------------------------------
+
+  const riverY = (x) => -140 + 55 * Math.sin(x / 170) + 20 * Math.sin(x / 53 + 1);
+  W.riverY = riverY;
+
+  // A polyline widened into a polygon.
+  function ribbon(line, w) {
+    const L = [];
+    const Rt = [];
+    for (let i = 0; i < line.length; i++) {
+      const a = line[Math.max(0, i - 1)];
+      const b = line[Math.min(line.length - 1, i + 1)];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const n = Math.hypot(dx, dy) || 1;
+      const nx = -dy / n;
+      const ny = dx / n;
+      L.push([line[i][0] + (nx * w) / 2, line[i][1] + (ny * w) / 2]);
+      Rt.push([line[i][0] - (nx * w) / 2, line[i][1] - (ny * w) / 2]);
+    }
+    return L.concat(Rt.reverse());
+  }
+
+  const riverLine = [];
+  for (let x = -720; x <= 720; x += 20) riverLine.push([x, riverY(x)]);
+  W.riverLine = riverLine;
+
+  const rect = (x0, y0, x1, y1) => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+
+  // Flat ground layers, drawn in this order on the map and in the camera.
+  W.ground = [];
+  W.ground.push({ kind: "park", pts: rect(-600, -100, -92, 108) });
+  W.ground.push({ kind: "yard", pts: rect(-600, 128, -92, 450) });
+  W.ground.push({ kind: "lot", pts: rect(-68, 128, 600, 450) });
+  const fieldCols = ["field0", "field1", "field2"];
+  let fi = 0;
+  for (const [x0, x1] of [
+    [-600, -360],
+    [-350, -92],
+    [-68, 160],
+    [175, 400],
+    [412, 600],
+  ]) {
+    W.ground.push({ kind: fieldCols[fi++ % 3], pts: rect(x0, -450, x1, -308) });
+    W.ground.push({ kind: fieldCols[fi++ % 3], pts: rect(x0, -292, x1, -238) });
+  }
+  W.ground.push({ kind: "river", pts: ribbon(riverLine, 46) });
+
+  W.roads = [
+    [[-80, -450], [-80, 450]],
+    [[-600, 120], [600, 120]],
+    [[260, 120], [260, 450]],
+    [[-80, 300], [600, 300]],
+    [[-600, -300], [600, -300]],
+  ];
+  for (const line of W.roads) W.ground.push({ kind: "road", pts: ribbon(line, 10), line });
+  W.ground.push({ kind: "pad", pts: rect(W.home.x - 16, W.home.y - 16, W.home.x + 16, W.home.y + 16) });
+
+  // Buildings: a town NE of the crossroads, houses NW.
+  W.buildings = [];
+  function lots(x0, x1, y0, y1, step, size, height) {
+    for (let x = x0 + step / 2; x < x1 - step / 3; x += step) {
+      for (let y = y0 + step / 2; y < y1 - step / 3; y += step) {
+        if (R() < 0.16) continue;
+        W.buildings.push({
+          x: x + rand(-3, 3),
+          y: y + rand(-3, 3),
+          w: rand(size[0], size[1]),
+          d: rand(size[0], size[1]),
+          h: height(x, y),
+          tone: Math.floor(R() * 4),
+        });
+      }
+    }
+  }
+  const tall = (x, y) => clamp(8 + rand(0, 24) * Math.exp(-Math.hypot(x - 120, y - 210) / 260), 6, 34);
+  lots(-62, 250, 132, 292, 36, [16, 26], tall);
+  lots(272, 600, 132, 292, 36, [16, 26], tall);
+  lots(-62, 250, 312, 450, 36, [14, 24], tall);
+  lots(272, 600, 312, 450, 36, [14, 24], () => rand(6, 14));
+  lots(-596, -96, 132, 450, 30, [9, 13], () => rand(5, 8));
+
+  // Trees: park clusters, river banks, gardens.
+  W.trees = [];
+  const tree = (x, y) => W.trees.push({ x, y, h: rand(7, 15), r: rand(2.5, 5) });
+  for (let c = 0; c < 9; c++) {
+    const cx = rand(-560, -130);
+    const cy = rand(-80, 90);
+    if (Math.hypot(cx - W.home.x, cy - W.home.y) < 60) continue;
+    for (let i = 0; i < 14; i++) tree(cx + rand(-30, 30), cy + rand(-24, 24));
+  }
+  for (let x = -590; x < 590; x += rand(14, 34)) {
+    if (Math.abs(x + 80) < 20) continue;
+    tree(x, riverY(x) + (R() < 0.5 ? 1 : -1) * rand(28, 40));
+  }
+  for (let i = 0; i < 70; i++) {
+    const x = rand(-590, -100);
+    const y = rand(135, 445);
+    if (W.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 4 && Math.abs(b.y - y) < b.d / 2 + 4)) continue;
+    if (Math.abs(y - 300) < 10) continue;
+    tree(x, y);
+  }
+
+  // ---- Robots -----------------------------------------------------------
+
+  const COLORS = ["#4cc3ff", "#b38cff", "#ff9b5e", "#5bd6b0", "#f2d14b", "#ff6fa8", "#a9c1d6", "#d8c79a", "#9fd3c7", "#e7e7e7", "#8fe36a"];
+
+  function robot(id, o) {
+    const r = {
+      id,
+      name: id,
+      kind: "mu",
+      color: COLORS[W.robots.length],
+      x: 0,
+      y: 0,
+      alt: 0,
+      hdg: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      battery: 100,
+      drain: 0.06,
+      link: 100,
+      mode: "LOITER",
+      task: "",
+      mission: null, // { name, path, idx, alt, loop, speed }
+      hold: null,
+      target: null,
+      orbit: null,
+      look: null, // { x, y }: keep the camera on this point
+      area: null, // id of the task it backs
+      role: null, // its part in that command
+      controller: null, // null (autonomous), "OP-1" (you), or another operator
+      gimbal: -30,
+      zoom: 1,
+      flags: {},
+      trail: [],
+      trailT: 0,
+      home: { x: W.home.x, y: W.home.y },
+      ...o,
+    };
+    if (!r.hold) r.hold = { x: r.x, y: r.y, alt: r.alt };
+    W.robots.push(r);
+    return r;
+  }
+
+  const riverRun = riverLine.filter(([x]) => x > -580 && x < 580).map(([x, y]) => [x, y + 6]);
+
+  // mu-1 and mu-2 start on tasks (seeded at the bottom of the file).
+  robot("mu-1", {
+    x: -545,
+    y: -430,
+    alt: 60,
+    hdg: Math.PI / 2,
+    battery: 82,
+    gimbal: -80,
+  });
+  robot("mu-2", {
+    x: 0,
+    y: 140,
+    alt: 40,
+    hdg: Math.PI / 2,
+    battery: 64,
+    gimbal: -35,
+  });
+  robot("mu-3", {
+    mode: "ORBIT",
+    x: -45,
+    y: riverY(-80) + 30,
+    alt: 40,
+    hdg: Math.PI * 1.25,
+    battery: 33,
+    drain: 0.1,
+    gimbal: -40,
+  });
+  robot("mu-4", {
+    x: -80,
+    y: -335,
+    alt: 35,
+    battery: 71,
+    gimbal: -38,
+  });
+  // HAWK-2 is flying mu-5 by hand, searching the river.
+  robot("mu-5", {
+    task: "Search · river (by hand)",
+    mode: "MANUAL",
+    controller: "HAWK-2",
+    x: -560,
+    y: riverY(-560),
+    alt: 28,
+    hdg: Math.PI / 2,
+    battery: 55,
+    gimbal: -48,
+    hand: { path: riverRun.concat(riverRun.slice().reverse()), idx: 1, alt: 28, loop: true, speed: 6 },
+  });
+  robot("mu-6", {
+    mode: "LANDED",
+    x: W.home.x + 8,
+    y: W.home.y + 2,
+    alt: 0,
+    battery: 100,
+    gimbal: -10,
+  });
+
+  // PTZ cameras: fixed, mains-powered, wired. alt is mount height.
+  const ptz = (id, o) =>
+    robot(id, {
+      kind: "ptz",
+      mode: "SCAN",
+      battery: 100,
+      drain: 0,
+      gimbal: -15,
+      power: "mains",
+      ...o,
+      scanBase: o.hdg,
+    });
+  ptz("cam-bridge", { task: "Pole camera · bridge", x: -112, y: riverY(-112) + 42, alt: 9, hdg: Math.PI * 0.6 });
+  ptz("cam-town", { task: "Roof camera · town square", x: 118, y: 212, alt: 32, hdg: Math.PI * 1.0, gimbal: -25 });
+  ptz("cam-park", { task: "Pole camera · park", x: -430, y: 100, alt: 8, hdg: Math.PI * 0.85 });
+
+  // Spares on the pad, charged, for new tasks.
+  robot("mu-7", { mode: "LANDED", task: "Landed · spare", x: W.home.x - 8, y: W.home.y - 6, alt: 0, battery: 100, gimbal: -10 });
+  robot("mu-8", { mode: "LANDED", task: "Landed · spare", x: W.home.x + 2, y: W.home.y - 10, alt: 0, battery: 96, gimbal: -10 });
+
+  W.robot = (id) => W.robots.find((r) => r.id === id) ?? null;
+  W.mobile = (r) => r.kind !== "ptz";
+
+  // ---- Other things in the world ----------------------------------------
+
+  // A convoy driving a loop of roads (mu-4 escorts it, on TK-4).
+  W.cars.push({
+    id: "convoy",
+    x: -80,
+    y: -300,
+    hdg: 0,
+    speed: 8,
+    idx: 1,
+    path: [[-80, -300], [-80, 120], [260, 120], [260, 300], [-80, 300], [-80, 120], [-80, -300], [400, -300], [400, -310], [-80, -310]],
+  });
+
+  // Dev: street traffic, the worst case for visual noise. Every car a camera
+  // sees becomes its own detection and alert (a city at rush hour):
+  // traffic in both lanes of every road, and cars parked along the town's
+  // curbs. Off by default; "Dev: traffic flood" in the palette.
+  W.traffic = [];
+  W.trafficOn = false;
+  function makeTraffic() {
+    const T = rng(99);
+    const tr = (a, b) => a + (b - a) * T();
+    const out = [];
+    let n = 0;
+    const id = () => `V-${String(++n).padStart(3, "0")}`;
+    const near = (v, xs) => xs.some((c) => Math.abs(v - c) < 9);
+    for (const [ri, [[ax, ay], [bx, by]]] of W.roads.entries()) {
+      const L = Math.hypot(bx - ax, by - ay);
+      const ux = (bx - ax) / L;
+      const uy = (by - ay) / L;
+      // Moving: both directions, one lane each, driving on the right.
+      for (const dir of [1, -1]) {
+        const lane = { speed: tr(7, 13), seed: tr(0, 100) };
+        for (let s = tr(0, 20); s < L; s += tr(12, 36)) out.push({ id: id(), road: ri, ax, ay, ux, uy, L, s, dir, off: 1.8, lane, moving: true });
+      }
+      // Parked: both curbs, in town only (north of y=120, east of x=-80).
+      for (const side of [1, -1]) {
+        for (let s = 3; s < L; s += 6.5) {
+          const x = ax + ux * s + uy * side * 4.1;
+          const y = ay + uy * s - ux * side * 4.1;
+          // Not in the town, at a crossing, or a gap at the curb.
+          const crossing = ux ? near(x, [-80, 260]) : near(y, [120, 300]);
+          if (x < -78 || y < 122 || crossing || T() < 0.2) continue;
+          out.push({ id: id(), road: ri, ax, ay, ux, uy, L, s, dir: side, off: 4.1, moving: false });
+        }
+      }
+    }
+    for (const c of out) placeCar(c);
+    return out;
+  }
+  function placeCar(c) {
+    // dir +1 runs a→b with its lane on the right of that, -1 the other way.
+    c.x = c.ax + c.ux * c.s + c.uy * c.dir * c.off;
+    c.y = c.ay + c.uy * c.s - c.ux * c.dir * c.off;
+    c.hdg = Math.atan2(c.ux * c.dir, c.uy * c.dir);
+  }
+  function stepTraffic(dt) {
+    for (const c of W.traffic) {
+      if (!c.moving) continue;
+      // Stop-and-go, shared by the whole lane so nobody drives through anyone.
+      const v = c.lane.speed * clamp(0.35 + 0.9 * Math.sin(W.t * 0.12 + c.lane.seed), 0, 1);
+      c.s = (((c.s + c.dir * v * dt) % c.L) + c.L) % c.L;
+      placeCar(c);
+    }
+  }
+  W.setTraffic = (on) => {
+    W.trafficOn = on;
+    W.traffic = on ? makeTraffic() : [];
+    if (!on) for (const d of W.detections.filter((x) => x.car)) W.removeMark(d);
+    GCS.emit?.("traffic", on);
+    return W.traffic.length;
+  };
+  if (localStorage.getItem("gcs-traffic") === "1") W.setTraffic(true);
+
+  // A two-person ground team, sharing positions over TAK.
+  for (const [i, name] of ["VIPER-1", "VIPER-2"].entries()) {
+    W.tak.push({ id: name, x: -480 + i * 6, y: 124, hdg: Math.PI / 2, dir: 1, speed: 1.5, color: "#3ee0e0" });
+  }
+
+  // Things a robot can be told to follow: vehicles, TAK contacts, people
+  // the cameras have detected, and other drones.
+  W.trackables = () => [
+    ...W.cars.map((c) => ({ ref: c.id, kind: "Vehicle", name: c.id === "convoy" ? "Convoy" : c.id, obj: c })),
+    ...W.tak.map((t) => ({ ref: t.id, kind: "TAK contact", name: t.id, obj: t })),
+    ...W.detections.map((d) => ({ ref: d.id, kind: "Detection", name: `${d.kind} ${d.id}`, obj: d })),
+    ...W.robots.filter((r) => r.kind === "mu").map((r) => ({ ref: r.id, kind: "Robot", name: r.name, obj: r })),
+  ];
+  W.trackable = (ref) => W.trackables().find((t) => t.ref === ref)?.obj ?? null;
+  W.trackableName = (ref) => W.trackables().find((t) => t.ref === ref)?.name ?? ref;
+  W.trackableNear = (x, y, within = 60) =>
+    W.trackables()
+      .map((t) => ({ ...t, d: Math.hypot(t.obj.x - x, t.obj.y - y) }))
+      .filter((t) => t.d < within)
+      .sort((p, q) => p.d - q.d)[0] ?? null;
+  // Where a follower sits: behind and a little to the side.
+  function followSpot(o) {
+    const h = o.hdg ?? 0;
+    return { x: o.x - Math.sin(h) * 30 + Math.cos(h) * 8, y: o.y - Math.cos(h) * 30 - Math.sin(h) * 8 };
+  }
+  W.followSpot = followSpot;
+
+  // People who aren't on TAK, for the robots to find.
+  W.people.push({ id: "p1", x: -330, y: riverY(-330) + 31, hdg: 0, wander: 0.6, clothes: [180, 60, 50] });
+  W.people.push({ id: "p2", x: -255, y: -372, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
+  W.people.push({ id: "p3", x: 430, y: 214, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
+
+  // ---- Alerts -----------------------------------------------------------
+
+  let alertSeq = 0;
+  // One alert per owner per key until the key is cleared (hysteresis). The
+  // owner is a robot or a task.
+  W.alert = function (owner, level, key, text, where) {
+    if (owner && owner.flags[key]) return null;
+    if (owner) owner.flags[key] = true;
+    const isRobot = owner && W.robots.includes(owner);
+    const a = {
+      id: ++alertSeq,
+      robot: isRobot ? owner.id : null,
+      area: owner && !isRobot ? owner.id : null,
+      level,
+      text,
+      t: W.t,
+      acked: false,
+      where: where ?? (owner ? anchor(owner) : null),
+    };
+    W.alerts.unshift(a);
+    GCS.emit("alert", a);
+    return a;
+  };
+  const anchor = (o) => (o.geom ? W.areaAnchor(o) : { x: o.x, y: o.y });
+
+  // ---- Tasks -----------------------------------------------------
+  //
+  // A persistent action on a place, backed by a group of robots:
+  //   watch   a point, kept under continuous observation
+  //   patrol  a line, flown back and forth
+  //   survey  an area, covered once in lanes (finishes)
+  //   follow  a moving object (the convoy, a TAK team), kept in view
+  // In the UI these are all just "tasks": ongoing commands with robots.
+  // Drones take turns: one on station, the rest ready or charging; before the
+  // one on station runs low, the best-charged spare flies out to relieve it,
+  // and it goes home to charge once relieved. PTZ cameras in the group point
+  // at it whenever it's in their range.
+  //
+  // `keep`: "until removed" stays after finishing; "until done" removes itself.
+
+  let areaSeq = 0;
+  const KIND_NAME = { watch: "Point watch", patrol: "Line patrol", survey: "Area survey", follow: "Follow" };
+
+  W.addArea = function ({ kind, geom, robots, keep, name }) {
+    const a = {
+      id: `TK-${++areaSeq}`,
+      kind,
+      name: name ?? KIND_NAME[kind],
+      geom,
+      robots: [],
+      keep: keep ?? (kind === "survey" ? "until done" : "until removed"),
+      relieveAt: 30,
+      alt: kind === "survey" ? 60 : kind === "follow" ? 35 : 40,
+      created: W.t,
+      flags: {},
+      status: "",
+      done: false,
+      progress: 0,
+    };
+    if (kind === "survey") a.lanes = lanes(geom.pts, 40);
+    W.areas.push(a);
+    for (const r of robots) W.assign(r, a);
+    GCS.emit("areas");
+    return a;
+  };
+
+  W.area = (id) => W.areas.find((a) => a.id === id) ?? null;
+
+  W.assign = function (r, a) {
+    if (r.area === a.id) return;
+    if (r.area) W.unassign(r);
+    r.area = a.id;
+    r.role = r.kind === "ptz" ? "camera" : r.alt > 0.2 ? "ready" : "charging";
+    r.look = null;
+    a.robots.push(r.id);
+    GCS.emit("areas");
+  };
+
+  W.unassign = function (r, quiet) {
+    const a = W.area(r.area);
+    if (a) a.robots = a.robots.filter((id) => id !== r.id);
+    r.area = null;
+    r.role = null;
+    r.look = null;
+    if (r.kind === "ptz") {
+      r.mode = "SCAN";
+    } else if (!quiet && r.controller == null && r.alt > 0.2) {
+      r.mode = "LOITER";
+      r.hold = { x: r.x, y: r.y, alt: r.alt };
+      r.task = "Holding · released";
+    }
+    GCS.emit("areas");
+  };
+
+  W.removeArea = function (a) {
+    for (const id of [...a.robots]) W.unassign(W.robot(id));
+    W.areas = W.areas.filter((x) => x !== a);
+    GCS.emit("areas");
+  };
+
+  // Change a task's shape (moved point, edited line or polygon, new target).
+  // Robots on it pick up the new shape where they are.
+  W.reshapeArea = function (a, geom) {
+    a.geom = geom;
+    if (a.kind === "survey") {
+      a.lanes = lanes(geom.pts, 40);
+      a.laneIdx = 0;
+      a.progress = 0;
+      a.done = false;
+    }
+    for (const id of a.robots) {
+      const r = W.robot(id);
+      if (r.controller) continue;
+      if (r.role === "station") dispatch(r, a, "relief");
+    }
+    GCS.emit("areas");
+  };
+
+  // Paused: robots hold where they are, nobody rotates, no coverage alerts.
+  W.pauseArea = function (a) {
+    a.paused = true;
+    for (const id of a.robots) {
+      const r = W.robot(id);
+      if (r.kind !== "mu" || r.controller || r.alt < 0.2) continue;
+      if (r.role === "station" || r.role === "relief") {
+        r.mode = "LOITER";
+        r.hold = { x: r.x, y: r.y, alt: r.alt };
+        r.task = `${a.id} · paused`;
+      }
+    }
+    GCS.emit("areas");
+  };
+  W.resumeArea = function (a) {
+    a.paused = false;
+    a.created = W.t;
+    for (const id of a.robots) {
+      const r = W.robot(id);
+      if (r.kind === "mu" && !r.controller && (r.role === "station" || r.role === "relief")) dispatch(r, a, "relief");
+    }
+    GCS.emit("areas");
+  };
+
+  // Points on the map: markers we published (to TAK) and detections.
+  let markSeq = 0;
+  W.addMarker = function (x, y, by, label) {
+    const id = `MK-${++markSeq}`;
+    const m = { id, x, y, label: label ?? id, by, t: W.t };
+    W.markers.push(m);
+    return m;
+  };
+  W.mark = (id) => W.markers.find((m) => m.id === id) ?? W.detections.find((d) => d.id === id) ?? null;
+  W.isDetection = (m) => !!m && m.subject !== undefined;
+  W.removeMark = function (m) {
+    W.markers = W.markers.filter((x) => x !== m);
+    if (W.isDetection(m)) {
+      W.detections = W.detections.filter((x) => x !== m);
+      // Don't immediately re-detect what was dismissed.
+      dismissed.set(m.subject, W.t);
+      detOf.delete(m.subject);
+    }
+    // A task following it becomes a watch on where it was last seen.
+    for (const a of W.areas) {
+      if (a.geom.type !== "object" || a.geom.ref !== m.id) continue;
+      a.kind = "watch";
+      a.name = `Watch · last seen ${m.id}`;
+      W.reshapeArea(a, { type: "point", x: m.x, y: m.y });
+    }
+  };
+  const dismissed = new Map();
+
+  W.areaAnchor = function (a) {
+    const g = a.geom;
+    if (g.type === "point") return { x: g.x, y: g.y };
+    if (g.type === "object") {
+      const o = W.trackable(g.ref);
+      return o ? { x: o.x, y: o.y } : { x: 0, y: 0 };
+    }
+    if (g.type === "line") return { x: g.pts[0][0], y: g.pts[0][1] };
+    const n = g.pts.length;
+    return { x: g.pts.reduce((s, p) => s + p[0], 0) / n, y: g.pts.reduce((s, p) => s + p[1], 0) / n };
+  };
+
+  // Nearest point of a task's geometry to (x, y).
+  function nearestOn(a, x, y) {
+    const g = a.geom;
+    if (g.type === "point") return { x: g.x, y: g.y };
+    if (g.type === "object") return W.areaAnchor(a);
+    const pts = g.type === "area" || g.closed ? g.pts.concat([g.pts[0]]) : g.pts;
+    let best = null;
+    let bd = Infinity;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[i + 1];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const p = { x: ax + dx * t, y: ay + dy * t };
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) {
+        bd = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+  W.nearestOn = nearestOn;
+
+  // Lawnmower lanes across a polygon, west-east, `step` metres apart.
+  function lanes(pts, step) {
+    const ys = pts.map((p) => p[1]);
+    const out = [];
+    let flip = false;
+    for (let y = Math.min(...ys) + step / 2; y < Math.max(...ys); y += step) {
+      const xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const [ax, ay] = pts[i];
+        const [bx, by] = pts[(i + 1) % pts.length];
+        if ((ay <= y && by > y) || (by <= y && ay > y)) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+      }
+      if (xs.length < 2) continue;
+      const x0 = Math.min(...xs);
+      const x1 = Math.max(...xs);
+      out.push(...(flip ? [[x1, y], [x0, y]] : [[x0, y], [x1, y]]));
+      flip = !flip;
+    }
+    return out;
+  }
+
+  const ROLE_TASK = {
+    station: (a) => `${a.id} · ${{ watch: "on station", patrol: "patrolling", survey: "surveying", follow: "following" }[a.kind]}`,
+    relief: (a) => `${a.id} · relief en route`,
+    returning: (a) => `${a.id} · returning to charge`,
+    charging: (a) => `${a.id} · charging`,
+    ready: (a) => `${a.id} · ready`,
+    camera: (a) => `${a.id} · watching`,
+    "out of range": (a) => `${a.id} · out of range`,
+  };
+
+  function setRole(r, a, role) {
+    r.role = role;
+    r.task = ROLE_TASK[role](a);
+  }
+
+  // Put a drone to work on station.
+  function station(r, a) {
+    setRole(r, a, "station");
+    if (a.kind === "watch") {
+      r.mode = "ORBIT";
+      r.orbit = { x: a.geom.x, y: a.geom.y, r: 35, alt: a.alt };
+    } else if (a.kind === "patrol") {
+      const pts = a.geom.pts;
+      r.mode = "PATROL";
+      // A closed perimeter goes round; an open line goes back and forth.
+      const path = a.geom.closed ? pts : pts.concat(pts.slice(0, -1).reverse().slice(0, -1));
+      const near = path.reduce((b, p, i) => (Math.hypot(p[0] - r.x, p[1] - r.y) < Math.hypot(path[b][0] - r.x, path[b][1] - r.y) ? i : b), 0);
+      r.route = { path, idx: near, alt: a.alt, loop: true, speed: 8 };
+    } else if (a.kind === "follow") {
+      r.mode = "FOLLOW";
+      r.track = a.geom.ref;
+      r.trackAlt = a.alt;
+    } else {
+      r.mode = "SURVEY";
+      r.route = { path: a.lanes, idx: a.laneIdx ?? 0, alt: a.alt, loop: false, speed: 9 };
+    }
+  }
+
+  function dispatch(r, a, role) {
+    setRole(r, a, role);
+    if (a.kind === "follow") {
+      // A moving target: chase it rather than fly to where it was.
+      r.mode = "FOLLOW";
+      r.track = a.geom.ref;
+      r.trackAlt = a.alt;
+      return;
+    }
+    const target = a.kind === "survey" && a.lanes.length ? { x: a.lanes[a.laneIdx ?? 0][0], y: a.lanes[a.laneIdx ?? 0][1] } : nearestOn(a, r.x, r.y);
+    r.mode = "GUIDED";
+    r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true };
+  }
+
+  function stepArea(a) {
+    const members = a.robots.map(W.robot).filter(Boolean);
+    const drones = members.filter((r) => r.kind === "mu" && r.controller == null);
+    const cams = members.filter((r) => r.kind === "ptz" && r.controller == null);
+
+    for (const c of cams) {
+      if (a.kind === "survey") {
+        setRole(c, a, "out of range");
+        c.look = null;
+        continue;
+      }
+      const p = nearestOn(a, c.x, c.y);
+      if (Math.hypot(p.x - c.x, p.y - c.y) < 320) {
+        setRole(c, a, "camera");
+        c.look = p;
+        c.mode = "TRACK";
+      } else {
+        setRole(c, a, "out of range");
+        c.look = null;
+        c.mode = "SCAN";
+      }
+    }
+
+    // Survey progress, kept on the command so a relief carries on the lanes.
+    let onStation = drones.filter((r) => r.role === "station");
+    if (a.kind === "survey") {
+      const s = onStation[0];
+      if (s) a.laneIdx = s.route.idx;
+      a.progress = a.lanes.length ? (a.laneIdx ?? 0) / a.lanes.length : 1;
+      if (s && s.route.idx >= a.lanes.length - 1 && Math.hypot(s.x - a.lanes.at(-1)[0], s.y - a.lanes.at(-1)[1]) < 6) {
+        a.done = true;
+        a.progress = 1;
+      }
+    }
+    if (a.paused) {
+      a.status = "Paused";
+      a.covered = true;
+      return;
+    }
+    if (a.done) {
+      for (const r of drones) if (r.role === "station" || r.role === "relief") (setRole(r, a, "returning"), (r.mode = "RTL"));
+      a.status = "Complete";
+      W.alert(a, "info", "done", `${a.name} complete`);
+      if (a.keep === "until done") {
+        W.removeArea(a);
+        GCS.emit("toast", `${a.id} ${a.name.toLowerCase()} complete · removed`);
+      }
+      return;
+    }
+
+    // Roles move on.
+    const covered = onStation.length > 0 || drones.some((r) => r.role === "relief");
+    for (const r of drones) {
+      if (r.role === "relief" || (r.role === "station" && r.mode === "GUIDED")) {
+        const o = a.kind === "follow" && W.trackable(a.geom.ref);
+        const p = a.kind === "survey" ? { x: r.target.x, y: r.target.y } : o ? followSpot(o) : nearestOn(a, r.x, r.y);
+        if (Math.hypot(p.x - r.x, p.y - r.y) < 25) {
+          for (const o of onStation) if (o !== r) (setRole(o, a, "returning"), (o.mode = "RTL"));
+          station(r, a);
+        }
+      } else if (r.role === "returning" && r.mode === "LANDED") setRole(r, a, "charging");
+      else if (r.role === "charging" && r.battery >= 95) setRole(r, a, "ready");
+      else if (covered && (r.role === "ready" || r.role === "charging") && r.alt > 0.2 && r.mode !== "RTL" && r.mode !== "GUIDED") {
+        // A spare that's flying (released, or just joined) heads home, once
+        // someone else has it covered.
+        setRole(r, a, "returning");
+        r.mode = "RTL";
+      }
+    }
+    onStation = drones.filter((r) => r.role === "station");
+    const relief = drones.find((r) => r.role === "relief");
+
+    // Who could go next: ready first, then charged enough, best battery.
+    const spares = drones
+      .filter((r) => ["ready", "charging"].includes(r.role) && r.battery >= (r.role === "ready" ? 50 : 70))
+      .sort((p, q) => q.battery - p.battery);
+
+    const cur = onStation[0];
+    if (!cur && !relief && drones.length) {
+      // Nobody on it: the best robot available goes, even half-charged;
+      // one already flying (and charged enough) before one on the pad.
+      const anchorPt = W.areaAnchor(a);
+      const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - Math.hypot(r.x - anchorPt.x, r.y - anchorPt.y) / 20;
+      const any = drones.filter((r) => r.battery > 35).sort((p, q) => score(q) - score(p))[0];
+      if (any) dispatch(any, a, "relief");
+    } else if (cur && !relief && cur.battery < a.relieveAt && drones.length > 1) {
+      const next = spares[0];
+      if (next) {
+        dispatch(next, a, "relief");
+        W.alert(a, "info", `relief-${cur.id}-${Math.floor(W.t)}`, `${next.name} relieving ${cur.name} (${Math.round(cur.battery)}%)`);
+      }
+    }
+    if (cur && cur.battery < 15) {
+      setRole(cur, a, "returning");
+      cur.mode = "RTL";
+      W.alert(a, "warn", `gap-${Math.floor(W.t / 30)}`, `${cur.name} left with no relief: coverage gap`);
+    }
+
+    // Status line and coverage.
+    const st = drones.find((r) => r.role === "station");
+    const rel = drones.find((r) => r.role === "relief");
+    const watchingCams = cams.filter((c) => c.role === "camera");
+    const parts = [];
+    if (st) parts.push(`${st.name} on station (${Math.round(st.battery)}%)`);
+    if (rel) parts.push(`${rel.name} en route`);
+    if (watchingCams.length) parts.push(watchingCams.map((c) => c.name).join(", "));
+    if (a.kind === "survey") parts.push(`${Math.round(a.progress * 100)}%`);
+    a.covered = !!st || watchingCams.length > 0;
+    a.status = parts.length ? parts.join(" · ") : "NOT COVERED";
+    if (!a.covered && W.t - a.created > 15) W.alert(a, "warn", "uncovered", `${a.name} not covered`);
+    if (a.covered) a.flags.uncovered = false;
+  }
+
+  // ---- Simulation -------------------------------------------------------
+
+  // Fly toward a point, easing in; returns the remaining horizontal distance.
+  function flyToward(r, tx, ty, talt, speed, dt) {
+    const dx = tx - r.x;
+    const dy = ty - r.y;
+    const d = Math.hypot(dx, dy);
+    const want = Math.min(speed, d * 0.7);
+    const wx = d > 0.01 ? (dx / d) * want : 0;
+    const wy = d > 0.01 ? (dy / d) * want : 0;
+    approachVelocity(r, wx, wy, dt, 5);
+    r.vz = clamp(talt - r.alt, -3, 3);
+    if (d > 3) turnToward(r, Math.atan2(dx, dy), dt);
+    return d;
+  }
+
+  function approachVelocity(r, wx, wy, dt, accel) {
+    const ax = wx - r.vx;
+    const ay = wy - r.vy;
+    const a = Math.hypot(ax, ay);
+    const step = accel * dt;
+    const k = a > step && a > 0 ? step / a : 1;
+    r.vx += ax * k;
+    r.vy += ay * k;
+  }
+
+  function turnToward(r, h, dt, rate = 1.8) {
+    const d = angDiff(r.hdg, h);
+    r.hdg += clamp(d, -rate * dt, rate * dt);
+  }
+
+  function aimAt(r, p, dt, rate = 1.5) {
+    turnToward(r, Math.atan2(p.x - r.x, p.y - r.y), dt, rate);
+    const want = -Math.atan2(r.alt, Math.max(1, Math.hypot(p.x - r.x, p.y - r.y))) / D2R;
+    r.gimbal += clamp(want - r.gimbal, -40 * dt, 40 * dt);
+  }
+
+  function followRoute(r, dt) {
+    const m = r.route;
+    const [tx, ty] = m.path[Math.min(m.idx, m.path.length - 1)];
+    if (flyToward(r, tx, ty, m.alt, m.speed ?? 9, dt) < 4) {
+      if (m.idx < m.path.length - 1) m.idx++;
+      else if (m.loop) m.idx = 0;
+    }
+  }
+
+  // Manual input from the app, -1..1 each; precision slows everything.
+  W.manualInput = { fwd: 0, right: 0, up: 0, yaw: 0, gimbal: 0 };
+
+  // Camera only: sticks pan, tilt and zoom. A PTZ camera, or a drone's
+  // camera while the drone keeps flying its task (it yaws to pan).
+  function stepCamera(r, dt, precision) {
+    const inp = W.manualInput;
+    const k = (precision ? 0.3 : 1) / r.zoom;
+    r.hdg += (inp.yaw + inp.right) * 1.2 * k * dt;
+    r.gimbal = clamp(r.gimbal + (inp.gimbal + inp.fwd) * 50 * k * dt, -90, 20);
+    r.zoom = clamp(r.zoom * Math.exp(inp.up * 1.2 * dt), 1, 12);
+  }
+
+  function stepManual(r, dt, precision) {
+    const inp = W.manualInput;
+    if (r.kind === "ptz") return stepCamera(r, dt, precision);
+    const vmax = precision ? 3.5 : 14;
+    const s = Math.sin(r.hdg);
+    const c = Math.cos(r.hdg);
+    const grounded = r.alt <= 0.05 && inp.up <= 0;
+    const wx = grounded ? 0 : (s * inp.fwd + c * inp.right) * vmax;
+    const wy = grounded ? 0 : (c * inp.fwd - s * inp.right) * vmax;
+    approachVelocity(r, wx, wy, dt, precision ? 6 : 12);
+    r.vz = inp.up * (precision ? 1.5 : 4);
+    if (!grounded) r.hdg += inp.yaw * (precision ? 0.6 : 1.6) * dt;
+    r.gimbal = clamp(r.gimbal + inp.gimbal * (precision ? 25 : 60) * dt, -90, 20);
+  }
+
+  function stepCar(car, dt) {
+    const [tx, ty] = car.path[car.idx];
+    const dx = tx - car.x;
+    const dy = ty - car.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1) {
+      car.idx = (car.idx + 1) % car.path.length;
+      return;
+    }
+    const step = Math.min(d, car.speed * dt);
+    car.x += (dx / d) * step;
+    car.y += (dy / d) * step;
+    car.hdg += angDiff(car.hdg, Math.atan2(dx, dy)) * Math.min(1, dt * 4);
+  }
+
+  function stepPtz(r, dt, yours, precision, held) {
+    if (yours) return stepManual(r, dt, precision);
+    if (held) return stepCamera(r, dt, precision);
+    if (r.look) {
+      aimAt(r, r.look, dt, 1.2);
+      return;
+    }
+    // Idle sweep about its base heading.
+    r.hdg = r.scanBase + Math.sin(W.t * 0.15 + r.x) * 0.7;
+    r.zoom += (1 - r.zoom) * Math.min(1, dt);
+  }
+
+  // ---- Mesh network --------------------------------------------------------
+  //
+  // Every drone carries a mesh radio; the PTZ camera masts are the wired
+  // endpoints (gateways to the GCS). The radios are half-duplex on one
+  // channel: a node can't send and receive at once, so each extra hop
+  // spends airtime again and end-to-end throughput falls with every relay
+  // (1 / Σ 1/rate per hop). Routes are chosen by expected transmission time
+  // (ETX / rate), which prefers a few good hops over many poor ones.
+
+  const MESH_RANGE = 460; // metres where a link fades out
+  const RATES = [2, 4, 8, 12, 16, 20, 25]; // Mb/s, by link quality
+  W.mesh = { nodes: [], edges: [], routes: new Map(), t: -1 };
+  W.isGateway = (r) => r.kind === "ptz";
+
+  // Does a straight radio path pass through a building lower than the line?
+  function obstructed(a, b, za, zb) {
+    let n = 0;
+    for (const bl of W.buildings) {
+      // Cheap reject: building centre far from the segment.
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const L2 = dx * dx + dy * dy || 1;
+      const t = clamp(((bl.x - a.x) * dx + (bl.y - a.y) * dy) / L2, 0, 1);
+      const px = a.x + dx * t;
+      const py = a.y + dy * t;
+      if (Math.abs(px - bl.x) > bl.w / 2 || Math.abs(py - bl.y) > bl.d / 2) continue;
+      if (za + (zb - za) * t < bl.h) n++;
+      if (n >= 2) break;
+    }
+    return n;
+  }
+
+  // Link quality 0..1 between two nodes: distance, buildings in the way,
+  // and a node sitting on the ground (or a pad) losing its Fresnel zone.
+  function linkQuality(a, b) {
+    const d = Math.hypot(a.x - b.x, a.y - b.y, a.alt - b.alt);
+    let q = 1 - (d / MESH_RANGE) ** 2;
+    if (q <= 0) return 0;
+    const za = Math.max(a.alt, 1.5);
+    const zb = Math.max(b.alt, 1.5);
+    q -= obstructed(a, b, za, zb) * 0.28;
+    if (a.alt < 3 || b.alt < 3) q -= 0.15;
+    // A little fading, so it's alive.
+    q += Math.sin(W.t * 0.7 + (a.x + b.y) * 0.05) * 0.04;
+    return clamp(q, 0, 1);
+  }
+  const rateOf = (q) => RATES[Math.min(RATES.length - 1, Math.floor(q * RATES.length))];
+
+  function stepMesh() {
+    const nodes = W.robots.filter((r) => r.kind === "ptz" || r.kind === "mu");
+    const edges = [];
+    const adj = new Map(nodes.map((n) => [n.id, []]));
+    for (let i = 0; i < nodes.length; i++) {
+      for (let j = i + 1; j < nodes.length; j++) {
+        const a = nodes[i];
+        const b = nodes[j];
+        if (W.isGateway(a) && W.isGateway(b)) continue; // wired to each other
+        const q = linkQuality(a, b);
+        if (q < 0.12) continue;
+        const e = { a: a.id, b: b.id, q, rate: rateOf(q), load: 0 };
+        edges.push(e);
+        // Expected transmission time per Mb: ETX (1/q²) over the PHY rate.
+        const cost = 1 / (q * q) / e.rate;
+        adj.get(a.id).push({ to: b.id, cost, e });
+        adj.get(b.id).push({ to: a.id, cost, e });
+      }
+    }
+    // Dijkstra from every gateway at once.
+    const dist = new Map(nodes.map((n) => [n.id, Infinity]));
+    const prev = new Map();
+    const open = new Set(nodes.map((n) => n.id));
+    for (const n of nodes) if (W.isGateway(n)) dist.set(n.id, 0);
+    while (open.size) {
+      let u = null;
+      for (const id of open) if (u == null || dist.get(id) < dist.get(u)) u = id;
+      if (dist.get(u) === Infinity) break;
+      open.delete(u);
+      for (const { to, cost, e } of adj.get(u)) {
+        if (W.isGateway(W.robot(to))) continue;
+        const nd = dist.get(u) + cost;
+        if (nd < dist.get(to)) {
+          dist.set(to, nd);
+          prev.set(to, { via: u, e });
+        }
+      }
+    }
+    const routes = new Map();
+    for (const n of nodes) {
+      if (W.isGateway(n)) continue;
+      if (!prev.has(n.id)) {
+        routes.set(n.id, null);
+        continue;
+      }
+      const path = [n.id];
+      const hops = [];
+      let id = n.id;
+      while (prev.has(id)) {
+        const { via, e } = prev.get(id);
+        hops.push(e);
+        path.push(via);
+        id = via;
+      }
+      for (const e of hops) e.load++;
+      // Half-duplex relaying: the airtime of every hop adds up.
+      const mbps = 1 / hops.reduce((s, e) => s + 1 / (e.rate * e.q), 0);
+      routes.set(n.id, { path, hops, gateway: id, mbps, q: Math.min(...hops.map((e) => e.q)) });
+    }
+    for (const n of nodes) {
+      if (W.isGateway(n)) {
+        n.link = 100;
+        continue;
+      }
+      const rt = routes.get(n.id);
+      n.mesh = rt;
+      // Link health as a percentage: what the route can carry against what
+      // a camera feed plus control wants (about 12 Mb/s).
+      n.link = rt ? clamp((rt.mbps / 12) * 100, 3, 100) : 0;
+      n.relaying = 0;
+    }
+    for (const rt of routes.values()) if (rt) for (const id of rt.path.slice(1, -1)) W.robot(id).relaying++;
+    W.mesh = { nodes, edges, routes, t: W.t };
+  }
+
+  W.step = function (dt, ctx) {
+    if (!(dt > 0)) return;
+    W.t += dt;
+    if (W.t - W.mesh.t > 0.5) stepMesh();
+    for (const car of W.cars) stepCar(car, dt);
+    stepTraffic(dt);
+    for (const p of W.tak) {
+      p.x += p.dir * p.speed * dt;
+      if (p.x > -140 || p.x < -500) p.dir *= -1;
+      p.hdg = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+    for (const p of W.people) {
+      p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
+      p.x += Math.sin(p.hdg) * p.wander * dt;
+      p.y += Math.cos(p.hdg) * p.wander * dt;
+    }
+    for (const a of [...W.areas]) stepArea(a);
+
+    // Touching the sticks takes the camera you have from its autopilot.
+    const mi = W.manualInput;
+    if (Math.max(...Object.values(mi).map(Math.abs)) > 0.05) for (const r of W.robots) if (r.camCtl === ctx.me) r.camHeld = true;
+
+    for (const r of W.robots) {
+      const yours = r.controller === ctx.me;
+      if (r.kind === "ptz") {
+        stepPtz(r, dt, yours, ctx.precision, r.camCtl === ctx.me && r.camHeld);
+        detect(r);
+        continue;
+      }
+      // Someone has just the camera: the autopilot flies, and points it too
+      // until they take it.
+      const cam = !yours && r.camCtl === ctx.me && r.camHeld;
+      const aim = cam && [r.hdg, r.gimbal];
+      switch (true) {
+        case yours:
+          stepManual(r, dt, ctx.precision);
+          break;
+        case r.controller != null:
+          // Another operator, flying it by hand (scripted here).
+          if (r.hand) {
+            r.route = r.hand;
+            followRoute(r, dt);
+          } else approachVelocity(r, 0, 0, dt, 4);
+          break;
+        case r.mode === "FOLLOW": {
+          const o = W.trackable(r.track);
+          if (!o) {
+            r.mode = "LOITER";
+            r.hold = { x: r.x, y: r.y, alt: r.alt };
+            break;
+          }
+          const p = followSpot(o);
+          flyToward(r, p.x, p.y, r.trackAlt ?? 35, 15, dt);
+          aimAt(r, o, dt, 2.5);
+          break;
+        }
+        case r.mode === "AUTO":
+          r.route = r.mission;
+          followRoute(r, dt);
+          break;
+        case r.mode === "PATROL" || r.mode === "SURVEY":
+          followRoute(r, dt);
+          break;
+        case r.mode === "GUIDED":
+          if (flyToward(r, r.target.x, r.target.y, r.target.alt, 11, dt) < 2 && !r.target.keep) {
+            r.mode = "LOITER";
+            r.hold = { x: r.target.x, y: r.target.y, alt: r.target.alt };
+            r.task = `Holding · ${r.target.label ?? "point"}`;
+          }
+          break;
+        case r.mode === "ORBIT": {
+          const o = r.orbit;
+          const ang = Math.atan2(r.x - o.x, r.y - o.y) + (8 / o.r) * dt * 1.5;
+          flyToward(r, o.x + Math.sin(ang) * o.r, o.y + Math.cos(ang) * o.r, o.alt, 8, dt);
+          aimAt(r, o, dt, 2.5);
+          break;
+        }
+        case r.mode === "RTL": {
+          const slot = { x: r.home.x + (W.robots.indexOf(r) - 2.5) * 6, y: r.home.y };
+          if (r.alt < 38 && Math.hypot(r.x - slot.x, r.y - slot.y) > 20) {
+            r.vx *= 0.9;
+            r.vy *= 0.9;
+            r.vz = 3;
+          } else if (flyToward(r, slot.x, slot.y, Math.max(r.alt, 38), 12, dt) < 1.5) {
+            r.mode = "LAND";
+          }
+          break;
+        }
+        case r.mode === "LAND":
+          approachVelocity(r, 0, 0, dt, 4);
+          r.vz = -clamp(r.alt * 0.5, 0.6, 2.5);
+          if (r.alt <= 0.05) {
+            r.mode = "LANDED";
+            if (!r.area) r.task = "Landed";
+          }
+          break;
+        case r.mode === "TAKEOFF":
+          approachVelocity(r, 0, 0, dt, 4);
+          r.vz = 3;
+          if (r.alt >= 30) {
+            r.mode = "LOITER";
+            r.hold = { x: r.x, y: r.y, alt: 30 };
+          }
+          break;
+        case r.mode === "LANDED":
+          r.vx = r.vy = r.vz = 0;
+          break;
+        default: // LOITER
+          flyToward(r, r.hold.x, r.hold.y, r.hold.alt, 6, dt);
+      }
+      if (r.look && !yours && r.controller == null) aimAt(r, r.look, dt);
+      if (cam) {
+        [r.hdg, r.gimbal] = aim;
+        stepCamera(r, dt, ctx.precision);
+      }
+
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.alt = Math.max(0, r.alt + r.vz * dt);
+
+      const flying = r.alt > 0.2;
+      const onPad = !flying && Math.hypot(r.x - W.home.x, r.y - W.home.y) < 40;
+      if (flying) r.battery = Math.max(0, r.battery - r.drain * dt * (yours ? 1.3 : 1));
+      else if (onPad) r.battery = Math.min(100, r.battery + W.chargeRate * dt);
+
+      r.trailT += dt;
+      // About two minutes of where it's been.
+      if (r.trailT > 1 && flying) {
+        r.trailT = 0;
+        r.trail.push([r.x, r.y]);
+        if (r.trail.length > 120) r.trail.shift();
+      }
+
+      // Alerts, with hysteresis. A robot backing a task has its
+      // battery handled by the command's rotation, so it doesn't nag.
+      if (!r.area && flying) {
+        if (r.battery < 25) W.alert(r, "warn", "bat25", `Battery low (${Math.round(r.battery)}%) · RTL recommended`);
+        if (r.battery < 15) W.alert(r, "crit", "bat15", `Battery critical (${Math.round(r.battery)}%)`);
+      }
+      if (r.battery > 40) r.flags.bat25 = r.flags.bat15 = false;
+      if (r.battery < 8 && !["RTL", "LAND", "LANDED"].includes(r.mode) && r.controller == null) {
+        r.mode = "RTL";
+        W.alert(r, "crit", "autortl", "Battery failsafe: returning to launch");
+      }
+      if (r.kind === "mu") {
+        const m = r.mesh;
+        if (!m) W.alert(r, "crit", "nolink", "No mesh route to a gateway · flying on its last orders");
+        else if (r.link < 45) W.alert(r, "warn", "link", `Mesh link degraded: ${m.mbps.toFixed(1)} Mb/s over ${m.hops.length} hop${m.hops.length > 1 ? "s" : ""}`);
+        if (m) r.flags.nolink = false;
+        if (r.link > 55) r.flags.link = false;
+      }
+
+      if (flying && r.alt > 5) detect(r);
+    }
+  };
+
+  let detSeq = 0;
+  // Live detections by what they're of (a person's or a car's id).
+  const detOf = new Map();
+  // Something close enough to a camera becomes (or updates) a detection: the
+  // people, and with the dev traffic flood on, every car. A detection only
+  // moves while a camera sees it, and goes stale (20 s) once none does.
+  function detect(r) {
+    const range = r.kind === "ptz" ? 90 * r.zoom : 75;
+    for (const p of W.people) seen(r, range, p, "Person");
+    for (const c of W.traffic) seen(r, range, c, "Vehicle");
+  }
+  function seen(r, range, p, kind) {
+    const d = Math.hypot(p.x - r.x, p.y - r.y);
+    if (d > range) return;
+    if (r.kind === "ptz" && Math.abs(angDiff(r.hdg, Math.atan2(p.x - r.x, p.y - r.y))) > 0.8 / r.zoom) return;
+    let det = detOf.get(p.id);
+    if (!det && W.t - (dismissed.get(p.id) ?? -1e9) < 60) return;
+    if (!det) {
+      det = {
+        id: `D-${++detSeq}`,
+        subject: p.id,
+        ...(kind === "Person" ? { person: p.id } : { car: p.id }),
+        kind,
+        conf: 0.71 + R() * 0.25,
+        by: r.id,
+        x: p.x + rand(-4, 4),
+        y: p.y + rand(-4, 4),
+        t: W.t,
+      };
+      W.detections.push(det);
+      detOf.set(p.id, det);
+      // The app renders a snapshot (det.snap) from this camera, cropped to
+      // the subject's bounding box.
+      GCS.emit("detection", det);
+      const al = W.alert(r, "info", `det-${p.id}`, `${kind} detected (${Math.round(det.conf * 100)}%)`, { x: det.x, y: det.y });
+      if (al) {
+        al.det = det.id;
+        al.snap = det.snap;
+      }
+    }
+    det.x += (p.x - det.x) * 0.1;
+    det.y += (p.y - det.y) * 0.1;
+    det.t = W.t;
+    det.by = r.id;
+  }
+
+  // Hand control of a robot to someone, or back to autonomy.
+  // Just the camera of a drone: it keeps flying whatever it was doing.
+  // Having the camera doesn't stop it: the robot keeps aiming it as it was
+  // (a PTZ scanning or on its task, a drone on its orbit or follow) until
+  // you actually move it. Then it's held where you put it, until you hand
+  // it back (W.freeCamera) or let go.
+  W.takeCamera = function (r, who) {
+    r.camCtl = who;
+    r.camHeld = false;
+    r.zoom = r.zoom ?? 1;
+  };
+  W.holdCamera = (r) => r.camCtl && (r.camHeld = true);
+  W.freeCamera = (r) => (r.camHeld = false);
+  W.releaseCamera = function (r) {
+    r.camCtl = null;
+    r.camHeld = false;
+    if (r.kind === "mu") r.zoom = 1;
+  };
+  W.takeControl = function (r, who) {
+    r.camCtl = null;
+    r.controller = who;
+    r.look = null;
+    if (r.kind === "ptz") {
+      r.mode = "MANUAL";
+      return;
+    }
+    r.mode = "MANUAL";
+    r.hold = { x: r.x, y: r.y, alt: r.alt };
+  };
+  W.release = function (r) {
+    r.controller = null;
+    if (r.kind === "ptz") {
+      r.mode = "SCAN";
+      r.scanBase = r.hdg;
+      return;
+    }
+    r.vx *= 0.3;
+    r.vy *= 0.3;
+    if (r.area) {
+      // Back to the command: it decides what this robot does next.
+      r.role = "ready";
+      r.mode = r.alt < 0.2 ? "LANDED" : "LOITER";
+      r.hold = { x: r.x, y: r.y, alt: Math.max(r.alt, 3) };
+      return;
+    }
+    if (r.alt < 0.2) {
+      r.mode = "LANDED";
+      r.task = "Landed";
+    } else {
+      r.mode = "LOITER";
+      r.hold = { x: r.x, y: r.y, alt: Math.max(r.alt, 3) };
+      r.task = "Holding · released";
+    }
+  };
+
+  // Seed: one task of each kind.
+  // A point watch on the bridge, already running. mu-3 is on station
+  // and low, mu-6 is charged on the pad, the bridge camera points at it.
+  {
+    const bridge = { type: "point", x: -80, y: riverY(-80) };
+    const a = W.addArea({ kind: "watch", geom: bridge, robots: [], name: "Bridge watch" });
+    for (const id of ["mu-3", "mu-6", "cam-bridge"]) W.assign(W.robot(id), a);
+    a.created = -60;
+    station(W.robot("mu-3"), a);
+  }
+  // A closed patrol round the town, flown by mu-2 with the roof camera
+  // following it; it stays until an operator removes it.
+  {
+    const perimeter = { type: "line", closed: true, pts: [[0, 140], [580, 140], [580, 440], [270, 440], [0, 440]] };
+    const a = W.addArea({ kind: "patrol", geom: perimeter, robots: [], name: "Town perimeter" });
+    for (const id of ["mu-2", "cam-town"]) W.assign(W.robot(id), a);
+    a.created = -120;
+    station(W.robot("mu-2"), a);
+  }
+  // An area survey of the west fields, a third done: it removes itself when
+  // mu-1 finishes the last lane (a few minutes in).
+  {
+    const fields = { type: "area", pts: [[-560, -450], [-130, -450], [-130, -250], [-560, -250]] };
+    const a = W.addArea({ kind: "survey", geom: fields, robots: [], name: "Fields W" });
+    W.assign(W.robot("mu-1"), a);
+    a.created = -90;
+    a.laneIdx = 2;
+    const mu1 = W.robot("mu-1");
+    [mu1.x, mu1.y] = a.lanes[1];
+    station(mu1, a);
+  }
+  // Following a moving object: mu-4 escorts the convoy.
+  {
+    const a = W.addArea({ kind: "follow", geom: { type: "object", ref: "convoy" }, robots: [], name: "Convoy escort" });
+    W.assign(W.robot("mu-4"), a);
+    a.created = -60;
+    station(W.robot("mu-4"), a);
+  }
+
+  W.dist = dist;
+  W.KIND_NAME = KIND_NAME;
+})();

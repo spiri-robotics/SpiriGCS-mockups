@@ -1,0 +1,906 @@
+// The fleet map, on MapLibre GL (as in SpiriDevelopmentKit/debug-map). The
+// mock world is GeoJSON: ground as fills, buildings and trees extruded, so the
+// map can be pitched into 3D. It is placed at debug-map's citadel-hill
+// origin; nothing loads from the network unless the satellite layer is on
+// (and that doesn't match the mock world, it's there to judge the look).
+//
+// Geometry that lies on the ground (camera footprints, trails, mission paths,
+// go-to and orbit intents) is GeoJSON too, refreshed a few times a second.
+// Things that are labelled or fly (robots, TAK, detections, markers) are
+// drawn every frame on a canvas over the map, placed with map.project, with
+// a stem down to the ground showing each robot's height.
+//
+// The same code makes the overview map and the minimap in remote view.
+
+(function () {
+  const { rgb, hex, D2R } = GCS.util;
+  const W = GCS.world;
+  const maplibregl = window.maplibregl;
+
+  // ---- Georeference -----------------------------------------------------
+
+  const ORIGIN = [-63.58028, 44.6475];
+  const M_LAT = 111320;
+  const M_LNG = M_LAT * Math.cos(ORIGIN[1] * D2R);
+  const ll = (x, y) => [ORIGIN[0] + x / M_LNG, ORIGIN[1] + y / M_LAT];
+  const xy = (lngLat) => {
+    const lng = lngLat.lng ?? lngLat[0];
+    const lat = lngLat.lat ?? lngLat[1];
+    return { x: (lng - ORIGIN[0]) * M_LNG, y: (lat - ORIGIN[1]) * M_LAT };
+  };
+  const ring = (pts) => {
+    const r = pts.map(([x, y]) => ll(x, y));
+    r.push(r[0]);
+    return r;
+  };
+  const fc = (features) => ({ type: "FeatureCollection", features });
+  const polygon = (pts, props) => ({ type: "Feature", properties: props, geometry: { type: "Polygon", coordinates: [ring(pts)] } });
+  const line = (pts, props) => ({ type: "Feature", properties: props, geometry: { type: "LineString", coordinates: pts.map(([x, y]) => ll(x, y)) } });
+  const circlePts = (cx, cy, r, n = 24) => Array.from({ length: n }, (_, i) => [cx + Math.sin((i / n) * 2 * Math.PI) * r, cy + Math.cos((i / n) * 2 * Math.PI) * r]);
+
+  // ---- Static world as GeoJSON -------------------------------------------
+
+  const GROUND_COLORS = {
+    park: "#2c3d26",
+    yard: "#2d3429",
+    lot: "#2f312f",
+    field0: "#3a3d27",
+    field1: "#323c25",
+    field2: "#3f3c26",
+    river: "#1b3e54",
+    road: "#464a4d",
+    pad: "#5a5e62",
+  };
+  // Day: a light map like a printed topo sheet, for reading in sunlight.
+  // The overlay (robot labels on dark plates, haloed text) works on both.
+  const THEMES = {
+    dark: {
+      ground: GROUND_COLORS,
+      background: "#20271f",
+      trees: "#2c4f27",
+      buildings: ["#6f6a62", "#636870", "#74695a", "#5d5752"],
+    },
+    day: {
+      ground: {
+        park: "#c9dfb4",
+        yard: "#dde3d2",
+        lot: "#d4d4cf",
+        field0: "#ece4bf",
+        field1: "#dbe6bd",
+        field2: "#efe0b6",
+        river: "#8fc3e3",
+        road: "#ffffff",
+        pad: "#bfc3c7",
+      },
+      background: "#e9ecdf",
+      trees: "#7fae6a",
+      buildings: ["#b9b2a6", "#aeb3ba", "#bfb3a0", "#a9a39a"],
+    },
+  };
+  const ground = fc(W.ground.map((g) => polygon(g.pts, { kind: g.kind })));
+  const buildings = fc(
+    W.buildings.map((b) =>
+      polygon(
+        [
+          [b.x - b.w / 2, b.y - b.d / 2],
+          [b.x + b.w / 2, b.y - b.d / 2],
+          [b.x + b.w / 2, b.y + b.d / 2],
+          [b.x - b.w / 2, b.y + b.d / 2],
+        ],
+        { h: b.h, tone: b.tone },
+      ),
+    ),
+  );
+  const trees = fc(W.trees.map((t) => polygon(circlePts(t.x, t.y, t.r, 7), { h: t.h })));
+
+  const ex = (kind) => ["match", ["get", kind], ...Object.entries(GROUND_COLORS).flat(), "#333"];
+
+  function style() {
+    return {
+      version: 8,
+      sources: {
+        satellite: {
+          type: "raster",
+          tiles: ["https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+          tileSize: 256,
+          maxzoom: 19,
+          attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
+        },
+        ground: { type: "geojson", data: ground },
+        buildings: { type: "geojson", data: buildings },
+        trees: { type: "geojson", data: trees },
+        footprints: { type: "geojson", data: fc([]) },
+        trails: { type: "geojson", data: fc([]) },
+        paths: { type: "geojson", data: fc([]) },
+        intents: { type: "geojson", data: fc([]) },
+        areas: { type: "geojson", data: fc([]) },
+      },
+      layers: [
+        { id: "background", type: "background", paint: { "background-color": "#20271f" } },
+        { id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
+        { id: "ground", type: "fill", source: "ground", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
+        {
+          id: "area-fill",
+          type: "fill",
+          source: "areas",
+          filter: ["==", ["geometry-type"], "Polygon"],
+          paint: { "fill-color": AREA, "fill-opacity": ["case", ["get", "selected"], 0.18, 0.08] },
+        },
+        {
+          id: "area-line",
+          type: "line",
+          source: "areas",
+          paint: {
+            "line-color": ["case", ["get", "covered"], AREA, "#ffb547"],
+            "line-width": ["case", ["get", "selected"], 3, 2],
+            "line-opacity": ["case", ["coalesce", ["get", "faint"], false], 0.5, 0.95],
+            "line-dasharray": [4, 2],
+          },
+        },
+        { id: "footprints", type: "fill", source: "footprints", paint: { "fill-color": ["get", "color"], "fill-opacity": ["get", "opacity"] } },
+        {
+          id: "footprint-edges",
+          type: "line",
+          source: "footprints",
+          filter: ["==", ["get", "selected"], true],
+          paint: { "line-color": ["get", "color"], "line-opacity": 0.7, "line-width": 1 },
+        },
+        {
+          id: "trails",
+          type: "line",
+          source: "trails",
+          layout: { "line-cap": "round", "line-join": "round" },
+          paint: { "line-color": ["get", "color"], "line-opacity": ["get", "opacity"], "line-width": 2.4 },
+        },
+        {
+          id: "paths",
+          type: "line",
+          source: "paths",
+          paint: { "line-color": ["get", "color"], "line-opacity": ["get", "opacity"], "line-width": 1.6, "line-dasharray": [3, 3] },
+        },
+        {
+          id: "intents",
+          type: "line",
+          source: "intents",
+          paint: { "line-color": ["get", "color"], "line-opacity": ["coalesce", ["get", "opacity"], 0.9], "line-width": 1.8, "line-dasharray": [2, 2] },
+        },
+        {
+          id: "trees",
+          type: "fill-extrusion",
+          source: "trees",
+          minzoom: 14,
+          paint: { "fill-extrusion-color": "#2c4f27", "fill-extrusion-height": ["get", "h"], "fill-extrusion-opacity": 0.95 },
+        },
+        {
+          id: "buildings",
+          type: "fill-extrusion",
+          source: "buildings",
+          paint: {
+            "fill-extrusion-color": ["match", ["get", "tone"], 0, "#6f6a62", 1, "#636870", 2, "#74695a", "#5d5752"],
+            "fill-extrusion-height": ["get", "h"],
+            "fill-extrusion-opacity": 0.95,
+          },
+        },
+      ],
+    };
+  }
+
+  // ---- Live ground geometry ------------------------------------------------
+
+  const ROUTE_MODES = new Set(["AUTO", "PATROL", "SURVEY"]);
+
+  // The next `len` metres of a robot's route, starting where it is.
+  function routeAhead(r, len) {
+    const m = r.route;
+    const n = m.path.length;
+    const out = [[r.x, r.y]];
+    let left = len;
+    let i = Math.min(m.idx, n - 1);
+    for (let k = 0; k < n && left > 0; k++) {
+      const prev = out.at(-1);
+      const [x, y] = m.path[i];
+      const d = Math.hypot(x - prev[0], y - prev[1]);
+      if (d >= left) {
+        out.push([prev[0] + ((x - prev[0]) * left) / d, prev[1] + ((y - prev[1]) * left) / d]);
+        break;
+      }
+      out.push([x, y]);
+      left -= d;
+      if (i < n - 1) i++;
+      else if (m.loop) i = 0;
+      else break;
+    }
+    return out;
+  }
+
+  // An arrowhead on a path's end, pointing the way it goes.
+  function chevron(pts, props) {
+    const [bx, by] = pts.at(-1);
+    let a = pts.length - 2;
+    while (a > 0 && Math.hypot(pts[a][0] - bx, pts[a][1] - by) < 1) a--;
+    const [ax, ay] = pts[Math.max(a, 0)];
+    const h = Math.atan2(bx - ax, by - ay);
+    const wing = (o) => [bx - Math.sin(h + o) * 9, by - Math.cos(h + o) * 9];
+    return line([wing(0.5), [bx, by], wing(-0.5)], props);
+  }
+
+  // Robot colours are pastels for a dark map; on the day map, darker.
+  const darken = (hex, k = 0.55) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+
+  function liveData(s) {
+    const col = (c) => (s.theme === "day" ? darken(c) : c);
+    const foot = [];
+    const trail = [];
+    const paths = [];
+    const intents = [];
+    for (const r of W.robots) {
+      const sel = r.id === s.selected || r.id === s.possessed;
+      if (r.alt > 1) foot.push(polygon(GCS.fpv.footprint(r), { color: col(r.color), opacity: sel ? 0.2 : 0.08, selected: sel }));
+      // Solid and fading with age (routes ahead are dashed), in four pieces.
+      if (r.trail.length > 1) {
+        const pts = r.trail.concat([[r.x, r.y]]);
+        const n = 4;
+        const step = Math.ceil(pts.length / n);
+        for (let i = 0; i < n; i++) {
+          const seg = pts.slice(i * step, (i + 1) * step + 1);
+          if (seg.length < 2) continue;
+          const k = (i + 1) / n;
+          trail.push(line(seg, { color: col(r.color), opacity: (sel ? 0.9 : 0.65) * k }));
+        }
+      }
+      // The whole route of the selected robot, faint.
+      const onRoute = ROUTE_MODES.has(r.mode) && r.route;
+      const full = onRoute ? r.route : sel && r.mission;
+      if (full) {
+        const p = full.path;
+        paths.push(line(full.loop ? p.concat([p[0]]) : p, { color: col(r.color), opacity: sel ? 0.55 : 0.18 }));
+      }
+      // Where every robot is going next, solid enough to read at a glance.
+      const op = sel ? 1 : 0.6;
+      if (r.controller !== s.me) {
+        if (onRoute) {
+          const ahead = routeAhead(r, 450);
+          intents.push(line(ahead, { color: col(r.color), opacity: op }));
+          intents.push(chevron(ahead, { color: col(r.color), opacity: op }));
+        }
+        if (r.mode === "RTL") {
+          const home = [[r.x, r.y], [r.home.x, r.home.y]];
+          intents.push(line(home, { color: col(r.color), opacity: op }));
+          intents.push(chevron(home, { color: col(r.color), opacity: op }));
+        }
+        if (r.mode === "GUIDED" && r.target) {
+          intents.push(line([[r.x, r.y], [r.target.x, r.target.y]], { color: col(r.color), opacity: op }));
+          intents.push(line(circlePts(r.target.x, r.target.y, 5, 12).concat([[r.target.x, r.target.y + 5]]), { color: col(r.color), opacity: op }));
+        }
+        const o = r.mode === "FOLLOW" && W.trackable(r.track);
+        if (o) {
+          const to = [[r.x, r.y], [o.x, o.y]];
+          intents.push(line(to, { color: col(r.color), opacity: op }));
+          intents.push(chevron(to, { color: col(r.color), opacity: op }));
+        }
+        if (r.mode === "ORBIT" && r.orbit) {
+          const c = circlePts(r.orbit.x, r.orbit.y, r.orbit.r, 40);
+          intents.push(line(c.concat([c[0]]), { color: col(r.color), opacity: op }));
+        }
+      }
+    }
+    const areas = [];
+    for (const a of W.areas) {
+      const props = { selected: a.id === s.selectedArea, covered: !!a.covered };
+      const g = a.geom;
+      if (g.type === "point") {
+        const c = circlePts(g.x, g.y, 35, 40);
+        areas.push(line(c.concat([c[0]]), { ...props, faint: true }));
+        const d = circlePts(g.x, g.y, 6, 16);
+        areas.push(line(d.concat([d[0]]), props));
+      } else if (g.type === "object") {
+        const o = W.trackable(g.ref);
+        if (o) {
+          const c = circlePts(o.x, o.y, 22, 32);
+          areas.push(line(c.concat([c[0]]), props));
+        }
+      } else if (g.type === "line") areas.push(line(g.closed ? g.pts.concat([g.pts[0]]) : g.pts, props));
+      else areas.push(polygon(g.pts, props));
+    }
+    // A shape being drawn (pick mode for lines and areas).
+    const p = s.pick;
+    if (p && p.kind !== "point" && p.pts.length) {
+      const pts = p.cursor && !p.closed ? p.pts.concat([[p.cursor.x, p.cursor.y]]) : p.pts;
+      if (p.kind === "polygon" && pts.length > 2) areas.push(polygon(pts, { selected: true, covered: true }));
+      else areas.push(line(pts, { selected: true, covered: true }));
+    }
+    return { footprints: fc(foot), trails: fc(trail), paths: fc(paths), intents: fc(intents), areas: fc(areas) };
+  }
+
+  const AREA = "#7cf0c0";
+
+  // ---- A map ---------------------------------------------------------------
+
+  // Creates a map in `container`, with a canvas over it for live things.
+  // opts.mini: the remote view's minimap (no interaction, fewer labels).
+  function create(container, opts = {}) {
+    const map = new maplibregl.Map({
+      container,
+      style: style(),
+      center: ll(60, 0),
+      zoom: 15.3,
+      pitch: opts.mini ? 0 : 40,
+      maxPitch: 80,
+      maxZoom: 21,
+      interactive: !opts.mini,
+      attributionControl: opts.mini ? false : { compact: true },
+      keyboard: false,
+      doubleClickZoom: false,
+      boxZoom: false,
+      fadeDuration: 0,
+      canvasContextAttributes: { antialias: true },
+    });
+    if (!opts.mini) {
+      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+      map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+    }
+    const overlay = document.createElement("canvas");
+    overlay.className = "map-overlay";
+    container.append(overlay);
+
+    let loaded = false;
+    let theme = "dark";
+    function applyTheme() {
+      const t = THEMES[theme];
+      map.setPaintProperty("background", "background-color", t.background);
+      map.setPaintProperty("ground", "fill-color", ["match", ["get", "kind"], ...Object.entries(t.ground).flat(), "#888"]);
+      map.setPaintProperty("trees", "fill-extrusion-color", t.trees);
+      const [b0, b1, b2, b3] = t.buildings;
+      const day = theme === "day";
+      map.setPaintProperty("area-line", "line-color", ["case", ["get", "covered"], day ? "#0b6e4a" : AREA, day ? "#a35a00" : "#ffb547"]);
+      map.setPaintProperty("area-line", "line-width", ["case", ["get", "selected"], day ? 4 : 3, day ? 3 : 2]);
+      map.setPaintProperty("area-fill", "fill-color", day ? "#0b6e4a" : AREA);
+      map.setPaintProperty("intents", "line-width", day ? 2.4 : 1.8);
+      map.setPaintProperty("trails", "line-width", day ? 3 : 2.4);
+      map.setPaintProperty("buildings", "fill-extrusion-color", ["match", ["get", "tone"], 0, b0, 1, b1, 2, b2, b3]);
+    }
+    let pendingLayers = null;
+    map.on("load", () => {
+      loaded = true;
+      if (theme !== "dark") applyTheme();
+      if (pendingLayers) api.setLayers(pendingLayers.layers, pendingLayers.base);
+    });
+
+    const project = (x, y) => map.project(ll(x, y));
+
+    let liveT = 0;
+    function update(s, dt) {
+      liveT += dt;
+      if (loaded && liveT > 0.12) {
+        liveT = 0;
+        const d = liveData(s);
+        for (const id of Object.keys(d)) map.getSource(id)?.setData(d[id]);
+      }
+      const { ctx, w, h } = GCS.util.fit(overlay);
+      ctx.clearRect(0, 0, w, h);
+      drawLive(ctx, w, h, s, opts.mini);
+      return { ctx, w, h };
+    }
+
+    // ---- Live things, drawn over the map each frame ----
+
+    function drawLive(ctx, w, h, s, mini) {
+      const pitch = map.getPitch() * D2R;
+      const P = (x, y) => project(x, y);
+
+      // Home.
+      {
+        const p = P(W.home.x, W.home.y);
+        ctx.strokeStyle = "rgba(255,255,255,0.75)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, mini ? 7 : 11, 0, Math.PI * 2);
+        ctx.stroke();
+        label(ctx, "H", p.x, p.y + 4, { align: "center", size: mini ? 9 : 12, weight: 700 });
+      }
+
+      for (const t of s.layers.tak ? W.tak : []) {
+        const p = P(t.x, t.y);
+        dot(ctx, p.x, p.y, mini ? 3.5 : 5, t.color);
+        if (!mini) label(ctx, t.id, p.x + 8, p.y - 6, { size: 10, color: t.color });
+      }
+      for (const car of s.layers.tak ? W.cars : []) {
+        const p = P(car.x, car.y);
+        const s2 = mini ? 0.7 : 1;
+        ctx.fillStyle = "#80b8ff";
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(p.x - 8 * s2, p.y - 5 * s2, 16 * s2, 10 * s2);
+        ctx.strokeRect(p.x - 8 * s2, p.y - 5 * s2, 16 * s2, 10 * s2);
+        ctx.strokeStyle = "#0a2a55";
+        ctx.beginPath();
+        ctx.moveTo(p.x - 8 * s2, p.y - 5 * s2);
+        ctx.lineTo(p.x + 8 * s2, p.y + 5 * s2);
+        ctx.moveTo(p.x + 8 * s2, p.y - 5 * s2);
+        ctx.lineTo(p.x - 8 * s2, p.y + 5 * s2);
+        ctx.stroke();
+        if (!mini) label(ctx, "CONVOY", p.x + 11, p.y - 6, { size: 10, color: "#80b8ff" });
+      }
+
+      marksOnScreen = [];
+      const selMark = !mini && s.layers.points && W.mark(s.selectedMark);
+      if (selMark) {
+        const p = P(selMark.x, selMark.y - 0);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - (W.isDetection(selMark) ? 0 : 8), 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (const d of s.layers.points ? W.detections : []) {
+        const p = P(d.x, d.y);
+        marksOnScreen.push({ m: d, x: p.x, y: p.y });
+        const stale = W.t - d.t > 20;
+        const k = mini ? 6 : 8;
+        ctx.fillStyle = stale ? "#8b8b8b" : "#ffe14d";
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - k);
+        ctx.lineTo(p.x + k, p.y);
+        ctx.lineTo(p.x, p.y + k);
+        ctx.lineTo(p.x - k, p.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        if (!mini) {
+          label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
+          label(ctx, `${d.kind} · ${d.by}`, p.x + 11, p.y - 6, { size: 10, color: stale ? "#9aa" : "#ffe14d" });
+          // The snapshot, when it's the one selected.
+          if (d.id === s.selectedMark && d.snapImg?.complete) {
+            const S = 96;
+            const x = p.x + 12;
+            const y = p.y - S - 16;
+            ctx.drawImage(d.snapImg, x, y, S, S);
+            ctx.strokeStyle = "#ffe14d";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, S, S);
+          }
+        }
+      }
+      for (const m of s.layers.points ? W.markers : []) {
+        const p = P(m.x, m.y);
+        marksOnScreen.push({ m, x: p.x, y: p.y - 8 });
+        ctx.fillStyle = "#ff7ad9";
+        ctx.strokeStyle = "#000";
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - 6, p.y - 14);
+        ctx.lineTo(p.x + 6, p.y - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: "#ff7ad9" });
+      }
+
+      // Alert pulses where they happened.
+      for (const a of W.alerts) {
+        if (a.acked || !a.where || W.t - a.t > 8) continue;
+        const p = P(a.where.x, a.where.y);
+        const k = ((W.t - a.t) % 1.6) / 1.6;
+        const c = a.level === "crit" ? "255,93,93" : a.level === "warn" ? "255,181,71" : "255,225,77";
+        ctx.strokeStyle = `rgba(${c},${1 - k})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 12 + k * 40, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Task badges: what it is, who's on it, whether it's covered.
+      areasOnScreen = [];
+      for (const a of s.layers.tasks ? W.areas : []) {
+        const at = badgeAt(a);
+        const p = P(at.x, at.y);
+        const sel = a.id === s.selectedArea;
+        if (mini) {
+          dot(ctx, p.x, p.y, 4, a.covered ? AREA : "#ffb547");
+          continue;
+        }
+        const t1 = `${a.id} · ${a.name}`;
+        const t2 = a.status;
+        ctx.font = "600 11px system-ui, sans-serif";
+        const w1 = ctx.measureText(t1).width;
+        ctx.font = "500 10px ui-monospace, monospace";
+        const w2 = ctx.measureText(t2).width;
+        const bw = Math.max(w1, w2) + 30;
+        const bx = p.x - bw / 2;
+        const by = p.y + 12;
+        ctx.fillStyle = sel ? "rgba(8,30,24,0.95)" : "rgba(8,22,18,0.8)";
+        ctx.strokeStyle = a.covered ? AREA : "#ffb547";
+        ctx.lineWidth = sel ? 2 : 1;
+        ctx.fillRect(bx, by, bw, 30);
+        ctx.strokeRect(bx, by, bw, 30);
+        label(ctx, KIND_ICON[a.kind], bx + 11, by + 19, { size: 13, align: "center", color: AREA, outline: false });
+        label(ctx, t1, bx + 22, by + 13, { size: 11, weight: 600, font: "system-ui, sans-serif", outline: false });
+        label(ctx, t2, bx + 22, by + 25, { size: 10, color: a.covered ? "#a8e8d0" : "#ffb547", outline: false });
+        areasOnScreen.push({ a, x: bx, y: by, w: bw, h: 30 });
+      }
+
+      // The selected task's shape, editable: drag a vertex, drag a midpoint
+      // to add one, right-click a vertex to delete it.
+      handlesOnScreen = [];
+      const ed = !mini && s.layers.tasks && s.mode === "overview" && !s.pick && W.area(s.selectedArea);
+      if (ed) {
+        for (const hd of handlesOf(ed)) {
+          const p = P(hd.x, hd.y);
+          handlesOnScreen.push({ ...hd, sx: p.x, sy: p.y });
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = "#062a20";
+          if (hd.mid) {
+            ctx.fillStyle = "rgba(124,240,192,0.55)";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = hd === s.dragHandle ? AREA : "#ffffff";
+            ctx.fillRect(p.x - 5, p.y - 5, 10, 10);
+            ctx.strokeRect(p.x - 5, p.y - 5, 10, 10);
+          }
+        }
+      }
+
+      // Robots, far to near so nearer labels sit on top; selected last.
+      const items = W.robots.map((r) => {
+        const g = P(r.x, r.y);
+        // Metres to pixels here, for the height stem.
+        const e = P(r.x + 1, r.y);
+        const ppm = Math.hypot(e.x - g.x, e.y - g.y);
+        const lift = r.alt * ppm * Math.sin(pitch);
+        return { r, g, top: { x: g.x, y: g.y - lift } };
+      });
+      items.sort((a, b) => a.g.y - b.g.y || (a.r.id === s.selected) - (b.r.id === s.selected));
+      if (!mini && s.layers.mesh) drawMesh(ctx, items, s);
+      for (const it of items) drawRobot(ctx, it, s, mini);
+      robotsOnScreen = items;
+    }
+
+    // Mesh links between the radios (in the air, at the top of the stems).
+    // Colour is link quality; width is how many routes lean on it. Links no
+    // route uses are faint. The selected robot's route is labelled per hop.
+    function drawMesh(ctx, items, s) {
+      const at = new Map(items.map((it) => [it.r.id, it.top]));
+      const sel = W.robot(s.selected);
+      const route = sel?.mesh;
+      const onRoute = new Set(route ? route.hops : []);
+      const qc = (q, a) => (q >= 0.65 ? `rgba(70,210,120,${a})` : q >= 0.4 ? `rgba(255,181,71,${a})` : `rgba(255,93,93,${a})`);
+      for (const e of W.mesh.edges) {
+        const A = at.get(e.a);
+        const B = at.get(e.b);
+        if (!A || !B) continue;
+        const mine = onRoute.has(e);
+        if (!e.load && !mine) {
+          if (!sel || (e.a !== sel.id && e.b !== sel.id)) continue;
+        }
+        ctx.strokeStyle = qc(e.q, e.load || mine ? (mine ? 0.95 : 0.7) : 0.3);
+        ctx.lineWidth = mine ? 3.5 : e.load ? 1.5 + Math.min(e.load, 4) * 0.8 : 1;
+        ctx.setLineDash(e.load || mine ? [] : [3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(A.x, A.y);
+        ctx.lineTo(B.x, B.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        if (mine) {
+          const mx = (A.x + B.x) / 2;
+          const my = (A.y + B.y) / 2;
+          const t = `${Math.round(e.q * 100)}% · ${e.rate} Mb/s`;
+          ctx.font = "600 10px ui-monospace, monospace";
+          const w = ctx.measureText(t).width + 8;
+          ctx.fillStyle = "rgba(10,14,18,0.85)";
+          ctx.fillRect(mx - w / 2, my - 8, w, 15);
+          label(ctx, t, mx, my + 3, { size: 10, weight: 600, align: "center", color: qc(e.q, 1), outline: false });
+        }
+      }
+      // Gateways: the camera masts, wired to the GCS.
+      for (const it of items) {
+        if (!W.isGateway(it.r)) continue;
+        const { x, y } = it.top;
+        ctx.strokeStyle = "rgba(120,200,255,0.9)";
+        ctx.lineWidth = 1.5;
+        for (const rad of [9, 14]) {
+          ctx.beginPath();
+          ctx.arc(x, y, rad, -Math.PI * 0.8, -Math.PI * 0.2);
+          ctx.stroke();
+        }
+      }
+      // The selected drone's route, end to end.
+      if (route && sel.kind === "mu") {
+        const A = at.get(sel.id);
+        const t = `${route.hops.length} hop${route.hops.length > 1 ? "s" : ""} → ${route.gateway} · ${route.mbps.toFixed(1)} Mb/s`;
+        label(ctx, t, A.x + 14, A.y + 34, { size: 10, weight: 600, color: qc(route.mbps / 12, 1) });
+      } else if (sel && sel.kind === "mu" && !route) {
+        const A = at.get(sel.id);
+        label(ctx, "NO MESH ROUTE", A.x + 14, A.y + 34, { size: 10, weight: 700, color: "#ff5d5d" });
+      }
+    }
+
+    function drawRobot(ctx, { r, g, top }, s, mini) {
+      const sel = r.id === s.selected || r.id === s.possessed;
+      const st = statusOf(r);
+      r[mini ? "_mini" : "_screen"] = top;
+
+      // Stem and ground shadow.
+      if (top.y < g.y - 2) {
+        ctx.strokeStyle = rgb(hex(r.color), 0.6);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(g.x, g.y);
+        ctx.lineTo(top.x, top.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.beginPath();
+        ctx.ellipse(g.x, g.y, 5, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Heading, as drawn on screen: towards a point 20 m ahead.
+      const a = project(r.x + Math.sin(r.hdg) * 20, r.y + Math.cos(r.hdg) * 20);
+      const ang = Math.atan2(a.x - g.x, -(a.y - g.y));
+      const size = mini ? 7 : 10;
+      if (sel && !mini) {
+        const pulse = 0.5 + 0.5 * Math.sin(W.t * 4);
+        ctx.strokeStyle = rgb(hex(r.color), 0.5 + pulse * 0.4);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(top.x, top.y, size + 7 + pulse * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (!mini && s.group.has(r.id)) {
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(top.x, top.y, size + 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.save();
+      ctx.translate(top.x, top.y);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      if (r.kind === "ptz") {
+        // A camera: a box with its lens towards where it looks.
+        const k = size * 0.75;
+        ctx.rect(-k, -k * 0.6, 2 * k, 1.4 * k);
+        ctx.moveTo(-k * 0.5, -k * 0.6);
+        ctx.lineTo(-k * 0.8, -k * 1.4);
+        ctx.lineTo(k * 0.8, -k * 1.4);
+        ctx.lineTo(k * 0.5, -k * 0.6);
+      } else {
+        ctx.moveTo(0, -size);
+        ctx.lineTo(size * 0.72, size * 0.75);
+        ctx.lineTo(0, size * 0.35);
+        ctx.lineTo(-size * 0.72, size * 0.75);
+        ctx.closePath();
+      }
+      ctx.fillStyle = r.kind === "mu" && r.alt < 0.2 ? "#69717a" : r.color;
+      ctx.fill();
+      ctx.lineWidth = st === "ok" ? 1.5 : 2.5;
+      ctx.strokeStyle = STATUS[st];
+      ctx.stroke();
+      ctx.restore();
+      if (mini) return;
+
+      // Label card, with the camera thumbnail above it.
+      const lx = top.x + 16;
+      let ly = top.y - 14;
+      if (s.layers.thumbs && r.thumb && r.alt > 0.5) {
+        const dpr = window.devicePixelRatio || 1;
+        const tw = r.thumb.width / dpr;
+        const th = r.thumb.height / dpr;
+        const ty = top.y - th - 6;
+        ctx.fillStyle = "#000";
+        ctx.fillRect(lx - 1, ty - 1, tw + 2, th + 2);
+        ctx.drawImage(r.thumb, lx, ty, tw, th);
+        ctx.strokeStyle = sel ? r.color : "rgba(255,255,255,0.25)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(lx - 0.5, ty - 0.5, tw + 1, th + 1);
+        ly = top.y - 4;
+      }
+      const other = r.controller && r.controller !== s.me;
+      const t1 = r.area ? `${r.name}  ${r.area}` : r.name;
+      const t2 =
+        r.kind === "ptz"
+          ? `${other ? r.controller : r.mode} · ${r.zoom.toFixed(1)}×`
+          : `${other ? r.controller : r.role ? r.role.toUpperCase() : r.mode} · ${Math.round(r.battery)}% · ${Math.round(r.alt)} m`;
+      ctx.font = "600 12px system-ui, sans-serif";
+      const w1 = ctx.measureText(t1).width;
+      ctx.font = "500 10px ui-monospace, monospace";
+      const w2 = ctx.measureText(t2).width;
+      const bw = Math.max(w1, w2) + 14;
+      ctx.fillStyle = sel ? "rgba(10,14,18,0.92)" : "rgba(10,14,18,0.72)";
+      ctx.fillRect(lx, ly, bw, 30);
+      ctx.fillStyle = r.color;
+      ctx.fillRect(lx, ly, 3, 30);
+      label(ctx, t1, lx + 8, ly + 13, { size: 12, weight: 600, font: "system-ui, sans-serif", outline: false });
+      label(ctx, t2, lx + 8, ly + 25, { size: 10, color: other ? "#ff7ad9" : MODE_COLOR[r.mode] ?? "#ccc", outline: false });
+      if (st !== "ok") dot(ctx, lx + bw - 6, ly + 6, 3.5, STATUS[st], false);
+    }
+
+    let robotsOnScreen = [];
+    let marksOnScreen = [];
+    let handlesOnScreen = [];
+    function markAt(sx, sy, radius = 14) {
+      let best = null;
+      let bd = radius;
+      for (const { m, x, y } of marksOnScreen) {
+        const d = Math.hypot(x - sx, y - sy);
+        if (d < bd) [bd, best] = [d, m];
+      }
+      return best;
+    }
+    // Vertices win over midpoints when they overlap.
+    function handleAt(sx, sy, radius = 10) {
+      let best = null;
+      let bd = radius;
+      for (const hd of handlesOnScreen) {
+        const d = Math.hypot(hd.sx - sx, hd.sy - sy) + (hd.mid ? 3 : 0);
+        if (d < bd) [bd, best] = [d, hd];
+      }
+      return best;
+    }
+    let areasOnScreen = [];
+
+    function areaAt(sx, sy) {
+      for (const b of areasOnScreen) if (sx >= b.x && sx <= b.x + b.w && sy >= b.y && sy <= b.y + b.h) return b.a;
+      // Or on the shape itself: near a point watch's centre.
+      for (const a of W.areas) {
+        const at = badgeAt(a);
+        const p = project(at.x, at.y);
+        if (Math.hypot(p.x - sx, p.y - sy) < 14) return a;
+      }
+      return null;
+    }
+
+    // The robot drawn nearest a screen point, within `radius` pixels.
+    function robotAt(sx, sy, radius = 24) {
+      let best = null;
+      let bd = radius;
+      for (const { r, top } of robotsOnScreen) {
+        const d = Math.hypot(top.x - sx, top.y - sy);
+        if (d < bd) {
+          bd = d;
+          best = r;
+        }
+      }
+      return best;
+    }
+
+    const api = {
+      map,
+      update,
+      robotAt,
+      areaAt,
+      markAt,
+      handleAt,
+      refresh: () => (liveT = 1),
+      project,
+      toWorld: (sx, sy) => xy(map.unproject([sx, sy])),
+      // Which layers show, and the base map source.
+      setLayers(layers, base) {
+        pendingLayers = { layers, base };
+        if (!loaded) return;
+        for (const ly of LAYERS) for (const id of ly.ml ?? []) map.setLayoutProperty(id, "visibility", layers[ly.id] ? "visible" : "none");
+        const sat = base === "satellite";
+        map.setLayoutProperty("satellite", "visibility", sat ? "visible" : "none");
+        map.setPaintProperty("ground", "fill-opacity", sat ? 0.15 : 1);
+      },
+      setTheme(t) {
+        theme = t;
+        if (loaded) applyTheme();
+      },
+
+    };
+    return api;
+  }
+
+  // ---- Shared bits -----------------------------------------------------------
+
+  const MODE_COLOR = {
+    AUTO: "#5bd68a",
+    LOITER: "#8fb3ff",
+    GUIDED: "#4cc3ff",
+    ORBIT: "#4cc3ff",
+    RTL: "#ffb547",
+    LAND: "#ffb547",
+    TAKEOFF: "#8fb3ff",
+    LANDED: "#8b96a1",
+    MANUAL: "#ff7ad9",
+    PATROL: "#5bd68a",
+    SURVEY: "#5bd68a",
+    FOLLOW: "#4cc3ff",
+  };
+  const STATUS = { ok: "#e9eef2", warn: "#ffb547", crit: "#ff5d5d" };
+  const KIND_ICON = { watch: "◎", patrol: "⇋", survey: "▦", follow: "↝" };
+
+  // Map layers an operator can turn on and off. `ml` are the MapLibre layers
+  // behind it; the rest are drawn on the overlay and check state.layers.
+  const LAYERS = [
+    { id: "tasks", label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
+    { id: "routes", label: "Where robots are going", desc: "Route ahead, go-to targets, orbits", ml: ["paths", "intents"] },
+    { id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
+    { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
+    { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
+    { id: "mesh", label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
+    { id: "points", label: "Markers & detections" },
+    { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
+    { id: "buildings", label: "3D buildings & trees", ml: ["buildings", "trees"] },
+  ];
+  // Base maps. Real deployments will have several GIS sources here.
+  const BASES = [
+    { id: "mock", label: "Mock world", desc: "Vector, drawn from the simulator" },
+    { id: "satellite", label: "Satellite imagery", desc: "Esri World Imagery, online; doesn't match the mock world" },
+  ];
+
+  // Edit handles of a task's shape, in world metres: vertices (i) and
+  // segment midpoints (mid: insert after i).
+  function handlesOf(a) {
+    const g = a.geom;
+    if (g.type === "point") return [{ x: g.x, y: g.y, i: 0 }];
+    if (g.type !== "line" && g.type !== "area") return [];
+    const out = g.pts.map(([x, y], i) => ({ x, y, i }));
+    const n = g.pts.length;
+    const segs = g.type === "area" || g.closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const [ax, ay] = g.pts[i];
+      const [bx, by] = g.pts[(i + 1) % n];
+      out.push({ x: (ax + bx) / 2, y: (ay + by) / 2, i, mid: true });
+    }
+    return out;
+  }
+
+  // Where a task's badge sits: the point, a line's middle vertex, an
+  // area's centroid.
+  function badgeAt(a) {
+    const g = a.geom;
+    if (g.type === "line") {
+      const m = g.pts[Math.floor((g.pts.length - 1) / 2)];
+      const n = g.pts[Math.ceil((g.pts.length - 1) / 2)];
+      return { x: (m[0] + n[0]) / 2, y: (m[1] + n[1]) / 2 };
+    }
+    const p = W.areaAnchor(a);
+    // Beside a moving object, not on top of its own icon.
+    return g.type === "object" ? { x: p.x + 40, y: p.y + 25 } : p;
+  }
+
+  function statusOf(r) {
+    const unacked = W.alerts.filter((a) => a.robot === r.id && !a.acked);
+    if (unacked.some((a) => a.level === "crit") || r.battery < 15) return "crit";
+    if (unacked.some((a) => a.level === "warn") || r.battery < 25 || r.link < 45) return "warn";
+    return "ok";
+  }
+
+  function dot(ctx, x, y, r, color, outline = true) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (outline) {
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+  }
+
+  function label(ctx, s, x, y, { size = 11, color = "#e9eef2", align = "left", weight = 500, font = "ui-monospace, monospace", outline = true } = {}) {
+    ctx.font = `${weight} ${size}px ${font}`;
+    ctx.textAlign = align;
+    ctx.textBaseline = "alphabetic";
+    if (outline) {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(0,0,0,0.7)";
+      ctx.strokeText(s, x, y);
+    }
+    ctx.fillStyle = color;
+    ctx.fillText(s, x, y);
+  }
+
+  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, BASES };
+})();

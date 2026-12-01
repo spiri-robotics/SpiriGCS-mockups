@@ -1,0 +1,615 @@
+// A robot's camera view: the mock world as a three.js scene (Z up, world
+// metres, same frame as world.js), drawn from the robot's camera, with a 2D
+// HUD on a canvas over it: instruments and augmented-reality markers for
+// everything the GCS knows about. Stands in for the robot's real video plus
+// client-drawn overlays (SpiriCamera HudWidgets).
+//
+// One scene is shared by every renderer: the remote view, the peek window and
+// the thumbnails each have their own WebGLRenderer.
+
+(function () {
+  const { D2R, clamp, hex, wrap360, fmtDist } = GCS.util;
+  const W = GCS.world;
+  const T = window.THREE;
+  const HFOV = 78 * D2R;
+  const NEAR = 0.6;
+
+  const hfovOf = (r) => 2 * Math.atan(Math.tan(HFOV / 2) / (r.zoom ?? 1));
+
+  // ---- Camera maths (shared with the HUD and the map's footprints) --------
+
+  function makeCam(r, w, h) {
+    const hd = r.hdg;
+    const p = clamp(r.gimbal, -89, 30) * D2R;
+    const sh = Math.sin(hd);
+    const ch = Math.cos(hd);
+    const sp = Math.sin(p);
+    const cp = Math.cos(p);
+    return {
+      px: r.x,
+      py: r.y,
+      pz: Math.max(r.alt, 0.9) + 0.25,
+      f: [sh * cp, ch * cp, sp],
+      r: [ch, -sh, 0],
+      u: [-sh * sp, -ch * sp, cp],
+      pitch: p,
+      fpx: w / 2 / Math.tan(hfovOf(r) / 2),
+      w,
+      h,
+    };
+  }
+
+  function toCam(c, x, y, z) {
+    const dx = x - c.px;
+    const dy = y - c.py;
+    const dz = z - c.pz;
+    return [
+      dx * c.r[0] + dy * c.r[1] + dz * c.r[2],
+      dx * c.u[0] + dy * c.u[1] + dz * c.u[2],
+      dx * c.f[0] + dy * c.f[1] + dz * c.f[2],
+    ];
+  }
+  const proj = (c, v) => [c.w / 2 + (c.fpx * v[0]) / v[2], c.h / 2 - (c.fpx * v[1]) / v[2]];
+
+  // The point on the ground along a camera ray through (tx, ty), each -1..1
+  // across a 4:3 picture, or null if it doesn't come down within range.
+  function groundRay(r, tx = 0, ty = 0, maxRange = Infinity) {
+    const c = makeCam(r, 4, 3);
+    const k = Math.tan(hfovOf(r) / 2);
+    const d = [0, 1, 2].map((i) => c.f[i] + c.r[i] * k * tx + c.u[i] * k * 0.75 * ty);
+    if (d[2] >= -1e-3) return null;
+    const t = -c.pz / d[2];
+    const range = t * Math.hypot(...d);
+    if (range > maxRange) return null;
+    return { x: c.px + d[0] * t, y: c.py + d[1] * t, range };
+  }
+
+  // The camera's footprint on the ground, as four points, with rays that
+  // miss clamped `far` metres out.
+  function footprint(r, far = r.kind === "ptz" ? 120 * (r.zoom ?? 1) : 260) {
+    const c = makeCam(r, 4, 3);
+    const k = Math.tan(hfovOf(r) / 2);
+    return [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([tx, ty]) => {
+      const g = groundRay(r, tx, ty, far * 1.5);
+      if (g && Math.hypot(g.x - r.x, g.y - r.y) <= far) return [g.x, g.y];
+      const dx = c.f[0] + c.r[0] * k * tx;
+      const dy = c.f[1] + c.r[1] * k * tx;
+      const n = Math.hypot(dx, dy) || 1;
+      return [r.x + (dx / n) * far, r.y + (dy / n) * far];
+    });
+  }
+
+  // ---- The scene -----------------------------------------------------------
+
+  const DAY = {
+    sky: 0x86a6c4,
+    skyTop: 0x4f78a3,
+    haze: 0xc3cfd8,
+    ground: 0x58673f,
+    park: 0x5e7845,
+    yard: 0x66744c,
+    lot: 0x6e6d67,
+    field0: 0x8b8a4b,
+    field1: 0x6f8241,
+    field2: 0x9d8b56,
+    river: 0x3a6377,
+    road: 0x48494b,
+    pad: 0x8d8d89,
+  };
+  const WALLS = [0xb8b0a3, 0xa3a7ad, 0xc1b298, 0x988d83];
+  const ROOFS = [0x6d6a66, 0x5d6166, 0x7a6a5c, 0x55504c];
+
+  const scene = new T.Scene();
+  scene.fog = new T.Fog(DAY.haze, 150, 1400);
+  scene.add(new T.HemisphereLight(0xe6eef5, 0x4a5236, 2.0));
+  const sun = new T.DirectionalLight(0xfff2dd, 2.2);
+  sun.position.set(300, 400, 600);
+  scene.add(sun);
+
+  // Sky dome: a gradient that follows the camera.
+  const sky = new T.Mesh(
+    new T.SphereGeometry(2500, 24, 12),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: { top: { value: new T.Color(DAY.skyTop) }, horizon: { value: new T.Color(DAY.haze) }, ir: { value: 0 } },
+      vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
+      fragmentShader:
+        "uniform vec3 top; uniform vec3 horizon; uniform float ir; varying vec3 vDir; void main(){ float h = clamp(vDir.z * 2.5, 0.0, 1.0); vec3 c = mix(horizon, top, h); gl_FragColor = vec4(mix(c, vec3(0.08 + 0.1*(1.0-h)), ir), 1.0); }",
+    }),
+  );
+  sky.renderOrder = -100;
+  scene.add(sky);
+
+  // Ground: flat layers painted in order, no depth writes, so they never
+  // fight; everything standing up is drawn over them with depth.
+  const lambert = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
+  const flat = (color, order) => {
+    const m = lambert(color, { depthWrite: false });
+    return [m, order];
+  };
+  {
+    const [m, o] = flat(DAY.ground, -50);
+    const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), m);
+    base.renderOrder = o;
+    scene.add(base);
+  }
+  W.ground.forEach((g, i) => {
+    const shape = new T.Shape(g.pts.map(([x, y]) => new T.Vector2(x, y)));
+    const [m, o] = flat(DAY[g.kind], -40 + i * 0.01);
+    const mesh = new T.Mesh(new T.ShapeGeometry(shape), m);
+    mesh.renderOrder = o;
+    scene.add(mesh);
+  });
+  {
+    const grid = new T.GridHelper(4000, 160, 0xffffff, 0xffffff);
+    grid.rotation.x = Math.PI / 2;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.05;
+    grid.material.depthWrite = false;
+    grid.renderOrder = -10;
+    scene.add(grid);
+  }
+
+  // Buildings: boxes, walls and roof in their tone.
+  const wallMats = WALLS.map((c) => lambert(c));
+  const roofMats = ROOFS.map((c) => lambert(c));
+  const unitBox = new T.BoxGeometry(1, 1, 1);
+  for (const b of W.buildings) {
+    const m = new T.Mesh(unitBox, [wallMats[b.tone], wallMats[b.tone], wallMats[b.tone], wallMats[b.tone], roofMats[b.tone], roofMats[b.tone]]);
+    m.scale.set(b.w, b.d, b.h);
+    m.position.set(b.x, b.y, b.h / 2);
+    scene.add(m);
+  }
+
+  // Trees: instanced canopies and trunks.
+  {
+    const leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lambert(0x3d6133, { flatShading: true }), W.trees.length);
+    const trunkGeo = new T.CylinderGeometry(0.22, 0.3, 1, 6);
+    trunkGeo.rotateX(Math.PI / 2);
+    trunkGeo.translate(0, 0, 0.5);
+    const trunk = new T.InstancedMesh(trunkGeo, lambert(0x4a3a2a), W.trees.length);
+    const m = new T.Matrix4();
+    W.trees.forEach((t, i) => {
+      m.compose(new T.Vector3(t.x, t.y, t.h * 0.62), new T.Quaternion(), new T.Vector3(t.r, t.r, t.r * 1.2));
+      leaf.setMatrixAt(i, m);
+      m.compose(new T.Vector3(t.x, t.y, 0), new T.Quaternion(), new T.Vector3(1, 1, t.h * 0.55));
+      trunk.setMatrixAt(i, m);
+    });
+    scene.add(leaf, trunk);
+  }
+
+  // Things that move or glow in IR. hot: materials that go white-hot.
+  const hot = [];
+  const hotLambert = (c) => {
+    const m = lambert(c);
+    hot.push(m);
+    return m;
+  };
+
+  function person(clothes) {
+    const g = new T.Group();
+    const body = new T.CylinderGeometry(0.2, 0.23, 1.35, 8);
+    body.rotateX(Math.PI / 2);
+    const b = new T.Mesh(body, hotLambert(new T.Color(clothes[0] / 255, clothes[1] / 255, clothes[2] / 255)));
+    b.position.z = 0.68;
+    const head = new T.Mesh(new T.SphereGeometry(0.14, 8, 6), hotLambert(0xd8b08c));
+    head.position.z = 1.55;
+    g.add(b, head);
+    scene.add(g);
+    return g;
+  }
+  const people = W.people.map((p) => [p, person(p.clothes)]);
+  const tak = W.tak.map((p) => [p, person([60, 80, 60])]);
+
+  const cars = W.cars.map((c) => {
+    const g = new T.Group();
+    const body = new T.Mesh(new T.BoxGeometry(4.4, 1.9, 1.0), hotLambert(0x4d5a44));
+    body.position.z = 0.7;
+    const cab = new T.Mesh(new T.BoxGeometry(2.2, 1.7, 0.6), hotLambert(0x3c4636));
+    cab.position.set(-0.3, 0, 1.45);
+    g.add(body, cab);
+    scene.add(g);
+    return [c, g];
+  });
+
+  // Dev traffic: one instanced body and cab for every car, however many.
+  const TRAFFIC_MAX = 3000;
+  const trafficBody = new T.InstancedMesh(new T.BoxGeometry(4.4, 1.9, 1.0).translate(0, 0, 0.7), hotLambert(0x6a6e78), TRAFFIC_MAX);
+  const trafficCab = new T.InstancedMesh(new T.BoxGeometry(2.2, 1.7, 0.6).translate(-0.3, 0, 1.45), hotLambert(0x3a4048), TRAFFIC_MAX);
+  for (const m of [trafficBody, trafficCab]) {
+    m.count = 0;
+    m.frustumCulled = false;
+    scene.add(m);
+  }
+  const tmp = new T.Object3D();
+  function syncTraffic() {
+    const n = Math.min(W.traffic.length, TRAFFIC_MAX);
+    for (let i = 0; i < n; i++) {
+      const c = W.traffic[i];
+      tmp.position.set(c.x, c.y, 0);
+      tmp.rotation.set(0, 0, Math.PI / 2 - c.hdg);
+      tmp.updateMatrix();
+      trafficBody.setMatrixAt(i, tmp.matrix);
+      trafficCab.setMatrixAt(i, tmp.matrix);
+    }
+    for (const m of [trafficBody, trafficCab]) {
+      m.count = n;
+      m.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  const droneMat = hotLambert(0x222428);
+  const robots = W.robots.map((r) => {
+    const g = new T.Group();
+    if (r.kind === "ptz") {
+      const poleGeo = new T.CylinderGeometry(0.12, 0.15, 1, 8);
+      poleGeo.rotateX(Math.PI / 2);
+      poleGeo.translate(0, 0, 0.5);
+      const pole = new T.Mesh(poleGeo, lambert(0x7a7f85));
+      pole.scale.z = r.alt;
+      const head = new T.Group();
+      const housing = new T.Mesh(new T.BoxGeometry(0.3, 0.6, 0.3), hotLambert(0xe8e8e8));
+      housing.position.y = 0.15;
+      head.add(housing);
+      head.position.z = r.alt + 0.25;
+      g.add(pole, head);
+      g.userData.head = head;
+    } else {
+      const body = new T.Mesh(new T.BoxGeometry(0.35, 0.35, 0.14), droneMat);
+      g.add(body);
+      for (const a of [Math.PI / 4, -Math.PI / 4]) {
+        const arm = new T.Mesh(new T.BoxGeometry(1.0, 0.05, 0.04), droneMat);
+        arm.rotation.z = a;
+        g.add(arm);
+      }
+      const light = new T.Mesh(new T.SphereGeometry(0.06, 6, 4), new T.MeshBasicMaterial({ color: 0xff3030 }));
+      light.position.set(0, -0.2, -0.05);
+      g.add(light);
+      g.userData.light = light;
+    }
+    scene.add(g);
+    return [r, g];
+  });
+
+  function sync() {
+    for (const [p, g] of [...people, ...tak]) g.position.set(p.x, p.y, 0);
+    for (const [c, g] of cars) {
+      g.position.set(c.x, c.y, 0);
+      g.rotation.z = Math.PI / 2 - c.hdg;
+    }
+    syncTraffic();
+    for (const [r, g] of robots) {
+      if (r.kind === "ptz") {
+        g.position.set(r.x, r.y, 0);
+        g.userData.head.rotation.set(0, 0, -r.hdg);
+      } else {
+        g.position.set(r.x, r.y, r.alt + 0.15);
+        g.rotation.z = -r.hdg;
+        g.userData.light.visible = Math.sin(W.t * 6 + r.x) > 0.3;
+      }
+    }
+  }
+
+  let irOn = false;
+  function setIR(on) {
+    if (on === irOn) return;
+    irOn = on;
+    for (const m of hot) m.emissive.setHex(on ? 0xffffff : 0x000000);
+    sky.material.uniforms.ir.value = on ? 1 : 0;
+    scene.fog.color.setHex(on ? 0x202020 : DAY.haze);
+  }
+
+  const camera = new T.PerspectiveCamera(50, 1, 0.3, 4000);
+  camera.up.set(0, 0, 1);
+  const look = new T.Vector3();
+
+  // Draws robot r's view with `renderer` at w x h CSS pixels.
+  function renderView(renderer, r, w, h, o = {}) {
+    sync();
+    for (const [rr, g] of robots) g.visible = rr !== r || r.kind === "ptz";
+    if (r.kind === "ptz") robots.find(([rr]) => rr === r)[1].userData.head.visible = false;
+    const c = makeCam(r, w, h);
+    camera.aspect = w / h;
+    camera.fov = (2 * Math.atan(Math.tan(hfovOf(r) / 2) / camera.aspect)) / D2R;
+    camera.updateProjectionMatrix();
+    camera.position.set(c.px, c.py, c.pz);
+    look.set(c.px + c.f[0], c.py + c.f[1], c.pz + c.f[2]);
+    camera.lookAt(look);
+    sky.position.copy(camera.position);
+    setIR(!!o.ir);
+    renderer.render(scene, camera);
+    for (const [, g] of robots) {
+      g.visible = true;
+      if (g.userData.head) g.userData.head.visible = true;
+    }
+  }
+
+  // ---- HUD -------------------------------------------------------------------
+
+  const HUD = "rgba(220,255,235,0.95)";
+  const HUD_DIM = "rgba(220,255,235,0.55)";
+
+  function text(ctx, s, x, y, { size = 13, align = "left", color = HUD, weight = 500 } = {}) {
+    ctx.font = `${weight} ${size}px ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, monospace`;
+    ctx.textAlign = align;
+    ctx.textBaseline = "alphabetic";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.strokeText(s, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(s, x, y);
+  }
+
+  function noise(ctx, w, h, amt) {
+    for (let i = 0; i < 40 * amt; i++) {
+      ctx.fillStyle = `rgba(255,255,255,${Math.random() * 0.25 * amt})`;
+      ctx.fillRect(0, Math.random() * h, w, Math.random() * 3);
+    }
+  }
+
+  // The HUD for robot r, on a transparent 2D canvas over its view.
+  function hud(ctx, w, h, r, o = {}) {
+    const c = makeCam(r, w, h);
+    const cx = w / 2;
+    const cy = h / 2;
+    ctx.save();
+    ctx.lineCap = "round";
+    if (o.noise) noise(ctx, w, h, o.noise);
+    // Two designs under test, switched globally from the palette (Dev).
+    if (GCS.state?.hudStyle === "pins") {
+      arMarkers(ctx, w, h, r, c, { only: ["area", "home"] });
+      GCS.pins.draw(ctx, w, h, r, c, { toCam, proj, NEAR });
+    } else arMarkers(ctx, w, h, r, c);
+
+    // Reticle and range to ground.
+    ctx.strokeStyle = HUD;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      ctx.moveTo(cx + dx * 8, cy + dy * 8);
+      ctx.lineTo(cx + dx * 22, cy + dy * 22);
+    }
+    ctx.stroke();
+    ctx.fillStyle = HUD;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    const g = groundRay(r, 0, 0, 3000);
+    text(ctx, g ? `RNG ${fmtDist(g.range)}` : "RNG ---", cx + 28, cy + 26, { size: 11, color: HUD_DIM });
+
+    // Horizon ticks.
+    const hy = cy + c.fpx * Math.tan(c.pitch);
+    if (hy > 0 && hy < h) {
+      ctx.strokeStyle = HUD_DIM;
+      ctx.beginPath();
+      ctx.moveTo(cx - 300, hy);
+      ctx.lineTo(cx - 240, hy);
+      ctx.moveTo(cx + 240, hy);
+      ctx.lineTo(cx + 300, hy);
+      ctx.stroke();
+    }
+
+    // Heading tape.
+    const hdeg = wrap360(r.hdg / D2R);
+    const tapeW = 420;
+    const ty = 58;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - tapeW / 2, ty - 30, tapeW, 40);
+    ctx.clip();
+    ctx.strokeStyle = HUD;
+    ctx.lineWidth = 1.2;
+    for (let d = Math.floor((hdeg - 50) / 5) * 5; d <= hdeg + 50; d += 5) {
+      const x = cx + (d - hdeg) * 4.2;
+      const major = wrap360(d) % 15 === 0;
+      ctx.beginPath();
+      ctx.moveTo(x, ty);
+      ctx.lineTo(x, ty - (major ? 10 : 5));
+      ctx.stroke();
+      if (wrap360(d) % 30 === 0) {
+        const lab = { 0: "N", 90: "E", 180: "S", 270: "W" }[wrap360(d)] ?? String(wrap360(d)).padStart(3, "0");
+        text(ctx, lab, x, ty - 14, { size: 11, align: "center" });
+      }
+    }
+    ctx.restore();
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(cx - 24, ty + 4, 48, 20);
+    ctx.strokeStyle = HUD;
+    ctx.strokeRect(cx - 24, ty + 4, 48, 20);
+    text(ctx, String(Math.round(hdeg) % 360).padStart(3, "0"), cx, ty + 19, { size: 13, align: "center", weight: 700 });
+
+    if (r.kind === "ptz") {
+      instrument(ctx, cx - 250, cy, "ZOOM", `${r.zoom.toFixed(1)}×`, "", r.zoom, 1);
+      instrument(ctx, cx + 250, cy, "MAST", r.alt.toFixed(0), "m", r.alt, 5);
+    } else {
+      const gs = Math.hypot(r.vx, r.vy);
+      instrument(ctx, cx - 250, cy, "GS", gs.toFixed(1), "m/s", gs, 2);
+      instrument(ctx, cx + 250, cy, "ALT", r.alt.toFixed(0), "m", r.alt, 5, `VS ${r.vz >= 0 ? "+" : ""}${r.vz.toFixed(1)}`);
+    }
+
+    // Camera tilt, right edge.
+    const gx = w - 34;
+    const gy0 = cy - 110;
+    const gy1 = cy + 110;
+    ctx.strokeStyle = HUD_DIM;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy0);
+    ctx.lineTo(gx, gy1);
+    for (const deg of [20, 0, -30, -60, -90]) {
+      const y = gy0 + ((20 - deg) / 110) * (gy1 - gy0);
+      ctx.moveTo(gx - 6, y);
+      ctx.lineTo(gx, y);
+    }
+    ctx.stroke();
+    const my = gy0 + ((20 - r.gimbal) / 110) * (gy1 - gy0);
+    ctx.fillStyle = HUD;
+    ctx.beginPath();
+    ctx.moveTo(gx - 2, my);
+    ctx.lineTo(gx - 12, my - 6);
+    ctx.lineTo(gx - 12, my + 6);
+    ctx.fill();
+    text(ctx, `${Math.round(r.gimbal)}°`, gx - 16, my + 4, { size: 11, align: "right" });
+    text(ctx, "CAM", gx, gy0 - 10, { size: 10, align: "center", color: HUD_DIM });
+
+    // Status, bottom-left.
+    const bl = h - 22;
+    if (r.kind === "ptz") {
+      text(ctx, "POWER MAINS", 20, bl - 36);
+      text(ctx, "LINK WIRED", 20, bl - 18);
+    } else {
+      const bat = r.battery;
+      const mins = r.drain > 0 ? Math.max(0, (bat - 8) / (r.drain * 1.3) / 60) : 99;
+      text(ctx, `BAT ${Math.round(bat)}%  ~${mins.toFixed(0)} min`, 20, bl - 36, { color: bat < 15 ? "#ff6b6b" : bat < 25 ? "#ffb547" : HUD });
+      const m = r.mesh;
+      const lk = m ? `MESH ${m.hops.length}H ${m.mbps.toFixed(1)} Mb/s` : "NO MESH ROUTE";
+      text(ctx, lk, 20, bl - 18, { color: !m ? "#ff5d5d" : r.link < 45 ? "#ffb547" : HUD });
+    }
+    text(ctx, `${o.ir ? "IR" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
+    ctx.restore();
+  }
+
+  function instrument(ctx, x, y, label, value, unit, raw, step, sub) {
+    ctx.save();
+    ctx.strokeStyle = HUD_DIM;
+    ctx.lineWidth = 1;
+    const left = x < ctx.canvas.clientWidth / 2;
+    const ppu = 30 / step;
+    for (let v = Math.floor((raw - 4 * step) / step) * step; v <= raw + 4 * step; v += step) {
+      const yy = y - (v - raw) * ppu;
+      if (Math.abs(yy - y) > 90 || v < 0) continue;
+      ctx.beginPath();
+      ctx.moveTo(x + (left ? 34 : -34), yy);
+      ctx.lineTo(x + (left ? 42 : -42), yy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(x - 32, y - 13, 64, 26);
+    ctx.strokeStyle = HUD;
+    ctx.strokeRect(x - 32, y - 13, 64, 26);
+    ctx.restore();
+    text(ctx, value, x, y + 5, { size: 15, align: "center", weight: 700 });
+    text(ctx, `${label} ${unit}`.trim(), x, y - 20, { size: 10, align: "center", color: HUD_DIM });
+    if (sub) text(ctx, sub, x, y + 30, { size: 10, align: "center", color: HUD_DIM });
+  }
+
+  // Everything the GCS knows about, where it is in the picture, or as an
+  // arrow at the edge when out of view (robots, detections, tasks).
+  function arMarkers(ctx, w, h, self, c, { only = null } = {}) {
+    let things = [];
+    for (const r of W.robots) {
+      if (r === self) continue;
+      things.push({ x: r.x, y: r.y, z: r.kind === "ptz" ? r.alt + 0.3 : r.alt, kind: "robot", label: r.name, color: r.color, edge: r.kind !== "ptz" });
+    }
+    for (const p of W.tak) things.push({ x: p.x, y: p.y, z: 1.8, kind: "tak", label: p.id, color: "#3ee0e0" });
+    for (const car of W.cars) things.push({ x: car.x, y: car.y, z: 1.6, kind: "tak", label: "CONVOY", color: "#6aa8ff" });
+    for (const d of W.detections) {
+      const stale = W.t - d.t > 20;
+      things.push({ x: d.x, y: d.y, z: 1, kind: "det", label: `${d.kind.toUpperCase()} ${Math.round(d.conf * 100)}%`, color: stale ? "#aaaaaa" : "#ffd84a", edge: true });
+    }
+    for (const m of W.markers) things.push({ x: m.x, y: m.y, z: 0, kind: "marker", label: m.label, color: "#ff7ad9" });
+    for (const a of W.areas) {
+      const p = a.geom.type === "point" || a.geom.type === "object" ? W.areaAnchor(a) : W.nearestOn(a, c.px, c.py);
+      things.push({ x: p.x, y: p.y, z: 0, kind: "area", label: `${a.id} ${a.name}`, color: "#7cf0c0", edge: self.area === a.id });
+    }
+    things.push({ x: W.home.x, y: W.home.y, z: 0, kind: "home", label: "HOME", color: "#ffffff" });
+    if (only) things = things.filter((t) => only.includes(t.kind));
+
+    for (const t of things) {
+      const v = toCam(c, t.x, t.y, t.z);
+      const dist = Math.hypot(t.x - c.px, t.y - c.py, t.z - c.pz);
+      let onScreen = false;
+      let sx;
+      let sy;
+      if (v[2] > NEAR) {
+        [sx, sy] = proj(c, v);
+        onScreen = sx > 10 && sx < w - 10 && sy > 10 && sy < h - 10;
+      }
+      if (onScreen) {
+        ctx.strokeStyle = t.color;
+        ctx.fillStyle = t.color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (t.kind === "robot") {
+          const s = 10;
+          for (const [ax, ay] of [
+            [-1, -1],
+            [1, -1],
+            [1, 1],
+            [-1, 1],
+          ]) {
+            ctx.moveTo(sx + ax * s, sy + ay * s - ay * 4);
+            ctx.lineTo(sx + ax * s, sy + ay * s);
+            ctx.lineTo(sx + ax * s - ax * 4, sy + ay * s);
+          }
+          ctx.stroke();
+        } else if (t.kind === "tak") {
+          ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (t.kind === "det") {
+          ctx.moveTo(sx, sy - 9);
+          ctx.lineTo(sx + 9, sy);
+          ctx.lineTo(sx, sy + 9);
+          ctx.lineTo(sx - 9, sy);
+          ctx.closePath();
+          ctx.stroke();
+        } else if (t.kind === "area") {
+          ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+          ctx.moveTo(sx + 4, sy);
+          ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (t.kind === "marker") {
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 6, sy - 14);
+          ctx.lineTo(sx + 6, sy - 14);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          text(ctx, "H", sx, sy + 4, { size: 14, align: "center", weight: 700, color: t.color });
+        }
+        text(ctx, t.label, sx + 14, sy - 4, { size: 11, color: t.color, weight: 600 });
+        text(ctx, fmtDist(dist), sx + 14, sy + 9, { size: 10, color: HUD_DIM });
+      } else if (t.edge) {
+        let ex = v[0];
+        let ey = -v[1];
+        if (v[2] <= NEAR) {
+          ex = -ex || 0.001;
+          ey = -ey;
+        }
+        const ang = Math.atan2(ey, ex);
+        const rx = w / 2 - 34;
+        const ry = h / 2 - 70;
+        const k = Math.min(rx / Math.abs(Math.cos(ang) || 1e-6), ry / Math.abs(Math.sin(ang) || 1e-6));
+        const px = w / 2 + Math.cos(ang) * k;
+        const py = h / 2 + Math.sin(ang) * k;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.fillStyle = t.color;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(-4, -7);
+        ctx.lineTo(-4, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        text(ctx, t.label, px - Math.cos(ang) * 18, py - Math.sin(ang) * 18 + 4, { size: 10, align: "center", color: t.color });
+      }
+    }
+  }
+
+  GCS.fpv = { renderView, hud, groundRay, footprint, HFOV };
+})();

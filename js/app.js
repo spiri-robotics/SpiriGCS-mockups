@@ -1,0 +1,875 @@
+// The app: state, the frame loop, the two modes and the moves between them,
+// and the mouse on the map. Everything a command does to the app goes
+// through GCS.app.
+//
+// Modes:
+//   overview  the fleet map (MapLibre); select robots, group them, start area
+//             commands, task them, watch alerts
+//   remote    "possessing" one robot: its camera (three.js) fills the screen,
+//             the map shrinks to a minimap, the sticks fly it (or pan, tilt
+//             and zoom a PTZ camera). Observing is remote on a robot someone
+//             else is flying: the same view, controls locked.
+
+(function () {
+  const { clamp, fit, D2R } = GCS.util;
+  const W = GCS.world;
+  const T = window.THREE;
+  const $ = (id) => document.getElementById(id);
+  const ll = (p) => GCS.map.ll(p.x, p.y);
+
+  const state = (GCS.state = {
+    mode: "overview",
+    selected: null,
+    selectedArea: null,
+    selectedMark: null, // a marker or detection id
+    dragHandle: null,
+    group: new Set(),
+    possessed: null,
+    observing: false,
+    camOnly: false, // remoting a drone gives its camera; flying it is a second step
+    modality: "kbm",
+    theme: localStorage.getItem("gcs-theme") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "day" : "dark"),
+    me: "OP-1",
+    showRoster: true,
+    rosterTab: "robots", // robots | areas
+    // Map layers and base map, remembered between visits.
+    layers: {
+      ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, true])),
+      ...JSON.parse(localStorage.getItem("gcs-layers") ?? "{}"),
+    },
+    base: localStorage.getItem("gcs-base") ?? "mock",
+    layersOpen: false,
+    // Dev: which HUD design the camera view draws (classic | pins).
+    hudStyle: localStorage.getItem("gcs-hud") ?? "pins",
+    peek: null,
+    follow: null,
+    precision: false,
+    ir: false,
+    pick: null, // { prompt, cb, from, kind: point|line|polygon, pts, cursor }
+    recent: [],
+    alertFocus: null,
+    hopFlash: 0,
+  });
+
+  const toast = (t, level) => GCS.ui.toast(t, level);
+  GCS.on("toast", (t) => toast(t));
+
+  // ---- Maps and renderers --------------------------------------------------
+
+  const main = GCS.map.create($("map"));
+  const mini = GCS.map.create($("minimap"), { mini: true });
+  const map = main.map;
+  const dpr = () => window.devicePixelRatio || 1;
+
+  const fpvRenderer = new T.WebGLRenderer({ canvas: $("fpv"), antialias: true });
+  const pipRenderer = new T.WebGLRenderer({ canvas: $("pip").querySelector("canvas"), antialias: true });
+  const thumbRenderer = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
+
+  function sized(renderer) {
+    const c = renderer.domElement;
+    const w = c.clientWidth;
+    const h = c.clientHeight;
+    if (renderer.getPixelRatio() !== dpr()) renderer.setPixelRatio(dpr());
+    const size = renderer.getSize(new T.Vector2());
+    if (size.x !== w || size.y !== h) renderer.setSize(w, h, false);
+    return { w, h };
+  }
+
+  const mouse = { x: 0, y: 0, over: false };
+  let entering = false;
+  let returnView = null;
+
+  // ---- Helpers ---------------------------------------------------------------
+
+  function defaultRobot() {
+    return W.robot(state.mode === "remote" ? state.possessed : state.selected);
+  }
+
+  function centreOn(p, zoom) {
+    map.easeTo({ center: ll(p), zoom: zoom ?? Math.max(map.getZoom(), 16.5), duration: 600 });
+  }
+
+  // ---- Selection, groups & view --------------------------------------------------
+
+  function select(id, { fly = false } = {}) {
+    state.selected = id;
+    if (id) {
+      state.selectedArea = null;
+      state.selectedMark = null;
+      state.rosterTab = "robots";
+    }
+    if (state.follow && state.follow !== id) state.follow = null;
+    if (state.peek && id) state.peek = id;
+    const r = W.robot(id);
+    if (r && fly) centreOn(r);
+    GCS.ui.update();
+  }
+
+  function selectArea(id, { fly = false } = {}) {
+    state.selectedArea = id;
+    if (id) {
+      state.selected = null;
+      state.selectedMark = null;
+      state.rosterTab = "areas";
+    }
+    const a = W.area(id);
+    if (a && fly) centreOn(GCS.map.badgeAt(a));
+    GCS.ui.update();
+  }
+
+  function selectMark(id, { fly = false } = {}) {
+    state.selectedMark = id;
+    if (id) {
+      state.selected = null;
+      state.selectedArea = null;
+      state.rosterTab = "points";
+    }
+    const m = W.mark(id);
+    if (m && fly) centreOn(m);
+    GCS.ui.update();
+  }
+
+  const TABS = ["robots", "areas", "points"];
+  function rosterTab(tab) {
+    state.rosterTab = tab ?? TABS[(TABS.indexOf(state.rosterTab) + 1) % TABS.length];
+    state.showRoster = true;
+    GCS.ui.update();
+  }
+
+  function clearSelection() {
+    state.selected = null;
+    state.selectedArea = null;
+    state.selectedMark = null;
+    state.group.clear();
+    GCS.ui.update();
+  }
+
+  function toggleGroup(r) {
+    const g = state.group;
+    g.has(r.id) ? g.delete(r.id) : g.add(r.id);
+    GCS.ui.update();
+  }
+
+  function cycleSelection(d) {
+    const i = W.robots.findIndex((r) => r.id === state.selected);
+    const n = W.robots.length;
+    const next = W.robots[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n];
+    select(next.id, { fly: true });
+  }
+
+  function selectAtCursor() {
+    const { w, h } = { w: map.getContainer().clientWidth, h: map.getContainer().clientHeight };
+    const r = main.robotAt(w / 2, h / 2, 44);
+    if (r) return select(r.id);
+    const a = main.areaAt(w / 2, h / 2);
+    if (a) return selectArea(a.id);
+    toast("Nothing under the reticle");
+  }
+
+  function fitAll() {
+    const pts = W.robots.map((r) => ll(r)).concat([ll(W.home)], W.areas.map((a) => ll(GCS.map.badgeAt(a))));
+    const lngs = pts.map((p) => p[0]);
+    const lats = pts.map((p) => p[1]);
+    map.fitBounds(
+      [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+      ],
+      { padding: { top: 80, bottom: 80, left: state.showRoster ? 330 : 60, right: 380 }, bearing: map.getBearing(), pitch: map.getPitch(), duration: 700 },
+    );
+  }
+
+  const northUp = () => map.easeTo({ bearing: 0, duration: 500 });
+  const isTilted = () => map.getPitch() > 5;
+  const toggleTilt = () => map.easeTo({ pitch: isTilted() ? 0 : 55, duration: 600 });
+
+  function toggleFollow(r) {
+    state.follow = state.follow === r.id ? null : r.id;
+    if (state.follow) {
+      select(r.id);
+      toast(`Following ${r.name}`);
+    }
+  }
+
+  function applyLayers() {
+    localStorage.setItem("gcs-layers", JSON.stringify(state.layers));
+    localStorage.setItem("gcs-base", state.base);
+    main.setLayers(state.layers, state.base);
+    mini.setLayers(state.layers, state.base);
+    main.refresh();
+    if (GCS.app) GCS.ui.update();
+  }
+  function toggleLayer(id, on = !state.layers[id]) {
+    state.layers[id] = on;
+    applyLayers();
+  }
+  function setBase(id) {
+    state.base = id;
+    applyLayers();
+  }
+  applyLayers();
+
+  // ---- Remote ------------------------------------------------------------------
+
+  // Dive: fly the map down onto the robot, looking along its heading, then
+  // cut to its camera.
+  function enterRemote(r) {
+    if (state.mode === "remote") return hop(r);
+    if (entering) return;
+    entering = true;
+    returnView = { zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() };
+    state.peek = null;
+    state.follow = null;
+    select(r.id);
+    map.easeTo({ center: ll(r), zoom: 19.3, pitch: 72, bearing: r.hdg / D2R, duration: 750 });
+    setTimeout(() => {
+      entering = false;
+      possess(r);
+    }, 760);
+  }
+
+  function possess(r) {
+    state.mode = "remote";
+    state.possessed = r.id;
+    state.selected = r.id;
+    state.observing = !!r.controller && r.controller !== state.me;
+    // You get its camera, and it carries on: a drone flying its task, a PTZ
+    // scanning or watching its task. It keeps aiming the camera itself until
+    // you move it.
+    state.camOnly = !state.observing;
+    if (state.camOnly) W.takeCamera(r, state.me);
+    state.hopFlash = 0.25;
+    GCS.ui.update();
+    mini.map.resize();
+    toast(
+      state.observing
+        ? `Observing ${r.name}: ${r.controller} is flying it`
+        : state.camOnly
+          ? r.kind === "ptz"
+            ? `${r.name}'s camera is yours · it keeps ${r.area ? `watching ${r.area}` : r.look ? "on its point" : "scanning"} until you move it`
+            : `${r.name}'s camera is yours · it keeps ${r.area ? `flying ${r.area}` : r.mode === "LANDED" ? "sitting on the pad" : "doing what it was doing"}`
+          : r.area
+            ? `You have ${r.name} (off ${r.area} until you let go)`
+            : `You have ${r.name}`,
+    );
+  }
+
+  // The second step: from the camera to the flight controls.
+  function takeControls() {
+    const r = W.robot(state.possessed);
+    if (!r || !state.camOnly) return;
+    W.takeControl(r, state.me);
+    state.camOnly = false;
+    GCS.ui.update();
+    return r.area ? `You're flying ${r.name} (off ${r.area} until you let go)` : `You're flying ${r.name}`;
+  }
+
+  // And back: the autopilot flies again, you keep the camera.
+  function cameraOnly() {
+    const r = W.robot(state.possessed);
+    if (!r || r.kind !== "mu" || state.observing) return;
+    const held = r.controller === state.me; // you were flying it: keep your aim
+    if (r.controller === state.me) W.release(r);
+    W.takeCamera(r, state.me);
+    if (held) W.holdCamera(r);
+    state.camOnly = true;
+    GCS.ui.update();
+  }
+
+  // Give the camera back to the robot's own aiming (its scan or task).
+  function cameraAuto() {
+    const r = W.robot(state.possessed);
+    if (!r || !state.camOnly) return;
+    W.freeCamera(r);
+    GCS.ui.update();
+    return `${r.name} is aiming its camera again`;
+  }
+
+  // Let go of whatever you had of the possessed robot.
+  function letGo(r, quiet) {
+    if (state.observing) return;
+    if (state.camOnly) {
+      W.releaseCamera(r);
+      if (!quiet) toast(`${r.name}'s camera released · it carries on`);
+      return;
+    }
+    W.release(r);
+    W.releaseCamera(r);
+    if (!quiet) toast(r.area ? `${r.name} back on ${r.area}` : r.kind === "ptz" ? `${r.name} back to scanning` : `${r.name} holding where you left it`);
+  }
+
+  function exitRemote({ keepMode = false } = {}) {
+    if (state.mode !== "remote") return;
+    const r = W.robot(state.possessed);
+    if (keepMode && !state.observing) {
+      r.controller = null;
+      W.releaseCamera(r);
+    } else letGo(r);
+    state.mode = "overview";
+    state.possessed = null;
+    state.observing = false;
+    state.camOnly = false;
+    state.precision = false;
+    state.ir = false;
+    GCS.ui.update();
+    map.jumpTo({ center: ll(r), zoom: 19.3, pitch: 72, bearing: r.hdg / D2R });
+    map.easeTo({ center: ll(r), ...(returnView ?? { zoom: 16.5, pitch: 40, bearing: 0 }), duration: 750 });
+  }
+
+  function hop(r) {
+    if (state.mode !== "remote") return enterRemote(r);
+    if (r.id === state.possessed) return;
+    letGo(W.robot(state.possessed), true);
+    possess(r);
+    state.hopFlash = 0.45;
+  }
+
+  function hopBy(d) {
+    const i = W.robots.findIndex((r) => r.id === state.possessed);
+    const n = W.robots.length;
+    hop(W.robots[(i + d + n) % n]);
+  }
+
+  function requestControl(r) {
+    const who = r.controller;
+    toast(`Asked ${who} for ${r.name}…`);
+    setTimeout(() => {
+      if (r.controller !== who) return;
+      W.takeControl(r, state.me);
+      if (state.possessed === r.id) {
+        state.observing = false;
+        state.camOnly = false;
+      }
+      toast(`${who} handed ${r.name} to you`, "ok");
+      GCS.ui.update();
+    }, 2500);
+  }
+
+  function reticlePoint() {
+    const r = W.robot(state.possessed);
+    const g = r && GCS.fpv.groundRay(r, 0, 0, 3000);
+    return g ? { x: g.x, y: g.y } : null;
+  }
+
+  function addMarker(point) {
+    const m = W.addMarker(point.x, point.y, state.me);
+    if (state.mode === "overview") selectMark(m.id);
+    return `${m.label} dropped · shared with TAK`;
+  }
+
+  // ---- Detection snapshots ---------------------------------------------------------
+
+  // What the detecting camera saw, cut out to the subject's bounding box: the
+  // same camera position, turned and zoomed so the person or car fills it.
+  const SNAP = 96;
+  function snapshot(d) {
+    const r = W.robot(d.by);
+    const p = d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === d.person);
+    if (!r || !p) return;
+    const camZ = Math.max(r.alt, 0.9) + 0.25;
+    const horiz = Math.hypot(p.x - r.x, p.y - r.y);
+    const dist = Math.hypot(horiz, camZ - 0.9);
+    // Frame about 2.4 m: the person (1.8 m) plus a margin, like a padded box
+    // (6 m for a 4.4 m car).
+    const fov = 2 * Math.atan((d.car ? 3 : 1.2) / dist);
+    const saved = { hdg: r.hdg, gimbal: r.gimbal, zoom: r.zoom };
+    r.hdg = Math.atan2(p.x - r.x, p.y - r.y);
+    r.gimbal = -Math.atan2(camZ - 0.9, horiz) / D2R;
+    r.zoom = clamp(Math.tan(GCS.fpv.HFOV / 2) / Math.tan(fov / 2), 1, 400);
+    thumbRenderer.setPixelRatio(dpr());
+    thumbRenderer.setSize(SNAP, SNAP, false);
+    GCS.fpv.renderView(thumbRenderer, r, SNAP, SNAP);
+    Object.assign(r, saved);
+    const c = document.createElement("canvas");
+    c.width = c.height = SNAP * dpr();
+    c.getContext("2d").drawImage(thumbRenderer.domElement, 0, 0, c.width, c.height);
+    d.snap = c.toDataURL("image/jpeg", 0.85);
+    d.snapImg = new Image();
+    d.snapImg.src = d.snap;
+  }
+  GCS.on("detection", snapshot);
+
+  // ---- Alerts --------------------------------------------------------------------
+
+  const LEVEL = { crit: 0, warn: 1, info: 2 };
+  function nextAlert() {
+    const open = W.alerts.filter((a) => !a.acked).sort((a, b) => LEVEL[a.level] - LEVEL[b.level] || b.t - a.t);
+    if (!open.length) return;
+    const i = open.findIndex((a) => a.id === state.alertFocus);
+    jumpToAlert(open[(i + 1) % open.length]);
+  }
+
+  function jumpToAlert(a) {
+    state.alertFocus = a.id;
+    if (state.mode === "remote") exitRemote();
+    if (a.robot) select(a.robot);
+    if (a.area && W.area(a.area)) selectArea(a.area);
+    const where = a.where ?? W.robot(a.robot);
+    if (where) {
+      state.follow = null;
+      setTimeout(() => centreOn(where), state.mode === "overview" ? 0 : 800);
+    }
+    GCS.ui.update();
+  }
+
+  function ackAlert() {
+    const a = W.alerts.find((x) => x.id === state.alertFocus && !x.acked) ?? W.alerts.find((x) => !x.acked);
+    if (!a) return;
+    a.acked = true;
+    GCS.ui.update();
+    return `Acknowledged: ${a.robot ?? a.area ?? ""} ${a.text}`;
+  }
+
+  GCS.on("alert", (a) => {
+    toast(`${a.robot ?? a.area ?? "GCS"}: ${a.text}`, a.level === "info" ? "ok" : a.level);
+    GCS.ui.update();
+  });
+
+  // ---- Picking points, lines and areas ----------------------------------------------
+
+  // start: a first vertex for a line or area (e.g. where you right-clicked).
+  function pick(prompt, cb, { from = null, kind = "point", start = null } = {}) {
+    if (state.mode !== "overview") return;
+    const pts = start && kind !== "point" ? [[start.x, start.y]] : [];
+    state.pick = { prompt, cb, from, kind, pts, cursor: null };
+    GCS.ui.update();
+  }
+  function cursorScreen() {
+    const c = map.getContainer();
+    return state.modality === "pad" || !mouse.over ? { x: c.clientWidth / 2, y: c.clientHeight / 2 } : mouse;
+  }
+  const cursorWorld = () => {
+    const p = cursorScreen();
+    return main.toWorld(p.x, p.y);
+  };
+  function addPickPoint(p = cursorWorld()) {
+    const pk = state.pick;
+    if (!pk) return;
+    // Clicking near the first point closes an area, or makes a line a
+    // closed loop (a perimeter).
+    if ((pk.kind === "polygon" || pk.kind === "line") && pk.pts.length >= 3) {
+      const a = main.project(...pk.pts[0]);
+      const b = main.project(p.x, p.y);
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 12) {
+        if (pk.kind === "line") pk.closed = true;
+        return confirmPick();
+      }
+    }
+    pk.pts.push([p.x, p.y]);
+    GCS.ui.update();
+  }
+  function undoPickPoint() {
+    state.pick?.pts.pop();
+    GCS.ui.update();
+  }
+  function confirmPick(point) {
+    const pk = state.pick;
+    if (!pk) return;
+    if (pk.kind === "point") {
+      state.pick = null;
+      GCS.ui.update();
+      return pk.cb(point ?? cursorWorld());
+    }
+    const need = pk.kind === "line" ? 2 : 3;
+    if (pk.pts.length < need) return toast(`At least ${need} points`, "warn");
+    state.pick = null;
+    GCS.ui.update();
+    if (pk.closed) pk.pts.closed = true;
+    pk.cb(pk.pts);
+  }
+  function cancelPick() {
+    state.pick = null;
+    toast("Cancelled");
+    GCS.ui.update();
+  }
+
+  // ---- Mouse on the map -------------------------------------------------------------
+
+  map.on("mousemove", (e) => {
+    mouse.x = e.point.x;
+    mouse.y = e.point.y;
+    mouse.over = true;
+    mouse.buttons = e.originalEvent.buttons;
+    hoverCursor();
+  });
+  map.getContainer().addEventListener("mouseleave", () => (mouse.over = false));
+  window.addEventListener("pointerup", () => (mouse.buttons = 0));
+
+  // The cursor says what a click would do: a pointer over something you can
+  // select (robot, task), a crosshair while picking a point, line or area,
+  // and MapLibre's grab hand otherwise. Re-run each frame, since robots move
+  // under a still mouse.
+  let hoverCur = "";
+  function hoverCursor() {
+    let c = "";
+    if (state.mode === "overview" && mouse.over && !mouse.buttons && !entering) {
+      if (state.pick) c = "crosshair";
+      else if (main.handleAt(mouse.x, mouse.y)) c = "move";
+      else if (main.robotAt(mouse.x, mouse.y) || main.markAt(mouse.x, mouse.y) || main.areaAt(mouse.x, mouse.y)) c = "pointer";
+    }
+    if (c !== hoverCur) map.getCanvas().style.cursor = hoverCur = c;
+  }
+  map.on("click", (e) => {
+    if (state.mode !== "overview" || entering) return;
+    const w = main.toWorld(e.point.x, e.point.y);
+    if (state.pick) return state.pick.kind === "point" ? confirmPick(w) : addPickPoint(w);
+    if (dragged) return (dragged = false);
+    const r = main.robotAt(e.point.x, e.point.y);
+    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(r.id);
+    const m = main.markAt(e.point.x, e.point.y);
+    if (m) return selectMark(m.id);
+    const a = main.areaAt(e.point.x, e.point.y);
+    if (a) return selectArea(a.id);
+    select(null);
+    selectArea(null);
+    selectMark(null);
+  });
+  map.on("dblclick", (e) => {
+    if (state.mode !== "overview" || state.pick) return;
+    const r = main.robotAt(e.point.x, e.point.y);
+    if (r) GCS.commands.run("robot.remote", { robot: r });
+  });
+  map.on("dragstart", () => (state.follow = null));
+
+  // Editing the selected task's shape by dragging its handles.
+  let dragged = false;
+  {
+    const box = map.getContainer();
+    let drag = null;
+    box.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button !== 0 || state.mode !== "overview" || state.pick) return;
+        const a = W.area(state.selectedArea);
+        const b = box.getBoundingClientRect();
+        const hd = a && main.handleAt(e.clientX - b.left, e.clientY - b.top);
+        if (!hd) return;
+        map.dragPan.disable();
+        if (hd.mid) {
+          // Dragging a midpoint inserts a vertex there.
+          a.geom.pts.splice(hd.i + 1, 0, [hd.x, hd.y]);
+          drag = { a, i: hd.i + 1, inserted: true };
+        } else drag = { a, i: hd.i };
+        state.dragHandle = hd;
+        dragged = true; // swallow the click that ends this
+      },
+      true,
+    );
+    window.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const b = box.getBoundingClientRect();
+      const w = main.toWorld(e.clientX - b.left, e.clientY - b.top);
+      const g = drag.a.geom;
+      if (g.type === "point") [g.x, g.y] = [w.x, w.y];
+      else g.pts[drag.i] = [w.x, w.y];
+      drag.moved = true;
+      main.refresh();
+    });
+    window.addEventListener("pointerup", () => {
+      if (!drag) return;
+      const { a, moved, inserted, i } = drag;
+      drag = null;
+      state.dragHandle = null;
+      map.dragPan.enable();
+      setTimeout(() => (dragged = false), 0);
+      if (!moved) {
+        if (inserted) a.geom.pts.splice(i, 1);
+        return;
+      }
+      W.reshapeArea(a, a.geom);
+      main.refresh();
+      toast(`${a.id} ${a.name}: shape changed`);
+    });
+  }
+
+  function deleteVertex(a, hd) {
+    const g = a?.geom;
+    if (!g?.pts) return;
+    const min = g.type === "area" || g.closed ? 3 : 2;
+    if (g.pts.length <= min) return toast(`A ${g.type === "area" ? "survey area" : "patrol"} needs at least ${min} points`, "warn");
+    g.pts.splice(hd.i, 1);
+    W.reshapeArea(a, g);
+    main.refresh();
+    toast(`${a.id}: point removed`);
+  }
+
+  // Right-click (without dragging: right-drag rotates the map) opens the
+  // palette on whatever is there: a robot, a task, or the point.
+  {
+    const box = map.getContainer();
+    let down = null;
+    box.addEventListener("contextmenu", (e) => e.preventDefault());
+    box.addEventListener("pointerdown", (e) => e.button === 2 && (down = { x: e.clientX, y: e.clientY }));
+    box.addEventListener("pointerup", (e) => {
+      if (e.button !== 2 || !down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4;
+      down = null;
+      if (moved || state.mode !== "overview") return;
+      if (state.pick) return state.pick.kind === "point" ? cancelPick() : undoPickPoint();
+      const b = box.getBoundingClientRect();
+      const sx = e.clientX - b.left;
+      const sy = e.clientY - b.top;
+      const hd = main.handleAt(sx, sy);
+      if (hd && !hd.mid) return deleteVertex(W.area(state.selectedArea), hd);
+      const r = main.robotAt(sx, sy);
+      if (r) {
+        select(r.id);
+        return GCS.palette.open({ scope: { robot: r } });
+      }
+      const m = main.markAt(sx, sy);
+      if (m) {
+        selectMark(m.id);
+        return GCS.palette.open({ scope: { mark: m, point: { x: m.x, y: m.y } } });
+      }
+      const a = main.areaAt(sx, sy);
+      if (a) {
+        selectArea(a.id);
+        return GCS.palette.open({ scope: { op: a } });
+      }
+      GCS.palette.open({ scope: { point: main.toWorld(sx, sy) } });
+    });
+  }
+
+  // Remote: the mouse on the camera picture works as it does on the map.
+  // Left-drag grabs the picture (it moves with the mouse); right-drag turns
+  // the camera the way you drag, as right-drag rotates and tilts the map; a
+  // right-click without dragging opens the robot's actions.
+  {
+    const hud = $("hud");
+    let look = null;
+    hud.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 && e.button !== 2) return;
+      look = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, button: e.button };
+      hud.setPointerCapture(e.pointerId);
+    });
+    hud.addEventListener("pointermove", (e) => {
+      if (!look || state.mode !== "remote" || state.observing) return;
+      const r = W.robot(state.possessed);
+      const k = (state.precision ? 0.0012 : 0.003) / (r.zoom ?? 1);
+      const sign = look.button === 2 ? 1 : -1;
+      W.holdCamera(r);
+      r.hdg += sign * (e.clientX - look.x) * k;
+      r.gimbal = clamp(r.gimbal - sign * (e.clientY - look.y) * k * 40, -90, 20);
+      look.x = e.clientX;
+      look.y = e.clientY;
+    });
+    hud.addEventListener("pointerup", (e) => {
+      const l = look;
+      look = null;
+      if (!l || l.button !== 2 || e.button !== 2) return;
+      if (Math.hypot(e.clientX - l.x0, e.clientY - l.y0) > 4) return;
+      const r = W.robot(state.possessed);
+      if (r) GCS.palette.open({ scope: { robot: r } });
+    });
+    hud.addEventListener("contextmenu", (e) => e.preventDefault());
+  }
+
+  $("modality").onclick = () => GCS.commands.run("input.preview");
+  $("theme").onclick = () => GCS.commands.run("view.theme");
+
+  // Day (light, for sunlight) or dark (for low light). Remembered.
+  function setTheme(t) {
+    state.theme = t;
+    localStorage.setItem("gcs-theme", t);
+    document.body.dataset.theme = t;
+    main.setTheme(t);
+    mini.setTheme(t);
+    if (GCS.app) GCS.ui.update();
+  }
+  setTheme(state.theme);
+
+  // ---- Frame loop --------------------------------------------------------------------
+
+  let last = performance.now();
+  let uiT = 0;
+  let thumbT = 0;
+  let thumbI = 0;
+
+  function frame(now) {
+    const dt = clamp((now - last) / 1000, 0, 0.05);
+    last = now;
+
+    const pad = GCS.input.pollPad(dt);
+    const modal = GCS.palette.isOpen() || GCS.ui.helpOpen();
+    const keys = modal ? null : GCS.input.keyAxes();
+    const sticks = modal ? null : pad;
+
+    if (state.mode === "overview" && !entering) {
+      const px = (keys?.panX ?? 0) + (sticks?.lx ?? 0);
+      const py = (keys?.panY ?? 0) - (sticks?.ly ?? 0);
+      if (px || py) {
+        state.follow = null;
+        map.panBy([px * 700 * dt, -py * 700 * dt], { duration: 0 });
+      }
+      const rot = (keys?.rot ?? 0) + (sticks?.rx ?? 0);
+      if (rot) map.setBearing(map.getBearing() + rot * 80 * dt);
+      const tilt = (keys?.tilt ?? 0) + (sticks ? sticks.rt - sticks.lt : 0);
+      if (tilt) map.setPitch(clamp(map.getPitch() + tilt * 60 * dt, 0, 80));
+      if (sticks?.ry) map.setZoom(map.getZoom() - sticks.ry * 1.6 * dt);
+      if (state.follow && !map.isMoving()) {
+        const r = W.robot(state.follow);
+        if (r) map.setCenter(ll(r));
+      }
+      if (state.pick) state.pick.cursor = cursorWorld();
+      hoverCursor();
+    }
+
+    // Sticks to the robot you're flying (Mode 2: left = climb/yaw, right = move).
+    const mi = W.manualInput;
+    if (state.mode === "remote" && !state.observing) {
+      mi.fwd = clamp((keys?.fwd ?? 0) - (sticks?.ry ?? 0), -1, 1);
+      mi.right = clamp((keys?.right ?? 0) + (sticks?.rx ?? 0), -1, 1);
+      mi.up = clamp((keys?.up ?? 0) - (sticks?.ly ?? 0), -1, 1);
+      mi.yaw = clamp((keys?.yaw ?? 0) + (sticks?.lx ?? 0), -1, 1);
+      mi.gimbal = clamp((keys?.gimbal ?? 0) + (sticks ? sticks.rt - sticks.lt : 0), -1, 1);
+    } else {
+      mi.fwd = mi.right = mi.up = mi.yaw = mi.gimbal = 0;
+    }
+
+    W.step(dt, { me: state.me, precision: state.precision });
+    render(dt);
+
+    uiT += dt;
+    if (uiT > 0.2) {
+      uiT = 0;
+      GCS.ui.update();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function render(dt) {
+    // Camera thumbnails, round-robin, for the map labels and roster.
+    thumbT += dt;
+    if (thumbT > 0.1) {
+      thumbT = 0;
+      const r = W.robots[thumbI++ % W.robots.length];
+      if (!r.thumb) {
+        r.thumb = document.createElement("canvas");
+        r.thumb.width = 112 * dpr();
+        r.thumb.height = 70 * dpr();
+      }
+      thumbRenderer.setPixelRatio(dpr());
+      thumbRenderer.setSize(112, 70, false);
+      GCS.fpv.renderView(thumbRenderer, r, 112, 70);
+      r.thumb.getContext("2d").drawImage(thumbRenderer.domElement, 0, 0, r.thumb.width, r.thumb.height);
+    }
+
+    document.body.classList.toggle("ir", state.mode === "remote" && state.ir);
+
+    if (state.mode === "overview") {
+      const { ctx } = main.update(state, dt);
+      drawCursor(ctx);
+      const pr = W.robot(state.peek);
+      $("pip").hidden = !pr;
+      if (pr) {
+        const { w, h } = sized(pipRenderer);
+        GCS.fpv.renderView(pipRenderer, pr, w, h);
+        $("pip").querySelector(".pip-title").textContent =
+          pr.kind === "ptz" ? `${pr.name} · ${pr.mode} · ${pr.zoom.toFixed(1)}×` : `${pr.name} · ${pr.mode} · ${Math.round(pr.alt)} m`;
+        $("pip").style.setProperty("--c", pr.color);
+      }
+    } else {
+      const r = W.robot(state.possessed);
+      const { w, h } = sized(fpvRenderer);
+      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: state.ir });
+      const hud = fit($("hud"));
+      hud.ctx.clearRect(0, 0, hud.w, hud.h);
+      state.hopFlash = Math.max(0, state.hopFlash - dt);
+      const linkNoise = r.kind === "mu" && r.link < 45 ? (45 - r.link) / 45 : 0;
+      // The video as H.264 over a bad link would decode it (the HUD on top stays clean).
+      GCS.codec.apply(hud.ctx, fpvRenderer.domElement, hud.w, hud.h, Math.min(1, Math.max(linkNoise, state.hopFlash * 4)), dt);
+      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: state.ir, precision: state.precision });
+      if (state.hopFlash > 0) {
+        hud.ctx.fillStyle = `rgba(0,0,0,${state.hopFlash * 2})`;
+        hud.ctx.fillRect(0, 0, hud.w, hud.h);
+      }
+      mini.map.jumpTo({ center: ll(r), bearing: r.hdg / D2R, zoom: 16.3, pitch: 0 });
+      mini.update(state, dt);
+      $("pip").hidden = true;
+    }
+  }
+
+  function drawCursor(ctx) {
+    const padCursor = state.modality === "pad";
+    if (!padCursor && !state.pick) return;
+    const { x: sx, y: sy } = cursorScreen();
+    ctx.strokeStyle = state.pick ? "#4cc3ff" : "rgba(255,255,255,0.85)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(sx, sy, state.pick ? 14 : 10, 0, Math.PI * 2);
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      ctx.moveTo(sx + dx * 6, sy + dy * 6);
+      ctx.lineTo(sx + dx * 20, sy + dy * 20);
+    }
+    ctx.stroke();
+    const from = state.pick?.kind === "point" ? state.pick.from : null;
+    if (from) {
+      const p0 = main.project(from.x, from.y);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = from.color;
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(sx, sy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const p = main.toWorld(sx, sy);
+      const d = Math.hypot(p.x - from.x, p.y - from.y);
+      ctx.font = "600 11px ui-monospace, monospace";
+      ctx.fillStyle = "#fff";
+      ctx.fillText(from.kind === "ptz" ? GCS.util.fmtDist(d) : `${GCS.util.fmtDist(d)} · ~${Math.ceil(d / 11)} s`, sx + 18, sy - 14);
+    }
+  }
+
+  GCS.app = {
+    toast,
+    defaultRobot,
+    select,
+    selectArea,
+    selectMark,
+    rosterTab,
+    clearSelection,
+    toggleGroup,
+    cycleSelection,
+    selectAtCursor,
+    fitAll,
+    northUp,
+    isTilted,
+    toggleTilt,
+    toggleFollow,
+    toggleLayer,
+    setBase,
+    setTheme,
+    enterRemote,
+    exitRemote,
+    takeControls,
+    cameraOnly,
+    hop,
+    hopBy,
+    requestControl,
+    reticlePoint,
+    addMarker,
+    nextAlert,
+    cameraAuto,
+    jumpToAlert,
+    ackAlert,
+    pick,
+    addPickPoint,
+    undoPickPoint,
+    confirmPick,
+    cancelPick,
+  };
+
+  GCS.on("modality", () => {
+    GCS.ui.update();
+    GCS.palette.refresh();
+  });
+  GCS.ui.update();
+  map.once("load", () => setTimeout(fitAll, 50));
+  setTimeout(() => toast("Ctrl+K or / for commands · ? for controls · plug in a controller any time"), 400);
+  requestAnimationFrame(frame);
+})();

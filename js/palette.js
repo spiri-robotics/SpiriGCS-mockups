@@ -1,0 +1,541 @@
+// The command palette: the one place every action can be found, and the way
+// in for anything without a binding. It works the same from a keyboard
+// (type to filter) and a controller (no typing: tabs, scopes, recents and the
+// d-pad).
+//
+// Scopes narrow it to one thing: a robot ("mu-3 ›"), a task
+// ("TK-1 ›") or a point on the map. A scoped palette shows only commands that
+// act on that thing. It also asks for missing arguments (which robot? which
+// robots? which task?) and for confirmation.
+
+(function () {
+  const { el } = GCS.util;
+  const W = GCS.world;
+  const C = () => GCS.commands;
+  const S = () => GCS.state;
+
+  const TABS = [
+    { id: "all", label: "All", groups: null },
+    { id: "robot", label: "Robot", groups: ["Robot", "Remote"] },
+    { id: "area", label: "Tasks", groups: ["Tasks"] },
+    { id: "fleet", label: "Fleet", groups: ["Fleet"] },
+    { id: "points", label: "Points", groups: ["Points"] },
+    { id: "map", label: "Map", groups: ["Map", "Layers"] },
+    { id: "alerts", label: "Alerts", groups: ["Alerts"] },
+  ];
+  const GROUP_ORDER = ["Robot", "Remote", "Tasks", "Points", "Alerts", "Fleet", "Map", "Layers", "General", "Dev"];
+
+  const st = {
+    open: false,
+    scope: {},
+    ask: null, // { what: "robot" | "robots" | "op", cmd, args, chosen? }
+    confirming: null, // { cmd, args, go }
+    query: "",
+    tab: 0,
+    sel: 0,
+    items: [],
+  };
+
+  const root = document.getElementById("palette");
+  root.innerHTML = `
+    <div class="pal">
+      <div class="pal-head"><div class="pal-scope"></div><input type="text" spellcheck="false" autocomplete="off" /></div>
+      <div class="pal-tabs"></div>
+      <div class="pal-list"></div>
+      <div class="pal-foot"></div>
+    </div>`;
+  const input = root.querySelector("input");
+  const scopeEl = root.querySelector(".pal-scope");
+  const tabsEl = root.querySelector(".pal-tabs");
+  const listEl = root.querySelector(".pal-list");
+  const footEl = root.querySelector(".pal-foot");
+  root.addEventListener("pointerdown", (e) => e.target === root && close());
+  input.addEventListener("input", () => {
+    st.query = input.value;
+    st.sel = 0;
+    render();
+  });
+
+  // ---- Items -------------------------------------------------------------
+
+  const matches = (hay, words) => words.every((w) => hay.includes(w));
+  const complete = (cmd, args) =>
+    !(cmd.needs ?? []).some((n) => ["robot", "robots", "op"].includes(n) && !args[n]);
+
+  function cmdItem(cmd, args) {
+    const s = S();
+    const ok = complete(cmd, args) ? cmd.check?.(s, args) ?? true : true;
+    const desc = typeof cmd.desc === "function" ? cmd.desc(args) : cmd.desc;
+    return {
+      type: "cmd",
+      cmd,
+      args,
+      title: C().title(cmd, args),
+      desc,
+      disabled: ok === true ? null : ok,
+      icon: cmd.icon,
+      run: () => {
+        close();
+        C().execute(cmd, args);
+      },
+    };
+  }
+
+  function robotDesc(r) {
+    if (r.kind === "ptz") return `PTZ camera · ${r.mode} · ${r.task}`;
+    return `${r.role ? r.role : r.mode} · ${Math.round(r.battery)}% · ${r.task}`;
+  }
+
+  function robotItem(r, run) {
+    return { type: "robot", robot: r, title: r.name, desc: robotDesc(r), icon: r.kind === "ptz" ? "▣" : "●", color: r.color, run };
+  }
+
+  function markTitle(m) {
+    return W.isDetection(m) ? `${m.kind} ${m.id}` : m.label;
+  }
+  function markDesc(m) {
+    return W.isDetection(m)
+      ? `Detection · seen by ${m.by} · ${Math.round(W.t - m.t)}s ago${m.published ? " · published" : ""}`
+      : `Marker · by ${m.by} · on TAK`;
+  }
+  function markItem(m, run) {
+    const det = W.isDetection(m);
+    return { type: "mark", mark: m, title: `${markTitle(m)} ›`, desc: markDesc(m), icon: det ? "◆" : "▼", color: det ? "#ffd84a" : "#ff7ad9", run };
+  }
+
+  function opItem(a, run) {
+    return { type: "op", op: a, title: `${a.id} · ${a.name} ›`, desc: a.status, icon: GCS.map.KIND_ICON[a.kind], color: "#7cf0c0", run };
+  }
+
+  function build() {
+    const s = S();
+    const q = st.query.trim().toLowerCase();
+    const words = q ? q.split(/\s+/) : [];
+    const items = [];
+
+    if (st.confirming) {
+      const { cmd, args, go } = st.confirming;
+      items.push({ type: "header", title: cmd.confirm });
+      items.push({ type: "action", title: `Yes: ${C().title(cmd, args)}`, icon: "✓", danger: true, run: () => (close(), go()) });
+      items.push({ type: "action", title: "Cancel", icon: "×", run: close });
+      return items;
+    }
+
+    if (st.ask) {
+      const { what, cmd, args } = st.ask;
+      const name = C().title(cmd, {}).replace(/…$/, "");
+      if (what === "op") {
+        items.push({ type: "header", title: `${name}: which task?` });
+        for (const a of W.areas) {
+          if (words.length && !matches(`${a.id} ${a.name}`.toLowerCase(), words)) continue;
+          items.push(opItem(a, () => (close(), C().execute(cmd, { ...args, op: a }))));
+        }
+        if (items.length === 1) items.push({ type: "empty", title: "There are no tasks." });
+        return items;
+      }
+      if (what === "mark") {
+        items.push({ type: "header", title: `${name}: which one?` });
+        for (const m of [...W.markers, ...W.detections]) {
+          if (cmd.markFilter && !cmd.markFilter(m)) continue;
+          const t = markTitle(m);
+          if (words.length && !matches(t.toLowerCase(), words)) continue;
+          items.push(markItem(m, () => (close(), C().execute(cmd, { ...args, mark: m }))));
+        }
+        if (items.length === 1) items.push({ type: "empty", title: "There aren't any." });
+        return items;
+      }
+      if (what === "target") {
+        items.push({ type: "header", title: "Follow what?" });
+        const skip = new Set((args.robots ?? []).map((r) => r.id));
+        let kind = null;
+        for (const t of W.trackables()) {
+          if (skip.has(t.ref)) continue;
+          if (words.length && !matches(`${t.name} ${t.kind}`.toLowerCase(), words)) continue;
+          if (t.kind !== kind) items.push({ type: "header", title: (kind = t.kind) + "s" });
+          const r = t.kind === "Robot" ? t.obj : null;
+          items.push({
+            type: "action",
+            title: t.name,
+            desc: r ? robotDesc(r) : t.kind === "Detection" ? `seen by ${t.obj.by} · ${Math.round(W.t - t.obj.t)}s ago` : t.kind,
+            icon: { Vehicle: "▭", "TAK contact": "◆", Detection: "?", Robot: "●" }[t.kind],
+            color: r ? r.color : t.kind === "TAK contact" ? "#3ee0e0" : t.kind === "Detection" ? "#ffd84a" : "#6aa8ff",
+            run: () => (close(), C().execute(cmd, { ...args, target: t })),
+          });
+        }
+        items.push({
+          type: "action",
+          title: "Pick it on the map…",
+          icon: "⌖",
+          run: () => {
+            close();
+            GCS.app.pick(`${name}: click what to follow`, (p) => {
+              const t = W.trackableNear(p.x, p.y);
+              if (!t) return GCS.app.toast("Nothing that moves there", "warn");
+              C().execute(cmd, { ...args, target: t });
+            }, { kind: "point", from: args.robots?.[0] });
+          },
+        });
+        return items;
+      }
+      if (what === "robots") {
+        const n = st.ask.chosen.size;
+        items.push({
+          type: "action",
+          title: n ? `Continue with ${n} robot${n > 1 ? "s" : ""}` : cmd.allowNone ? "Create it with no robots yet" : "Choose robots below",
+          desc: !n && cmd.allowNone ? "Staff it later: Add robots to the task" : undefined,
+          icon: "✓",
+          primary: true,
+          disabled: n || cmd.allowNone ? null : "Tick at least one",
+          run: () => {
+            const robots = [...st.ask.chosen].map(W.robot);
+            close();
+            C().execute(cmd, { ...args, robots });
+          },
+        });
+        items.push({ type: "header", title: `${name}: which robots?` });
+      } else items.push({ type: "header", title: `${name}: which robot?` });
+      for (const r of W.robots) {
+        if (cmd.robotFilter && !cmd.robotFilter(r, s, args)) continue;
+        if (words.length && !matches(`${r.name} ${r.task} ${r.mode} ${r.kind}`.toLowerCase(), words)) continue;
+        if (what === "robots") {
+          const it = robotItem(r, () => {
+            const c = st.ask.chosen;
+            c.has(r.id) ? c.delete(r.id) : c.add(r.id);
+            render();
+          });
+          it.check = st.ask.chosen.has(r.id);
+          if (r.controller && r.controller !== s.me) it.disabled = `${r.controller} is flying it`;
+          items.push(it);
+        } else {
+          const a = { ...args, robot: r };
+          const ok = cmd.check?.(s, a) ?? true;
+          const it = robotItem(r, () => (close(), C().execute(cmd, a)));
+          it.disabled = ok === true ? null : ok;
+          items.push(it);
+        }
+      }
+      return items;
+    }
+
+    const tab = TABS[st.tab];
+    const sc = st.scope;
+    const scoped = sc.robot || sc.point || sc.op || sc.mark;
+    const pool = [];
+    for (const cmd of C().list) {
+      if (cmd.hidden || !C().exists(cmd)) continue;
+      if (cmd.quiet && !q) continue;
+      if (tab.groups && !tab.groups.includes(cmd.group)) continue;
+      const n = cmd.needs ?? [];
+      if (sc.robot && !n.includes("robot") && !n.includes("robots")) continue;
+      // A point can also start a line or an area, or pick out something to follow.
+      const fromPoint = ["point", "line", "polygon", "target"].some((k) => n.includes(k));
+      if (sc.point && !fromPoint && !(sc.mark && n.includes("mark"))) continue;
+      if (sc.mark && n.includes("mark") && cmd.markFilter && !cmd.markFilter(sc.mark)) continue;
+      if (sc.op && !n.includes("op")) continue;
+      if (sc.op && n.includes("robot")) continue;
+      const args = { ...sc };
+      if (n.includes("mark") && !args.mark) {
+        const m = W.mark(s.selectedMark);
+        if (m && (!cmd.markFilter || cmd.markFilter(m))) args.mark = m;
+      }
+      if (sc.mark && !n.includes("mark")) delete args.mark;
+      if (n.includes("op") && !args.op) args.op = W.area(s.selectedArea) ?? undefined;
+      if (n.includes("robot")) {
+        if (!args.robot) args.robot = C().defaultRobot(cmd) ?? undefined;
+        if (args.robot && cmd.robotFilter && !cmd.robotFilter(args.robot, s, args)) {
+          if (sc.robot) continue;
+          args.robot = undefined;
+        }
+      }
+      if (n.includes("robots") && (s.group.size || sc.robot)) args.robots = C().defaultRobots(cmd, args) ?? undefined;
+      if (n.includes("robots") && !n.includes("robot") && !sc.robot) delete args.robot;
+      const it = cmdItem(cmd, args);
+      it.hay = `${it.title} ${it.desc ?? ""} ${cmd.group} ${cmd.id}`.toLowerCase();
+      if (words.length && !matches(it.hay, words)) continue;
+      pool.push(it);
+    }
+
+    if (q) {
+      if (!scoped) {
+        for (const r of W.robots) if (matches(`${r.name} ${r.task} ${r.kind}`.toLowerCase(), words)) items.push(scopeItem(r));
+        for (const a of W.areas) if (matches(`${a.id} ${a.name}`.toLowerCase(), words)) items.push(opItem(a, () => setScope({ op: a })));
+        for (const m of [...W.markers, ...W.detections])
+          if (matches(`${markTitle(m)} ${m.id}`.toLowerCase(), words)) items.push(markItem(m, () => setScope({ mark: m, point: { x: m.x, y: m.y } })));
+      }
+      const score = (it) =>
+        (it.title.toLowerCase().startsWith(words[0]) ? 4 : 0) + words.filter((w) => it.title.toLowerCase().includes(w)).length * 2 - (it.disabled ? 3 : 0);
+      pool.sort((a, b) => score(b) - score(a));
+      items.push(...pool);
+      if (!items.length) items.push({ type: "empty", title: "Nothing matches." });
+      return items;
+    }
+
+    // Nothing typed: recents, things to scope to, then everything by group.
+    if (!scoped && tab.id === "all" && s.recent.length) {
+      items.push({ type: "header", title: "Recent" });
+      for (const rc of s.recent) {
+        const cmd = C().get(rc.id);
+        if (!cmd || !C().exists(cmd)) continue;
+        const args = {};
+        if (cmd.needs?.includes("robot")) args.robot = W.robot(rc.robot) ?? C().defaultRobot(cmd) ?? undefined;
+        if (cmd.needs?.includes("op")) args.op = W.area(s.selectedArea) ?? undefined;
+        items.push(cmdItem(cmd, args));
+      }
+    }
+    if (!scoped && (tab.id === "all" || tab.id === "area") && W.areas.length) {
+      items.push({ type: "header", title: "Running tasks" });
+      for (const a of W.areas) items.push(opItem(a, () => setScope({ op: a })));
+    }
+    const marks = [...W.markers, ...W.detections];
+    if (!scoped && (tab.id === "all" || tab.id === "points") && marks.length) {
+      items.push({ type: "header", title: "Markers & detections" });
+      for (const m of marks) items.push(markItem(m, () => setScope({ mark: m, point: { x: m.x, y: m.y } })));
+    }
+    if (!scoped && (tab.id === "all" || tab.id === "robot")) {
+      items.push({ type: "header", title: "Robots" });
+      for (const r of W.robots) items.push(scopeItem(r));
+    }
+    for (const g of GROUP_ORDER) {
+      const inG = pool.filter((it) => it.cmd.group === g);
+      if (!inG.length) continue;
+      items.push({ type: "header", title: g });
+      items.push(...inG);
+    }
+    if (!items.length) items.push({ type: "empty", title: "Nothing here." });
+    return items;
+  }
+
+  function scopeItem(r) {
+    const it = robotItem(r, () => setScope({ robot: r }));
+    it.title = `${r.name} ›`;
+    return it;
+  }
+
+  // ---- Rendering -----------------------------------------------------------
+
+  const selectable = (it) => it && !["header", "empty"].includes(it.type);
+
+  function render() {
+    const s = S();
+    st.items = build();
+    const sel = st.items.map((it, i) => (selectable(it) ? i : -1)).filter((i) => i >= 0);
+    if (!sel.includes(st.sel)) st.sel = sel[0] ?? -1;
+    // Typing a name in a tick list lands on the first match, not on the
+    // Continue row, so Enter ticks it.
+    if (st.ask?.what === "robots" && st.query && st.items[st.sel]?.primary) {
+      const first = sel.find((i) => st.items[i].type === "robot");
+      if (first != null) st.sel = first;
+    }
+
+    scopeEl.innerHTML = "";
+    const chip = (text, color) => {
+      const c = el("span", "chip", text);
+      if (color) c.style.setProperty("--c", color);
+      scopeEl.append(c);
+    };
+    if (st.scope.robot) chip(`${st.scope.robot.name} ›`, st.scope.robot.color);
+    if (st.scope.op) chip(`${st.scope.op.id} ›`, "#7cf0c0");
+    if (st.scope.mark) chip(`${markTitle(st.scope.mark)} ›`, W.isDetection(st.scope.mark) ? "#ffd84a" : "#ff7ad9");
+    else if (st.scope.point) chip(`point ${Math.round(st.scope.point.x)}, ${Math.round(st.scope.point.y)} ›`);
+    if (!st.ask && !st.confirming && s.group.size && !st.scope.op) chip(`group of ${s.group.size}`, "#ffffff");
+    input.placeholder = st.ask
+      ? "Type to filter…"
+      : st.scope.robot
+        ? `What should ${st.scope.robot.name} do?`
+        : st.scope.op
+          ? `What about ${st.scope.op.id}?`
+          : st.scope.point
+            ? "What here?"
+            : s.modality === "pad"
+              ? "Commands"
+              : "Type a command, a robot or a task…";
+
+    tabsEl.innerHTML = "";
+    tabsEl.hidden = !!(st.ask || st.confirming);
+    if (s.modality === "pad") tabsEl.append(GCS.ui.padGlyph("LB"));
+    TABS.forEach((t, i) => {
+      const b = el("button", `tab ${i === st.tab ? "on" : ""}`, t.label);
+      b.onclick = () => {
+        st.tab = i;
+        st.sel = 0;
+        render();
+        input.focus();
+      };
+      tabsEl.append(b);
+    });
+    if (s.modality === "pad") tabsEl.append(GCS.ui.padGlyph("RB"));
+
+    listEl.innerHTML = "";
+    st.items.forEach((it, i) => {
+      if (it.type === "header") return listEl.append(el("div", "pal-header", it.title));
+      if (it.type === "empty") return listEl.append(el("div", "pal-empty", it.title));
+      const row = el("div", `pal-row ${i === st.sel ? "sel" : ""} ${it.disabled ? "disabled" : ""} ${it.danger ? "danger" : ""} ${it.primary ? "primary" : ""}`);
+      if (it.check != null) row.append(el("span", `tick ${it.check ? "on" : ""}`, it.check ? "✓" : ""));
+      const ico = el("span", "ico", it.icon ?? "");
+      if (it.color) ico.style.color = it.color;
+      const mid = el("div", "mid");
+      mid.append(el("div", "t", it.title));
+      if (it.disabled) mid.append(el("div", "d why", it.disabled));
+      else if (it.desc) mid.append(el("div", "d", it.desc));
+      row.append(ico, mid);
+      if (it.cmd) {
+        const g = GCS.ui.bindingGlyph(it.cmd);
+        if (g) row.append(g);
+      }
+      row.onpointerenter = () => {
+        if (st.sel !== i) {
+          st.sel = i;
+          paintSel();
+        }
+      };
+      row.onclick = () => activate(it);
+      listEl.append(row);
+    });
+    listEl.children[st.sel]?.scrollIntoView({ block: "nearest" });
+
+    footEl.innerHTML = "";
+    const f = (g, t) => {
+      const h = el("span", "hint");
+      h.append(g, el("span", "", t));
+      footEl.append(h);
+    };
+    const U = GCS.ui;
+    const nested = st.scope.robot || st.scope.point || st.scope.op || st.ask;
+    const multi = st.ask?.what === "robots";
+    if (s.modality === "pad") {
+      f(U.padGlyph("Up"), "/");
+      f(U.padGlyph("Down"), "move");
+      f(U.padGlyph("A"), multi ? "tick" : "run");
+      if (multi) f(U.padGlyph("Y"), "continue");
+      f(U.padGlyph("B"), nested ? "back" : "close");
+      if (!st.ask && !st.confirming) f(U.padGlyph("LB"), "/ RB tabs");
+    } else {
+      f(U.keyGlyph("ArrowUp"), "/");
+      f(U.keyGlyph("ArrowDown"), "move");
+      f(U.keyGlyph("Enter"), multi ? "tick" : "run");
+      if (multi) f(U.keyGlyph("Ctrl+Enter"), "continue");
+      f(U.keyGlyph("Escape"), nested ? "back" : "close");
+      if (!st.ask && !st.confirming) f(U.keyGlyph("Tab"), "tabs");
+    }
+  }
+
+  function paintSel() {
+    [...listEl.children].forEach((row, j) => row.classList.toggle("sel", j === st.sel));
+  }
+
+  function activate(it) {
+    if (!it || !selectable(it)) return;
+    if (it.disabled) return GCS.app.toast(it.disabled, "warn");
+    it.run();
+  }
+
+  function move(d) {
+    const sel = st.items.map((it, i) => (selectable(it) ? i : -1)).filter((i) => i >= 0);
+    if (!sel.length) return;
+    const k = sel.indexOf(st.sel);
+    st.sel = sel[(k + d + sel.length) % sel.length];
+    paintSel();
+    listEl.children[st.sel]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function setScope(scope) {
+    st.scope = scope;
+    st.query = "";
+    input.value = "";
+    st.tab = 0;
+    st.sel = 0;
+    render();
+  }
+
+  function back() {
+    if (st.confirming || st.ask) return close();
+    if (st.query) {
+      st.query = "";
+      input.value = "";
+      return render();
+    }
+    if (st.scope.robot || st.scope.point || st.scope.op) return setScope({});
+    close();
+  }
+
+  function continueMulti() {
+    const it = st.items.find((i) => i.primary);
+    if (it) activate(it);
+  }
+
+  // ---- API -------------------------------------------------------------------
+
+  function open(opts = {}) {
+    st.open = true;
+    st.scope = opts.scope ?? {};
+    st.ask = opts.ask ?? null;
+    st.confirming = opts.confirming ?? null;
+    st.query = "";
+    st.tab = 0;
+    st.sel = 0;
+    input.value = "";
+    root.hidden = false;
+    render();
+    // Multi-select starts on the first robot, not on Continue.
+    if (st.ask?.what === "robots") move(1);
+    input.focus();
+  }
+
+  function close() {
+    st.open = false;
+    root.hidden = true;
+    input.blur();
+  }
+
+  function onKey(e, k) {
+    if (k === "ArrowDown") move(1);
+    else if (k === "ArrowUp") move(-1);
+    else if (k === "Ctrl+Enter" && st.ask?.what === "robots") continueMulti();
+    else if (k === "Enter") activate(st.items[st.sel]);
+    else if (k === "Escape") back();
+    else if (k === "Tab" || k === "Shift+Tab") {
+      if (st.ask || st.confirming) return true;
+      st.tab = (st.tab + (k === "Tab" ? 1 : -1) + TABS.length) % TABS.length;
+      st.sel = 0;
+      render();
+    } else if (k === "Backspace" && !input.value && (st.scope.robot || st.scope.point || st.scope.op)) setScope({});
+    else if (k === "Ctrl+K") close();
+    else return false;
+    return true;
+  }
+
+  function onButton(b) {
+    if (b === "Down") move(1);
+    else if (b === "Up") move(-1);
+    else if (b === "A") activate(st.items[st.sel]);
+    else if (b === "Y" && st.ask?.what === "robots") continueMulti();
+    else if (b === "B") back();
+    else if (b === "Menu") close();
+    else if ((b === "LB" || b === "RB") && !st.ask && !st.confirming) {
+      st.tab = (st.tab + (b === "RB" ? 1 : -1) + TABS.length) % TABS.length;
+      st.sel = 0;
+      render();
+    } else if (b === "X") {
+      const it = st.items[st.sel];
+      if (it?.type === "robot" && !st.ask) setScope({ robot: it.robot });
+      if (it?.type === "op" && !st.ask) setScope({ op: it.op });
+      if (it?.type === "mark" && !st.ask) setScope({ mark: it.mark, point: { x: it.mark.x, y: it.mark.y } });
+    }
+  }
+
+  GCS.palette = {
+    open,
+    close,
+    isOpen: () => st.open,
+    onKey,
+    onButton,
+    refresh: () => st.open && render(),
+    askRobot: (cmd, args) => open({ ask: { what: "robot", cmd, args } }),
+    askRobots: (cmd, args, preset = []) =>
+      open({ ask: { what: "robots", cmd, args, chosen: new Set(preset.filter((r) => !cmd.robotFilter || cmd.robotFilter(r, S(), args)).map((r) => r.id)) } }),
+    askOp: (cmd, args) => open({ ask: { what: "op", cmd, args } }),
+    askTarget: (cmd, args) => open({ ask: { what: "target", cmd, args } }),
+    askMark: (cmd, args) => open({ ask: { what: "mark", cmd, args } }),
+    confirm: (cmd, args, go) => open({ confirming: { cmd, args, go } }),
+  };
+})();

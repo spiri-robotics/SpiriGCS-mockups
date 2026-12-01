@@ -1,0 +1,182 @@
+# SpiriGCS mockups
+
+Design-review mockups for the multi-robot SpiriGCS: UI and workflow ideas to
+try before building them for real. Everything here is mock data; nothing talks
+to zenoh. What works gets ported into SpiriGCS (SpiriSynq-based, shipped with
+Tauri or served to many users).
+
+```sh
+npm install
+npm run dev        # http://localhost:5173
+```
+
+On NixOS without a global Node: `nix shell nixpkgs#nodejs -c npm run dev`.
+
+## What's in it
+
+One page, two modes, about a minute of scripted activity.
+
+- **Fleet view**: a MapLibre map (pitch it with R/F or right-drag) of a mock
+  town, river and fields at debug-map's citadel-hill origin. Robots are drawn
+  with a stem to the ground showing their height, a live camera thumbnail, and
+  their camera footprint, and every robot shows where it's going next (route
+  ahead with an arrowhead, line home, go-to target). There's a roster on the
+  left with a **Robots** tab and a **Tasks** tab (it follows the selection;
+  `]` switches), and an alert queue on the right.
+- **Remote**: select a robot and "remote into" it (F, Enter, Y or
+  double-click), like possessing a creature in Dungeon Keeper. The map dives
+  onto the robot, then cuts to its camera, drawn in three.js with a HUD and
+  AR markers for everything the GCS knows about. The map becomes a minimap.
+  Remoting into a drone gives you **its camera only**: the sticks pan, tilt
+  and zoom while the autopilot keeps flying its task (look at something while
+  escorting the convoy). **Taking the flight controls** is a second, confirmed
+  step (Enter / Y); M / Y hands the flying back and you keep the camera.
+  Tab/RB hops to the next robot. Esc/B lets go.
+  **Having the camera doesn't stop it**: the robot keeps aiming it as before
+  (a PTZ keeps scanning or watching its task, an orbiting drone keeps its
+  camera on the orbit) until you actually move it: sticks, keys, a drag,
+  Z. Then it holds where you put it; M (or the palette) hands it back. The
+  banner says which: "aiming itself" or "you're aiming".
+- **Robots of two kinds**: six Mu drones and three **PTZ security cameras**.
+  A camera is a robot that can't move: remoting into one gives you its
+  camera (as above), and flight commands show "fixed camera" as the reason
+  they're disabled.
+- **Tasks** are ongoing commands, persistent objects backed by a group of
+  robots: a **point** (watch), a **line** (patrol), an **area** (survey) or a
+  moving **object** (follow: the convoy, a TAK contact, a detected person or
+  another robot, picked from a list or on the map).
+  Drones take turns: one on station, the best-charged spare goes out as relief
+  before the one on station runs low, and the relieved one flies home to
+  charge (charging is mocked about 10x fast). Cameras in the group point at it
+  when it's in range. Each command either stays *until removed* or removes
+  itself *until done*. One of each kind is running at start:
+  - **TK-1 Bridge watch** (point): rotates mu-3 out for mu-6 in the first
+    half-minute; cam-bridge points at it.
+  - **TK-2 Town perimeter** (line): mu-2 patrols, cam-town follows it.
+  - **TK-3 Fields W** (area): mu-1 flies the lanes; it's *until done*, so it
+    finishes and removes itself about 3½ minutes in.
+  - **TK-4 Convoy escort** (follow): mu-4 stays behind the convoy.
+- **Editing tasks**: select a task and drag its handles: vertices move,
+  midpoints add a vertex, right-click deletes one. Shift+E redraws it (or
+  moves a watch point, or picks something else to follow) for controller
+  users. Shift+Z pauses and resumes. A new task is drawn first and can be
+  created with no robots and staffed later (spares mu-7 and mu-8 are on the
+  pad). Clicking a patrol line's first point closes it into a perimeter.
+- **Detection snapshots**: each detection keeps a 96 px picture from the
+  camera that saw it, turned and zoomed onto the person's bounding box (not
+  the robot's view at the time). It shows in the alert, on the Points card,
+  and on the map when the detection is selected, and goes with it if it's
+  published to TAK.
+- **Points**: markers you drop (published to TAK) and detections are
+  selectable, in a roster tab and on the map: remove or move a marker,
+  dismiss a detection or publish it to TAK, Delete removes whatever is
+  selected. Fleet hold pauses every task, and fleet resume picks them up.
+- **Mesh network**: every drone carries a half-duplex mesh radio; the PTZ
+  masts are the wired endpoints. Links are coloured by quality, thicker
+  when more routes use them; the selected drone's route is labelled per hop
+  with an end-to-end Mb/s estimate (each relay costs airtime again). All
+  numbers are made up.
+- **Layers** (Alt+L, top right): base map source plus toggles for tasks,
+  routes, trails, camera footprints and thumbnails, mesh links, points, TAK
+  and 3D buildings. Each toggle is a command too (palette Map tab).
+- **Day and dark themes** (Shift+D, top bar). Day is dark-on-light for
+  sunlight: near-black text, accents darkened to at least 4.5:1 on white,
+  opaque panels, bolder type, a light map. Camera-view overlays stay dark.
+- **Two HUD designs** for things in the camera picture, switched globally
+  from the palette (type "hud style", group Dev): **contact pins** (the newer
+  design: accuracy rings on the ground, poles up to each contact's height,
+  MIL-STD-2525 symbols via milsymbol, same-side merging, labels kept apart
+  and clear of the HUD, edge chevrons with range and bearing) and the
+  **classic** brackets and arrows. Instruments are the same in both.
+- **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
+  clutter. ~710 cars: traffic in both lanes of every road (stop-and-go) and
+  cars parked along both curbs in town. They're only *known* the way people
+  are: a camera has to see one, then it becomes a Vehicle detection with an
+  alert and a snapshot, tracks while in view, and goes stale 20 s after the
+  last sighting (stale ones stay, like people). ~100 in the first 10 s,
+  ~450 after two minutes. Remembered between visits.
+- **Video over a bad link** looks like H.264, not analogue static
+  ([js/codec.js](js/codec.js)): soft and blocky at low bitrate, lost slices
+  concealed from the last frame and smearing with stale motion (sometimes
+  green/pink), damage bleeding into neighbours, everything snapping clean on
+  the next keyframe (2 s), stutters on a very bad link. The HUD stays clean.
+- **Right-click an alert** for its actions, as on the map: the detection,
+  task, robot or place it's about.
+- **The cursor** shows what a click would do on the map: a pointer over a
+  robot or task, a crosshair while picking a point, line or area.
+- **Other operators**: HAWK-2 is flying mu-5 by hand along the river. Remoting into mu-5 *observes*
+  it with the controls locked; Enter/Y asks HAWK-2 to hand it over.
+- **TAK**: a ground team and a convoy show as friendly contacts. Detections
+  and dropped markers are what would go back to TAK.
+
+## The design ideas being tested
+
+1. **Everything is a command** ([js/commands.js](js/commands.js)). Keyboard
+   keys, controller buttons, the palette, right-click menus, the hint bar and
+   the controls sheet (`?`) are all generated from one registry, so they can't
+   drift apart. Continuous controls (sticks, WASD) are axes and are not
+   commands.
+2. **The palette is the backbone** (Ctrl+K, `/`, or Menu on a pad). It can be
+   *scoped* to a robot, a task or a map point: right-click, `.` or X
+   opens it on whatever is selected. It asks for missing arguments (which
+   robot? which robots? which task?), and pick mode asks for a point,
+   line or area on the map. On a controller, where you can't type, tabs,
+   scopes and recents do the job.
+3. **Disabled commands explain themselves** instead of disappearing:
+   "HAWK-2 has control of mu-5", "cam-town is a fixed camera".
+4. **Two input modalities, one set of bindings.** The hint bar and palette
+   show the glyphs of whichever device was used last; the button in the top
+   right previews the other one.
+5. **Making tasks and staffing them.** The Tasks tab has Watch / Patrol /
+   Survey / Follow buttons; right-clicking the map offers all four (a patrol
+   or survey starts its outline where you clicked); Shift+W/P/S/F too. You
+   draw it, then tick its UAVs (or use the group, if you've built one with
+   Shift+click or X). On each task card, "+ Assign UAVs" adds more, × on a
+   chip takes one off, and you can drag a robot card onto a task (hover the
+   Tasks tab while dragging to switch to it).
+6. **Telling a robot directly what to do takes it off its task**
+   ("mu-6: holding (left TK-1)"). Remoting into one only borrows it: it
+   rejoins when you let go.
+7. **Aiming a camera doesn't take it off its task.** A PTZ camera on a
+   watch or patrol stays that task's camera while you aim it, even pointed
+   away from what it's meant to watch. The task still counts it, doesn't
+   flag the gap, and nothing else covers for it. This is deliberate: an
+   operator looking around with a task camera is still responsible for it.
+   Hand the camera back (M) or let go and it goes back to watching its task.
+
+## Open questions worth reviewing
+
+- Should a direct command on a robot that's on a task detach it (the current
+  behaviour), be refused, or ask first?
+- How should a controller user build a multi-robot group? Today it's the
+  palette's tick list; a radial menu or hold-to-multiselect could be better.
+- Alerts that a task already handles (low battery while relief is
+  on its way) are kept quiet. Is that too quiet?
+- Should Space (next alert) while remoting drop you back to the fleet view,
+  as it does now, or hop you straight into the robot that raised it?
+- "Task" is a working name for any ongoing command (internally still
+  `area`). Is there a better word: job, order, standing order?
+- Should the camera-only level also work on a drone someone else is
+  flying (a payload operator role), instead of observe-only?
+- Day theme: is 4.5:1 enough outdoors, or should field builds go to 7:1
+  (WCAG AAA) everywhere? And a night mode (dim, red, NVG-safe) for dark ops?
+- What does "observe" mean with several operators: a separate role, or
+  everyone can observe everything?
+
+## Layout
+
+| File | What |
+| --- | --- |
+| [js/world.js](js/world.js) | Mock world, robots, area-command logic, the simulator |
+| [js/commands.js](js/commands.js) | The command registry and argument resolution |
+| [js/palette.js](js/palette.js) | Command palette: scopes, asking, confirming |
+| [js/input.js](js/input.js) | Keyboard, mouse, Gamepad API; routing; modality |
+| [js/map.js](js/map.js) | MapLibre map, GeoJSON layers, the live overlay |
+| [js/fpv.js](js/fpv.js) | three.js camera view and the HUD |
+| [js/ui.js](js/ui.js) | Roster, alerts, hop bar, hint bar, controls sheet |
+| [js/app.js](js/app.js) | State, modes, transitions, frame loop |
+
+The parts are plain scripts sharing `window.GCS`, loaded in order by
+[js/main.js](js/main.js), with MapLibre and three.js as globals
+([js/globals.js](js/globals.js)). This is deliberate for a mockup: it's
+quick to change, but it isn't the structure the real app should have.

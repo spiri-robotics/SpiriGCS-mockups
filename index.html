@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SpiriGCS mockup · fleet & remote</title>
+  </head>
+  <body data-mode="overview" data-modality="kbm">
+    <header id="topbar">
+      <div class="brand">Spiri<b>GCS</b><span class="mock">mockup</span></div>
+      <div id="mode-chip"></div>
+      <div class="spacer"></div>
+      <div id="ops"></div>
+      <div id="alert-count"></div>
+      <div id="clock"></div>
+      <button id="theme" type="button"></button>
+      <button id="modality" type="button"></button>
+    </header>
+
+    <main id="stage">
+      <div id="map"></div>
+      <canvas id="fpv"></canvas>
+      <canvas id="hud"></canvas>
+      <aside id="roster"></aside>
+      <aside id="alerts" hidden></aside>
+      <div id="remote-banner" hidden></div>
+      <div id="hopbar" hidden></div>
+      <div id="minimap"></div>
+      <div id="layers"></div>
+      <div id="pip" hidden><canvas></canvas><div class="pip-title"></div></div>
+      <div id="pick-prompt" hidden></div>
+      <div id="toasts"></div>
+      <div id="palette" hidden></div>
+      <div id="help" hidden></div>
+    </main>
+
+    <footer id="hints"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>
