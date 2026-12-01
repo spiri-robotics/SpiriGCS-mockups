@@ -95,6 +95,16 @@ One page, two modes, about a minute of scripted activity.
   alert and a snapshot, tracks while in view, and goes stale 20 s after the
   last sighting (stale ones stay, like people). ~100 in the first 10 s,
   ~450 after two minutes. Remembered between visits.
+  What the contact-pin HUD does about it (constants at the top of
+  [js/pins.js](js/pins.js)): out of shot, contacts of one side within ~30°
+  of bearing share one chevron ("23 unknown, 440–520 m, 65° left"); stale
+  detections get no chevron, ring or label, just a dim icon; in shot only
+  the 8 nearest unknowns are labelled, and a label with no clear spot is
+  dropped rather than overlapped (hostiles always get one). Vehicle
+  detection toasts come as one per burst ("14 vehicles detected").
+- **Contacts are clickable**: the convoy and TAK team members. Click selects
+  (a white ring), right-click or `.` opens the palette on it: follow it with
+  UAVs, or keep it centred on the map.
 - **Video over a bad link** looks like H.264, not analogue static
   ([js/codec.js](js/codec.js)): soft and blocky at low bitrate, lost slices
   concealed from the last frame and smearing with stale motion (sometimes

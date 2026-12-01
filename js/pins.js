@@ -21,6 +21,10 @@
   const colourOf = (c) => (c.team ? TEAM : AFF[c.aff ?? "f"]);
   const rankOf = (c) => (c.team ? 3 : RANK[c.aff ?? "f"]);
   const MONO = "'JetBrains Mono', ui-monospace, monospace";
+  // Decluttering, for a picture full of contacts (see "Dev: traffic flood"):
+  const UNKNOWN_LABELS = 8; // in shot, only the nearest unknowns get a label
+  const EDGE_BUCKET = 30; // out of shot, contacts within this many degrees share a chevron
+  const kindOf = (c) => (c.team ? "team" : (c.aff ?? "f"));
 
   // ---- Who's out there, as contacts ----------------------------------------
 
@@ -35,7 +39,7 @@
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > 20;
-      out.push({ name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", sidc: d.car ? "SUGPEVC---" : "SUGPU-----", note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
+      out.push({ name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? "SUGPEVC---" : "SUGPU-----", note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });
     return out;
@@ -254,7 +258,7 @@
       );
       const ex = cx + dx * t;
       const ey = cy + dy * t;
-      const line2 = `${Math.round(p.rng)} m, ${whereText(p)}`;
+      const line2 = `${p.lo != null && p.hi - p.lo > 5 ? `${p.lo}–${p.hi}` : Math.round(p.rng)} m, ${whereText(p)}`;
       const lw = labelWidth(p.c, line2);
       const bx0 = Math.max(8, Math.min(w - 8 - lw, ex - dx * (26 + lw / 2) - lw / 2));
       const by0 = Math.max(8, Math.min(h - 8 - LH, ey - dy * (26 + LH / 2) - LH / 2));
@@ -288,7 +292,7 @@
       const rng = Math.hypot(c.x - cam.px, c.y - cam.py);
       const ground = 0;
       let line2 = `${Math.round(rng)} m`;
-      ring(c.x, c.y, ground, c.ce);
+      if (!c.stale) ring(c.x, c.y, ground, c.ce);
       const base = P(c.x, c.y, ground);
       const realTop = c.kind === "air" ? c.agl : ground;
       const world = [c.x, c.y, realTop];
@@ -320,7 +324,6 @@
     // Close icons become one pin with a count, only within a side.
     function mergePins(pins) {
       const groups = [];
-      const kindOf = (c) => (c.team ? "team" : (c.aff ?? "f"));
       for (const p of pins.filter(inView).sort((a, b) => a.rng - b.rng)) {
         const near = groups.find((grp) => grp.kind === kindOf(p.c) && Math.hypot(grp.top[0] - p.top[0], grp.top[1] - p.top[1]) < MERGE_PX);
         if (near) {
@@ -340,7 +343,7 @@
           c:
             kind === "team"
               ? { name: `${members.length} contacts`, team: true, count: members.length }
-              : { name: `${members.length} ${AFF_NAME[kind]}`, aff: kind, sidc: members[0].c.sidc, count: members.length },
+              : { name: `${members.length} ${AFF_NAME[kind]}`, aff: kind, sidc: members[0].c.sidc, count: members.length, stale: members.every((m) => m.c.stale) },
           top,
           rng: Math.min(...ranges),
           world: members[0].world,
@@ -352,6 +355,34 @@
       return [...merged, ...pins.filter((p) => !inView(p))];
     }
 
+    // Out of shot: stale ones are dropped; the rest, by side and roughly the
+    // same bearing, share one chevron with a count and a range span.
+    function bucketOffscreen(off) {
+      const buckets = new Map();
+      for (const p of off) {
+        if (p.c.stale) continue;
+        let rel = Math.atan2(p.c.x - cam.px, p.c.y - cam.py) - self.hdg;
+        rel = (Math.atan2(Math.sin(rel), Math.cos(rel)) * 180) / Math.PI;
+        const vert = Math.abs(rel) * 2 < (hfov * 180) / Math.PI ? (local(...p.world)[1] > 0 ? "up" : "down") : "";
+        const key = `${p.c.count ? "g" : ""}${kindOf(p.c)}|${vert}|${Math.round(rel / EDGE_BUCKET)}`;
+        if (!buckets.has(key)) buckets.set(key, []);
+        buckets.get(key).push(p);
+      }
+      return [...buckets.values()].map((ms) => {
+        if (ms.length === 1) return ms[0];
+        const n = ms.reduce((s, m) => s + (m.c.count ?? 1), 0);
+        const kind = kindOf(ms[0].c);
+        const near = ms.reduce((a, b) => (a.rng < b.rng ? a : b));
+        const ranges = ms.map((m) => m.rng);
+        return {
+          ...near,
+          c: { ...(kind === "team" ? { team: true } : { aff: kind, sidc: near.c.sidc }), name: `${n} ${kind === "team" ? "contacts" : AFF_NAME[kind]}`, count: n, x: near.c.x, y: near.c.y },
+          lo: Math.round(Math.min(...ranges)),
+          hi: Math.round(Math.max(...ranges)),
+        };
+      });
+    }
+
     // Icons, then labels: hostiles and unknowns first, then nearest first;
     // each takes the first clear spot, with a leader when it moved.
     function placeLabels(pins) {
@@ -360,7 +391,11 @@
       for (const p of pins) (inView(p) ? on : off).push(p);
       const taken = [...reserved, ...on.map((p) => ({ x: p.top[0] - 15, y: p.top[1] - 15, w: 30, h: 30 }))];
       for (const p of on) icon(p.top, p.c);
+      let unknowns = 0;
       for (const p of [...on].sort((a, b) => rankOf(a.c) - rankOf(b.c) || a.rng - b.rng)) {
+        // Icon only: stale ones, and unknowns past the label budget.
+        if (p.c.stale) continue;
+        if (p.c.aff === "u" && !p.c.team && ++unknowns > UNKNOWN_LABELS) continue;
         const [x, y] = p.top;
         const lw = labelWidth(p.c, p.line2);
         const spots = [
@@ -375,6 +410,8 @@
         let i = 0;
         let r = { x: spots[0][0], y: spots[0][1], w: lw, h: LH };
         const j = spots.findIndex(([sx, sy]) => free({ x: sx, y: sy, w: lw, h: LH }, taken));
+        // Nowhere clear: no label rather than one on top of another.
+        if (j < 0 && rankOf(p.c) > 0) continue;
         if (j > 0) {
           i = j;
           r = { x: spots[j][0], y: spots[j][1], w: lw, h: LH };
@@ -383,7 +420,7 @@
         if (i > 0) leader(p.top, r);
         labelAt(r.x, r.y, lw, p.c, p.line2);
       }
-      for (const p of off) offscreen(p, taken);
+      for (const p of bucketOffscreen(off)) offscreen(p, taken);
     }
 
     g.save();

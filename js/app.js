@@ -22,6 +22,7 @@
     selected: null,
     selectedArea: null,
     selectedMark: null, // a marker or detection id
+    selectedTarget: null, // a contact: the convoy or a TAK member (a trackable ref)
     dragHandle: null,
     group: new Set(),
     possessed: null,
@@ -96,6 +97,7 @@
     if (id) {
       state.selectedArea = null;
       state.selectedMark = null;
+      state.selectedTarget = null;
       state.rosterTab = "robots";
     }
     if (state.follow && state.follow !== id) state.follow = null;
@@ -110,6 +112,7 @@
     if (id) {
       state.selected = null;
       state.selectedMark = null;
+      state.selectedTarget = null;
       state.rosterTab = "areas";
     }
     const a = W.area(id);
@@ -122,12 +125,29 @@
     if (id) {
       state.selected = null;
       state.selectedArea = null;
+      state.selectedTarget = null;
       state.rosterTab = "points";
     }
     const m = W.mark(id);
     if (m && fly) centreOn(m);
     GCS.ui.update();
   }
+
+  // A contact: something that moves but isn't ours to command (the convoy,
+  // a TAK team member). You can follow it, with UAVs or with the map.
+  function selectTarget(ref) {
+    state.selectedTarget = ref;
+    if (ref) {
+      state.selected = null;
+      state.selectedArea = null;
+      state.selectedMark = null;
+    }
+    GCS.ui.update();
+  }
+  const targetScope = (ref) => {
+    const t = W.trackables().find((x) => x.ref === ref);
+    return t && { target: t, point: { x: t.obj.x, y: t.obj.y } };
+  };
 
   const TABS = ["robots", "areas", "points"];
   function rosterTab(tab) {
@@ -140,6 +160,7 @@
     state.selected = null;
     state.selectedArea = null;
     state.selectedMark = null;
+    state.selectedTarget = null;
     state.group.clear();
     GCS.ui.update();
   }
@@ -188,6 +209,13 @@
     if (state.follow) {
       select(r.id);
       toast(`Following ${r.name}`);
+    }
+  }
+  function toggleFollowTarget(t) {
+    state.follow = state.follow === t.ref ? null : t.ref;
+    if (state.follow) {
+      selectTarget(t.ref);
+      toast(`Following ${t.name} with the map`);
     }
   }
 
@@ -420,9 +448,22 @@
     return `Acknowledged: ${a.robot ?? a.area ?? ""} ${a.text}`;
   }
 
+  // Vehicle detections come in floods (busy streets): one toast for a burst,
+  // not one each. They're all still in the alerts list.
+  let carBurst = null;
   GCS.on("alert", (a) => {
-    toast(`${a.robot ?? a.area ?? "GCS"}: ${a.text}`, a.level === "info" ? "ok" : a.level);
     GCS.ui.update();
+    if (!a.text.startsWith("Vehicle detected")) return toast(`${a.robot ?? a.area ?? "GCS"}: ${a.text}`, a.level === "info" ? "ok" : a.level);
+    if (!carBurst) {
+      carBurst = { n: 0, by: new Set() };
+      setTimeout(() => {
+        const { n, by } = carBurst;
+        carBurst = null;
+        toast(n === 1 ? `${[...by][0]}: Vehicle detected` : `${n} vehicles detected (${[...by].join(", ")})`, "ok");
+      }, 2000);
+    }
+    carBurst.n++;
+    carBurst.by.add(a.robot ?? a.area ?? "GCS");
   });
 
   // ---- Picking points, lines and areas ----------------------------------------------
@@ -505,7 +546,7 @@
     if (state.mode === "overview" && mouse.over && !mouse.buttons && !entering) {
       if (state.pick) c = "crosshair";
       else if (main.handleAt(mouse.x, mouse.y)) c = "move";
-      else if (main.robotAt(mouse.x, mouse.y) || main.markAt(mouse.x, mouse.y) || main.areaAt(mouse.x, mouse.y)) c = "pointer";
+      else if (main.robotAt(mouse.x, mouse.y) || main.markAt(mouse.x, mouse.y) || main.contactAt(mouse.x, mouse.y) || main.areaAt(mouse.x, mouse.y)) c = "pointer";
     }
     if (c !== hoverCur) map.getCanvas().style.cursor = hoverCur = c;
   }
@@ -518,11 +559,14 @@
     if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(r.id);
     const m = main.markAt(e.point.x, e.point.y);
     if (m) return selectMark(m.id);
+    const t = main.contactAt(e.point.x, e.point.y);
+    if (t) return selectTarget(t);
     const a = main.areaAt(e.point.x, e.point.y);
     if (a) return selectArea(a.id);
     select(null);
     selectArea(null);
     selectMark(null);
+    selectTarget(null);
   });
   map.on("dblclick", (e) => {
     if (state.mode !== "overview" || state.pick) return;
@@ -621,6 +665,12 @@
         selectMark(m.id);
         return GCS.palette.open({ scope: { mark: m, point: { x: m.x, y: m.y } } });
       }
+      const t = main.contactAt(sx, sy);
+      const ts = t && targetScope(t);
+      if (ts) {
+        selectTarget(t);
+        return GCS.palette.open({ scope: ts });
+      }
       const a = main.areaAt(sx, sy);
       if (a) {
         selectArea(a.id);
@@ -707,7 +757,7 @@
       if (tilt) map.setPitch(clamp(map.getPitch() + tilt * 60 * dt, 0, 80));
       if (sticks?.ry) map.setZoom(map.getZoom() - sticks.ry * 1.6 * dt);
       if (state.follow && !map.isMoving()) {
-        const r = W.robot(state.follow);
+        const r = W.robot(state.follow) ?? W.trackable(state.follow);
         if (r) map.setCenter(ll(r));
       }
       if (state.pick) state.pick.cursor = cursorWorld();
@@ -855,6 +905,9 @@
     addMarker,
     nextAlert,
     cameraAuto,
+    selectTarget,
+    targetScope,
+    toggleFollowTarget,
     jumpToAlert,
     ackAlert,
     pick,

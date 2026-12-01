@@ -98,6 +98,7 @@
     title: () => {
       const s = S();
       if (s.mode === "overview" && s.selectedArea) return `Actions for ${s.selectedArea}`;
+      if (s.mode === "overview" && s.selectedTarget) return `Actions for ${W.trackableName(s.selectedTarget)}`;
       const r = app().defaultRobot();
       return r ? `Actions for ${r.name}` : "Actions…";
     },
@@ -109,6 +110,8 @@
     run: () => {
       const s = S();
       if (s.mode === "overview" && s.selectedArea) return GCS.palette.open({ scope: { op: W.area(s.selectedArea) } });
+      const ts = s.mode === "overview" && s.selectedTarget && app().targetScope(s.selectedTarget);
+      if (ts) return GCS.palette.open({ scope: ts });
       const r = app().defaultRobot();
       GCS.palette.open(r ? { scope: { robot: r } } : {});
     },
@@ -801,6 +804,17 @@
         { kind },
       );
     },
+  });
+  // Contacts (the convoy, TAK members): keep one centred on the map.
+  define({
+    id: "target.mapFollow",
+    group: "Map",
+    icon: "⌖",
+    title: (a) => (a.target && S().follow === a.target.ref ? `Stop following ${a.target.name}` : `Follow ${a.target?.name ?? "something"} with the map`),
+    desc: "Keep it centred; dragging the map stops",
+    modes: ["overview"],
+    needs: ["target"],
+    run: ({ target }) => app().toggleFollowTarget(target),
   });
   define({
     id: "area.retarget",

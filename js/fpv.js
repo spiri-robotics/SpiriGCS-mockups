@@ -517,7 +517,7 @@
     for (const car of W.cars) things.push({ x: car.x, y: car.y, z: 1.6, kind: "tak", label: "CONVOY", color: "#6aa8ff" });
     for (const d of W.detections) {
       const stale = W.t - d.t > 20;
-      things.push({ x: d.x, y: d.y, z: 1, kind: "det", label: `${d.kind.toUpperCase()} ${Math.round(d.conf * 100)}%`, color: stale ? "#aaaaaa" : "#ffd84a", edge: true });
+      things.push({ x: d.x, y: d.y, z: 1, kind: "det", label: `${d.kind.toUpperCase()} ${Math.round(d.conf * 100)}%`, color: stale ? "#aaaaaa" : "#ffd84a", edge: !stale });
     }
     for (const m of W.markers) things.push({ x: m.x, y: m.y, z: 0, kind: "marker", label: m.label, color: "#ff7ad9" });
     for (const a of W.areas) {

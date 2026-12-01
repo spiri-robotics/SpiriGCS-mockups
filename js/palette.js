@@ -335,7 +335,8 @@
     };
     if (st.scope.robot) chip(`${st.scope.robot.name} ›`, st.scope.robot.color);
     if (st.scope.op) chip(`${st.scope.op.id} ›`, "#7cf0c0");
-    if (st.scope.mark) chip(`${markTitle(st.scope.mark)} ›`, W.isDetection(st.scope.mark) ? "#ffd84a" : "#ff7ad9");
+    if (st.scope.target) chip(`${st.scope.target.name} ›`, "#80b8ff");
+    else if (st.scope.mark) chip(`${markTitle(st.scope.mark)} ›`, W.isDetection(st.scope.mark) ? "#ffd84a" : "#ff7ad9");
     else if (st.scope.point) chip(`point ${Math.round(st.scope.point.x)}, ${Math.round(st.scope.point.y)} ›`);
     if (!st.ask && !st.confirming && s.group.size && !st.scope.op) chip(`group of ${s.group.size}`, "#ffffff");
     input.placeholder = st.ask

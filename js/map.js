@@ -399,13 +399,27 @@
         label(ctx, "H", p.x, p.y + 4, { align: "center", size: mini ? 9 : 12, weight: 700 });
       }
 
+      // Contacts you can click: TAK team members and the convoy.
+      if (!mini) contactsOnScreen = [];
+      const ringSel = (ref, p) => {
+        if (mini) return;
+        contactsOnScreen.push({ ref, x: p.x, y: p.y });
+        if (s.selectedTarget !== ref) return;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      };
       for (const t of s.layers.tak ? W.tak : []) {
         const p = P(t.x, t.y);
+        ringSel(t.id, p);
         dot(ctx, p.x, p.y, mini ? 3.5 : 5, t.color);
         if (!mini) label(ctx, t.id, p.x + 8, p.y - 6, { size: 10, color: t.color });
       }
       for (const car of s.layers.tak ? W.cars : []) {
         const p = P(car.x, car.y);
+        ringSel(car.id, p);
         const s2 = mini ? 0.7 : 1;
         ctx.fillStyle = "#80b8ff";
         ctx.strokeStyle = "#000";
@@ -725,6 +739,17 @@
     }
 
     let robotsOnScreen = [];
+    let contactsOnScreen = [];
+    // The contact (convoy, TAK member) drawn nearest a screen point.
+    function contactAt(sx, sy, radius = 14) {
+      let best = null;
+      let bd = radius;
+      for (const { ref, x, y } of contactsOnScreen) {
+        const d = Math.hypot(x - sx, y - sy);
+        if (d < bd) [bd, best] = [d, ref];
+      }
+      return best;
+    }
     let marksOnScreen = [];
     let handlesOnScreen = [];
     function markAt(sx, sy, radius = 14) {
@@ -777,6 +802,7 @@
       map,
       update,
       robotAt,
+      contactAt,
       areaAt,
       markAt,
       handleAt,
