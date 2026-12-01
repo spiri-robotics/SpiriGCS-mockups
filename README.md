@@ -12,12 +12,20 @@ npm run dev        # http://localhost:5173
 
 On NixOS without a global Node: `nix shell nixpkgs#nodejs -c npm run dev`.
 
+Live demo: <https://spiri-robotics.github.io/SpiriGCS-mockups/>, rebuilt by
+[.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to
+`main`.
+
 ## What's in it
 
 One page, two modes, about a minute of scripted activity.
 
-- **Fleet view**: a MapLibre map (pitch it with R/F or right-drag) of a mock
-  town, river and fields at debug-map's citadel-hill origin. Robots are drawn
+- **Fleet view**: a MapLibre map (pitch it with R/F or right-drag) of
+  **Citadel Hill, Halifax**, at debug-map's origin (the parade square), lined
+  up with real satellite imagery: the hill and fort from
+  SpiriDevelopmentKit's Gazebo model as low-poly terrain, and the Common,
+  downtown, the waterfront and the harbour from OpenStreetMap, with real
+  building footprints and heights (see "The world" below). Robots are drawn
   with a stem to the ground showing their height, a live camera thumbnail, and
   their camera footprint, and every robot shows where it's going next (route
   ahead with an arrowhead, line home, go-to target). There's a roster on the
@@ -50,12 +58,15 @@ One page, two modes, about a minute of scripted activity.
   charge (charging is mocked about 10x fast). Cameras in the group point at it
   when it's in range. Each command either stays *until removed* or removes
   itself *until done*. One of each kind is running at start:
-  - **TK-1 Bridge watch** (point): rotates mu-3 out for mu-6 in the first
-    half-minute; cam-bridge points at it.
-  - **TK-2 Town perimeter** (line): mu-2 patrols, cam-town follows it.
-  - **TK-3 Fields W** (area): mu-1 flies the lanes; it's *until done*, so it
+  - **TK-1 Ferry watch** (point, the ferry terminal): rotates mu-3 out for
+    mu-6 in the first half-minute; cam-harbour, on Cable Wharf, points at it.
+  - **TK-2 Citadel perimeter** (closed line round the glacis): mu-2
+    patrols, cam-mast (on the Citadel's signal mast) follows it.
+  - **TK-3 Common N** (area, the Common's north fields): mu-1 flies the
+    lanes; it's *until done*, so it
     finishes and removes itself about 3½ minutes in.
-  - **TK-4 Convoy escort** (follow): mu-4 stays behind the convoy.
+  - **TK-4 Convoy escort** (follow): mu-4 stays behind the convoy, which
+    loops downtown streets between the hill and the harbour.
 - **Editing tasks**: select a task and drag its handles: vertices move,
   midpoints add a vertex, right-click deletes one. Shift+E redraws it (or
   moves a watch point, or picks something else to follow) for controller
@@ -89,8 +100,8 @@ One page, two modes, about a minute of scripted activity.
   and clear of the HUD, edge chevrons with range and bearing) and the
   **classic** brackets and arrows. Instruments are the same in both.
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
-  clutter. ~710 cars: traffic in both lanes of every road (stop-and-go) and
-  cars parked along both curbs in town. They're only *known* the way people
+  clutter. About 700 cars: traffic both ways on every street (stop-and-go)
+  and cars parked along the downtown curbs. They're only *known* the way people
   are: a camera has to see one, then it becomes a Vehicle detection with an
   alert and a snapshot, tracks while in view, and goes stale 20 s after the
   last sighting (stale ones stay, like people). ~100 in the first 10 s,
@@ -114,10 +125,44 @@ One page, two modes, about a minute of scripted activity.
   task, robot or place it's about.
 - **The cursor** shows what a click would do on the map: a pointer over a
   robot or task, a crosshair while picking a point, line or area.
-- **Other operators**: HAWK-2 is flying mu-5 by hand along the river. Remoting into mu-5 *observes*
+- **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*
   it with the controls locked; Enter/Y asks HAWK-2 to hand it over.
 - **TAK**: a ground team and a convoy show as friendly contacts. Detections
   and dropped markers are what would go back to TAK.
+
+## The world
+
+Citadel Hill, Halifax, built by [tools/build-citadel.py](tools/build-citadel.py)
+into [js/citadel-data.js](js/citadel-data.js) (generated; don't edit):
+
+- **The hill and fort** are SpiriDevelopmentKit's Gazebo model
+  (`gazebo/gz/models/citadel_hill`), placed with the citadel-hill world's
+  pose (fitted to OpenStreetMap to within 2 m). Only its ground is kept:
+  grass, the gravel parade and ramparts, roads, paths and the retaining
+  walls, as flat-shaded triangles, plus a 2.5 m height grid. The Cavalier,
+  the ravelins' buildings and the rest are OSM footprints.
+- **Everything else** is OpenStreetMap (© OpenStreetMap contributors,
+  ODbL), cached in [tools/osm-citadel.json](tools/osm-citadel.json): streets,
+  parks, pitches, the harbour and piers, and about 1,200 buildings extruded
+  from their `height` / `building:levels`, using `building:part`s
+  (`min_height`, `min_level`) where a building is mapped in parts. Roofs are
+  flat; untagged buildings get 7–14 m. Trees are scattered through parks,
+  gardens and cemeteries, and along the Common's edges (OSM doesn't map them
+  one by one here).
+- **Heights**: z is metres above the streets at the foot of the hill. The
+  hill rises to 19 m on the parade and 27 m on the ramparts; the town is
+  flat (the real one slopes down to the harbour). A robot's altitude is
+  height above the ground under it, as it would report, and drones follow
+  the terrain smoothly. The map uses MapLibre terrain made from the same
+  grid (tiles generated in the browser), with hillshade; the camera view
+  draws the hill's triangles. Radio links are blocked by the hill and by
+  buildings taller than the line between the radios.
+- Home (the pad) is on the parade square, where the Gazebo sim spawns
+  robots.
+
+To rebuild: `python3 tools/build-citadel.py` (standard library only; it
+reads the Gazebo model from `../SpiriDevelopmentKit`, and re-fetches from
+Overpass if the cache is deleted).
 
 ## The design ideas being tested
 
@@ -133,7 +178,7 @@ One page, two modes, about a minute of scripted activity.
    line or area on the map. On a controller, where you can't type, tabs,
    scopes and recents do the job.
 3. **Disabled commands explain themselves** instead of disappearing:
-   "HAWK-2 has control of mu-5", "cam-town is a fixed camera".
+   "HAWK-2 has control of mu-5", "cam-mast is a fixed camera".
 4. **Two input modalities, one set of bindings.** The hint bar and palette
    show the glyphs of whichever device was used last; the button in the top
    right previews the other one.
@@ -172,12 +217,16 @@ One page, two modes, about a minute of scripted activity.
   (WCAG AAA) everywhere? And a night mode (dim, red, NVG-safe) for dark ops?
 - What does "observe" mean with several operators: a separate role, or
   everyone can observe everything?
+- The hill gives height a real meaning: a drone at "40 m" is 40 m above the
+  glacis but 60 m above the street. Should robots show height above ground,
+  above home, or above sea level, and should the map say which?
 
 ## Layout
 
 | File | What |
 | --- | --- |
 | [js/world.js](js/world.js) | Mock world, robots, area-command logic, the simulator |
+| [js/citadel-data.js](js/citadel-data.js) | Citadel Hill: Gazebo hill + OSM (generated by [tools/build-citadel.py](tools/build-citadel.py)) |
 | [js/commands.js](js/commands.js) | The command registry and argument resolution |
 | [js/palette.js](js/palette.js) | Command palette: scopes, asking, confirming |
 | [js/input.js](js/input.js) | Keyboard, mouse, Gamepad API; routing; modality |

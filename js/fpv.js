@@ -28,7 +28,7 @@
     return {
       px: r.x,
       py: r.y,
-      pz: Math.max(r.alt, 0.9) + 0.25,
+      pz: (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25,
       f: [sh * cp, ch * cp, sp],
       r: [ch, -sh, 0],
       u: [-sh * sp, -ch * sp, cp],
@@ -57,11 +57,54 @@
     const c = makeCam(r, 4, 3);
     const k = Math.tan(hfovOf(r) / 2);
     const d = [0, 1, 2].map((i) => c.f[i] + c.r[i] * k * tx + c.u[i] * k * 0.75 * ty);
-    if (d[2] >= -1e-3) return null;
-    const t = -c.pz / d[2];
-    const range = t * Math.hypot(...d);
-    if (range > maxRange) return null;
-    return { x: c.px + d[0] * t, y: c.py + d[1] * t, range };
+    const n = Math.hypot(...d);
+    return castRay(c.px, c.py, c.pz, d[0] / n, d[1] / n, d[2] / n, Math.min(maxRange, 5000));
+  }
+
+  // Where a ray (unit direction) first meets the ground: the flat town at
+  // z = 0, or the hill, marched through its box in 1.5 m steps and refined.
+  function castRay(px, py, pz, dx, dy, dz, maxRange) {
+    const at = (t) => ({ x: px + dx * t, y: py + dy * t, z: pz + dz * t, range: t });
+    const tFlat = dz < -1e-4 ? -pz / dz : Infinity;
+    const B = W.hillBox;
+    let t0 = 0;
+    let t1 = Math.min(tFlat, maxRange);
+    for (const [p, d, lo, hi] of [
+      [px, dx, B.x0, B.x1],
+      [py, dy, B.y0, B.y1],
+      [pz, dz, 0, B.z1],
+    ]) {
+      if (Math.abs(d) < 1e-9) {
+        if (p < lo || p > hi) t1 = -1;
+        continue;
+      }
+      const a = (lo - p) / d;
+      const b = (hi - p) / d;
+      t0 = Math.max(t0, Math.min(a, b));
+      t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (t0 < t1) {
+      const above = (t) => {
+        const q = at(t);
+        return q.z > W.groundZ(q.x, q.y);
+      };
+      let prev = t0;
+      for (let t = t0; t <= t1 + 1.5; t += 1.5) {
+        const tt = Math.min(t, t1);
+        if (!above(tt)) {
+          let lo = prev;
+          let hi = tt;
+          for (let i = 0; i < 8; i++) {
+            const mid = (lo + hi) / 2;
+            if (above(mid)) lo = mid;
+            else hi = mid;
+          }
+          return at(hi);
+        }
+        prev = tt;
+      }
+    }
+    return tFlat <= maxRange ? at(tFlat) : null;
   }
 
   // The camera's footprint on the ground, as four points, with rays that
@@ -90,16 +133,21 @@
     sky: 0x86a6c4,
     skyTop: 0x4f78a3,
     haze: 0xc3cfd8,
-    ground: 0x58673f,
+    ground: 0x7d7d74, // town: pavement, yards, lots
     park: 0x5e7845,
-    yard: 0x66744c,
+    cemetery: 0x62764a,
+    wood: 0x435f36,
+    pitch: 0x6f8a45,
     lot: 0x6e6d67,
-    field0: 0x8b8a4b,
-    field1: 0x6f8241,
-    field2: 0x9d8b56,
-    river: 0x3a6377,
+    water: 0x3a6377,
+    pier: 0x7a6e5e,
     road: 0x48494b,
     pad: 0x8d8d89,
+    // The hill (Gazebo model surfaces).
+    grass: 0x5f7a43,
+    gravel: 0xa59a80,
+    path: 0x8a877f,
+    wall: 0x8f897d,
   };
   const WALLS = [0xb8b0a3, 0xa3a7ad, 0xc1b298, 0x988d83];
   const ROOFS = [0x6d6a66, 0x5d6166, 0x7a6a5c, 0x55504c];
@@ -140,13 +188,67 @@
     base.renderOrder = o;
     scene.add(base);
   }
-  W.ground.forEach((g, i) => {
-    const shape = new T.Shape(g.pts.map(([x, y]) => new T.Vector2(x, y)));
-    const [m, o] = flat(DAY[g.kind], -40 + i * 0.01);
-    const mesh = new T.Mesh(new T.ShapeGeometry(shape), m);
-    mesh.renderOrder = o;
-    scene.add(mesh);
-  });
+  // Polygons triangulated into one geometry: [x, y] rings at height z.
+  function polys(list, z = 0) {
+    const pos = [];
+    for (const pts of list) {
+      const tris = T.ShapeUtils.triangulateShape(
+        pts.map(([x, y]) => new T.Vector2(x, y)),
+        [],
+      );
+      for (const t of tris) for (const i of t) pos.push(pts[i][0], pts[i][1], z);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    return g;
+  }
+  // The town's flat ground, one mesh per kind, painted in the world's order.
+  {
+    const kinds = [];
+    const byKind = new Map();
+    for (const g of W.ground) {
+      if (g.z != null) continue;
+      if (!byKind.has(g.kind)) (byKind.set(g.kind, []), kinds.push(g.kind));
+      byKind.get(g.kind).push(g.pts);
+    }
+    kinds.forEach((k, i) => {
+      const [m, o] = flat(DAY[k] ?? DAY.ground, -40 + i * 0.1);
+      m.side = T.DoubleSide;
+      const mesh = new T.Mesh(polys(byKind.get(k)), m);
+      mesh.renderOrder = o;
+      scene.add(mesh);
+    });
+  }
+  // The hill: the Gazebo model's ground surfaces as low-poly terrain, each
+  // triangle shaded flat, with a little variation in the grass.
+  {
+    const pos = [];
+    const col = [];
+    const c = new T.Color();
+    let n = 0;
+    for (const [kind, v] of Object.entries(W.hill)) {
+      for (let i = 0; i < v.length; i += 9) {
+        c.setHex(DAY[kind]);
+        if (kind === "grass") c.offsetHSL(0, 0, ((n++ * 7919) % 13) / 13 * 0.03 - 0.015);
+        for (let j = 0; j < 9; j += 3) {
+          pos.push(v[i + j], v[i + j + 1], v[i + j + 2]);
+          col.push(c.r, c.g, c.b);
+        }
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    scene.add(new T.Mesh(g, lambert(0xffffff, { vertexColors: true, side: T.DoubleSide, flatShading: true })));
+  }
+  // Flat things up on the hill (the landing pad on the parade square).
+  for (const g of W.ground) {
+    if (g.z == null) continue;
+    const m = lambert(DAY[g.kind], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    scene.add(new T.Mesh(polys([g.pts], g.z + 0.02), m));
+  }
   {
     const grid = new T.GridHelper(4000, 160, 0xffffff, 0xffffff);
     grid.rotation.x = Math.PI / 2;
@@ -157,15 +259,44 @@
     scene.add(grid);
   }
 
-  // Buildings: boxes, walls and roof in their tone.
-  const wallMats = WALLS.map((c) => lambert(c));
-  const roofMats = ROOFS.map((c) => lambert(c));
-  const unitBox = new T.BoxGeometry(1, 1, 1);
-  for (const b of W.buildings) {
-    const m = new T.Mesh(unitBox, [wallMats[b.tone], wallMats[b.tone], wallMats[b.tone], wallMats[b.tone], roofMats[b.tone], roofMats[b.tone]]);
-    m.scale.set(b.w, b.d, b.h);
-    m.position.set(b.x, b.y, b.h / 2);
-    scene.add(m);
+  // Buildings: OSM footprints and parts extruded from the ground under them
+  // (flat roofs), walls and roof in their tone, all in one geometry.
+  {
+    const pos = [];
+    const col = [];
+    const walls = WALLS.map((c) => new T.Color(c));
+    const roofs = ROOFS.map((c) => new T.Color(c));
+    const put = (c, ...pts) => {
+      for (const p of pts) {
+        pos.push(p[0], p[1], p[2]);
+        col.push(c.r, c.g, c.b);
+      }
+    };
+    for (const b of W.buildings) {
+      const P = b.pts;
+      const z0 = b.base + b.min;
+      const z1 = b.base + b.h;
+      const wc = walls[b.tone];
+      for (let i = 0; i < P.length; i++) {
+        const [ax, ay] = P[i];
+        const [bx, by] = P[(i + 1) % P.length];
+        put(wc, [ax, ay, z0], [bx, by, z0], [bx, by, z1]);
+        put(wc, [ax, ay, z0], [bx, by, z1], [ax, ay, z1]);
+      }
+      for (const [i, j, k] of T.ShapeUtils.triangulateShape(
+        P.map(([x, y]) => new T.Vector2(x, y)),
+        [],
+      )) {
+        const [a, bb, c] = [P[i], P[j], P[k]];
+        const up = (bb[0] - a[0]) * (c[1] - a[1]) - (bb[1] - a[1]) * (c[0] - a[0]) > 0;
+        put(roofs[b.tone], [a[0], a[1], z1], ...(up ? [[bb[0], bb[1], z1], [c[0], c[1], z1]] : [[c[0], c[1], z1], [bb[0], bb[1], z1]]));
+      }
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
+    g.computeVertexNormals();
+    scene.add(new T.Mesh(g, lambert(0xffffff, { vertexColors: true, side: T.DoubleSide })));
   }
 
   // Trees: instanced canopies and trunks.
@@ -177,9 +308,9 @@
     const trunk = new T.InstancedMesh(trunkGeo, lambert(0x4a3a2a), W.trees.length);
     const m = new T.Matrix4();
     W.trees.forEach((t, i) => {
-      m.compose(new T.Vector3(t.x, t.y, t.h * 0.62), new T.Quaternion(), new T.Vector3(t.r, t.r, t.r * 1.2));
+      m.compose(new T.Vector3(t.x, t.y, t.z + t.h * 0.62), new T.Quaternion(), new T.Vector3(t.r, t.r, t.r * 1.2));
       leaf.setMatrixAt(i, m);
-      m.compose(new T.Vector3(t.x, t.y, 0), new T.Quaternion(), new T.Vector3(1, 1, t.h * 0.55));
+      m.compose(new T.Vector3(t.x, t.y, t.z), new T.Quaternion(), new T.Vector3(1, 1, t.h * 0.55));
       trunk.setMatrixAt(i, m);
     });
     scene.add(leaf, trunk);
@@ -233,7 +364,7 @@
     const n = Math.min(W.traffic.length, TRAFFIC_MAX);
     for (let i = 0; i < n; i++) {
       const c = W.traffic[i];
-      tmp.position.set(c.x, c.y, 0);
+      tmp.position.set(c.x, c.y, W.groundZ(c.x, c.y));
       tmp.rotation.set(0, 0, Math.PI / 2 - c.hdg);
       tmp.updateMatrix();
       trafficBody.setMatrixAt(i, tmp.matrix);
@@ -279,18 +410,18 @@
   });
 
   function sync() {
-    for (const [p, g] of [...people, ...tak]) g.position.set(p.x, p.y, 0);
+    for (const [p, g] of [...people, ...tak]) g.position.set(p.x, p.y, W.groundZ(p.x, p.y));
     for (const [c, g] of cars) {
-      g.position.set(c.x, c.y, 0);
+      g.position.set(c.x, c.y, W.groundZ(c.x, c.y));
       g.rotation.z = Math.PI / 2 - c.hdg;
     }
     syncTraffic();
     for (const [r, g] of robots) {
       if (r.kind === "ptz") {
-        g.position.set(r.x, r.y, 0);
+        g.position.set(r.x, r.y, r.gz);
         g.userData.head.rotation.set(0, 0, -r.hdg);
       } else {
-        g.position.set(r.x, r.y, r.alt + 0.15);
+        g.position.set(r.x, r.y, W.zOf(r) + 0.15);
         g.rotation.z = -r.hdg;
         g.userData.light.visible = Math.sin(W.t * 6 + r.x) > 0.3;
       }
@@ -511,20 +642,21 @@
     let things = [];
     for (const r of W.robots) {
       if (r === self) continue;
-      things.push({ x: r.x, y: r.y, z: r.kind === "ptz" ? r.alt + 0.3 : r.alt, kind: "robot", label: r.name, color: r.color, edge: r.kind !== "ptz" });
+      things.push({ x: r.x, y: r.y, z: W.zOf(r) + (r.kind === "ptz" ? 0.3 : 0), kind: "robot", label: r.name, color: r.color, edge: r.kind !== "ptz" });
     }
-    for (const p of W.tak) things.push({ x: p.x, y: p.y, z: 1.8, kind: "tak", label: p.id, color: "#3ee0e0" });
-    for (const car of W.cars) things.push({ x: car.x, y: car.y, z: 1.6, kind: "tak", label: "CONVOY", color: "#6aa8ff" });
+    const gz = W.groundZ;
+    for (const p of W.tak) things.push({ x: p.x, y: p.y, z: gz(p.x, p.y) + 1.8, kind: "tak", label: p.id, color: "#3ee0e0" });
+    for (const car of W.cars) things.push({ x: car.x, y: car.y, z: gz(car.x, car.y) + 1.6, kind: "tak", label: "CONVOY", color: "#6aa8ff" });
     for (const d of W.detections) {
       const stale = W.t - d.t > 20;
-      things.push({ x: d.x, y: d.y, z: 1, kind: "det", label: `${d.kind.toUpperCase()} ${Math.round(d.conf * 100)}%`, color: stale ? "#aaaaaa" : "#ffd84a", edge: !stale });
+      things.push({ x: d.x, y: d.y, z: gz(d.x, d.y) + 1, kind: "det", label: `${d.kind.toUpperCase()} ${Math.round(d.conf * 100)}%`, color: stale ? "#aaaaaa" : "#ffd84a", edge: !stale });
     }
-    for (const m of W.markers) things.push({ x: m.x, y: m.y, z: 0, kind: "marker", label: m.label, color: "#ff7ad9" });
+    for (const m of W.markers) things.push({ x: m.x, y: m.y, z: gz(m.x, m.y), kind: "marker", label: m.label, color: "#ff7ad9" });
     for (const a of W.areas) {
       const p = a.geom.type === "point" || a.geom.type === "object" ? W.areaAnchor(a) : W.nearestOn(a, c.px, c.py);
-      things.push({ x: p.x, y: p.y, z: 0, kind: "area", label: `${a.id} ${a.name}`, color: "#7cf0c0", edge: self.area === a.id });
+      things.push({ x: p.x, y: p.y, z: gz(p.x, p.y), kind: "area", label: `${a.id} ${a.name}`, color: "#7cf0c0", edge: self.area === a.id });
     }
-    things.push({ x: W.home.x, y: W.home.y, z: 0, kind: "home", label: "HOME", color: "#ffffff" });
+    things.push({ x: W.home.x, y: W.home.y, z: gz(W.home.x, W.home.y), kind: "home", label: "HOME", color: "#ffffff" });
     if (only) things = things.filter((t) => only.includes(t.kind));
 
     for (const t of things) {

@@ -1,8 +1,8 @@
 // The fleet map, on MapLibre GL (as in SpiriDevelopmentKit/debug-map). The
-// mock world is GeoJSON: ground as fills, buildings and trees extruded, so the
-// map can be pitched into 3D. It is placed at debug-map's citadel-hill
-// origin; nothing loads from the network unless the satellite layer is on
-// (and that doesn't match the mock world, it's there to judge the look).
+// mock world is GeoJSON: ground as fills, buildings and trees extruded, on
+// terrain made from the hill's heights, so the map can be pitched into 3D.
+// It's Citadel Hill, Halifax, at debug-map's origin, and lines up with real
+// imagery; nothing loads from the network unless the satellite layer is on.
 //
 // Geometry that lies on the ground (camera footprints, trails, mission paths,
 // go-to and orbit intents) is GeoJSON too, refreshed a few times a second.
@@ -42,14 +42,18 @@
 
   const GROUND_COLORS = {
     park: "#2c3d26",
-    yard: "#2d3429",
+    cemetery: "#2e3a28",
+    wood: "#24361f",
+    pitch: "#33422a",
     lot: "#2f312f",
-    field0: "#3a3d27",
-    field1: "#323c25",
-    field2: "#3f3c26",
-    river: "#1b3e54",
+    water: "#1b3e54",
+    pier: "#3d3a35",
     road: "#464a4d",
     pad: "#5a5e62",
+    // The hill (Gazebo model surfaces).
+    grass: "#2f4228",
+    gravel: "#4a463c",
+    path: "#3f4042",
   };
   // Day: a light map like a printed topo sheet, for reading in sunlight.
   // The overlay (robot labels on dark plates, haloed text) works on both.
@@ -59,39 +63,88 @@
       background: "#20271f",
       trees: "#2c4f27",
       buildings: ["#6f6a62", "#636870", "#74695a", "#5d5752"],
+      shade: "#000000",
     },
     day: {
       ground: {
         park: "#c9dfb4",
-        yard: "#dde3d2",
+        cemetery: "#cfdcbf",
+        wood: "#a9cc95",
+        pitch: "#d6e8bd",
         lot: "#d4d4cf",
-        field0: "#ece4bf",
-        field1: "#dbe6bd",
-        field2: "#efe0b6",
-        river: "#8fc3e3",
+        water: "#8fc3e3",
+        pier: "#d2c8b6",
         road: "#ffffff",
         pad: "#bfc3c7",
+        grass: "#bcd6a2",
+        gravel: "#e3d9bf",
+        path: "#ecebe6",
       },
       background: "#e9ecdf",
       trees: "#7fae6a",
       buildings: ["#b9b2a6", "#aeb3ba", "#bfb3a0", "#a9a39a"],
+      shade: "#5c5a4a",
     },
   };
   const ground = fc(W.ground.map((g) => polygon(g.pts, { kind: g.kind })));
-  const buildings = fc(
-    W.buildings.map((b) =>
-      polygon(
-        [
-          [b.x - b.w / 2, b.y - b.d / 2],
-          [b.x + b.w / 2, b.y - b.d / 2],
-          [b.x + b.w / 2, b.y + b.d / 2],
-          [b.x - b.w / 2, b.y + b.d / 2],
-        ],
-        { h: b.h, tone: b.tone },
-      ),
-    ),
+  // The hill's surfaces, one multipolygon of triangles per kind; MapLibre
+  // drapes them on the terrain.
+  const hill = fc(
+    Object.entries(W.hill)
+      .filter(([k]) => k !== "wall")
+      .map(([kind, v]) => {
+        const polys = [];
+        for (let i = 0; i < v.length; i += 9) polys.push([[ll(v[i], v[i + 1]), ll(v[i + 3], v[i + 4]), ll(v[i + 6], v[i + 7]), ll(v[i], v[i + 1])]]);
+        return { type: "Feature", properties: { kind }, geometry: { type: "MultiPolygon", coordinates: polys } };
+      }),
   );
+  // OSM footprints and building parts, min..h above the terrain.
+  const buildings = fc(W.buildings.map((b) => polygon(b.pts, { h: b.h, min: b.min, tone: b.tone })));
   const trees = fc(W.trees.map((t) => polygon(circlePts(t.x, t.y, t.r, 7), { h: t.h })));
+
+  // Terrain: raster-dem tiles made on the fly from the hill's height grid
+  // (terrarium encoding), so the map's 3D, its hillshade and map.project
+  // all follow the hill. Flat (0 m) away from it.
+  const tileLL = (z, x, y) => {
+    const n = 2 ** z;
+    return [(x / n) * 360 - 180, (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI];
+  };
+  let flatTile = null;
+  async function demTile(z, x, y) {
+    const S = 256;
+    const [w, n] = tileLL(z, x, y);
+    const [e, s] = tileLL(z, x + 1, y + 1);
+    const B = W.hillBox;
+    const p0 = xy([w, s]);
+    const p1 = xy([e, n]);
+    const off = p1.x < B.x0 || p0.x > B.x1 || p1.y < B.y0 || p0.y > B.y1;
+    if (off && flatTile) return flatTile.slice(0);
+    const cv = new OffscreenCanvas(S, S);
+    const ctx = cv.getContext("2d");
+    const img = ctx.createImageData(S, S);
+    for (let j = 0; j < S; j++) {
+      const lat = tileLL(z, x, y + (j + 0.5) / S)[1];
+      for (let i = 0; i < S; i++) {
+        const lng = w + ((e - w) * (i + 0.5)) / S;
+        const h = off ? 0 : W.groundZ((lng - ORIGIN[0]) * M_LNG, (lat - ORIGIN[1]) * M_LAT);
+        const v = h + 32768;
+        const k = (j * S + i) * 4;
+        img.data[k] = Math.floor(v / 256);
+        img.data[k + 1] = Math.floor(v) % 256;
+        img.data[k + 2] = Math.floor((v - Math.floor(v)) * 256);
+        img.data[k + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const buf = await (await cv.convertToBlob({ type: "image/png" })).arrayBuffer();
+    if (off) flatTile = buf.slice(0);
+    return buf;
+  }
+  maplibregl.addProtocol("gcsdem", async (params) => {
+    const [z, x, y] = params.url.replace("gcsdem://", "").split("/").map(Number);
+    return { data: await demTile(z, x, y) };
+  });
+  const DEM = { type: "raster-dem", tiles: ["gcsdem://{z}/{x}/{y}"], tileSize: 256, encoding: "terrarium", maxzoom: 17 };
 
   const ex = (kind) => ["match", ["get", kind], ...Object.entries(GROUND_COLORS).flat(), "#333"];
 
@@ -107,6 +160,9 @@
           attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
         },
         ground: { type: "geojson", data: ground },
+        hill: { type: "geojson", data: hill },
+        dem: DEM,
+        shade: { ...DEM },
         buildings: { type: "geojson", data: buildings },
         trees: { type: "geojson", data: trees },
         footprints: { type: "geojson", data: fc([]) },
@@ -115,10 +171,18 @@
         intents: { type: "geojson", data: fc([]) },
         areas: { type: "geojson", data: fc([]) },
       },
+      terrain: { source: "dem", exaggeration: 1 },
       layers: [
         { id: "background", type: "background", paint: { "background-color": "#20271f" } },
         { id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
         { id: "ground", type: "fill", source: "ground", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
+        { id: "hill", type: "fill", source: "hill", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
+        {
+          id: "hillshade",
+          type: "hillshade",
+          source: "shade",
+          paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "rgba(255,255,255,0.25)", "hillshade-exaggeration": 0.6 },
+        },
         {
           id: "area-fill",
           type: "fill",
@@ -178,6 +242,7 @@
           paint: {
             "fill-extrusion-color": ["match", ["get", "tone"], 0, "#6f6a62", 1, "#636870", 2, "#74695a", "#5d5752"],
             "fill-extrusion-height": ["get", "h"],
+            "fill-extrusion-base": ["get", "min"],
             "fill-extrusion-opacity": 0.95,
           },
         },
@@ -348,7 +413,10 @@
     function applyTheme() {
       const t = THEMES[theme];
       map.setPaintProperty("background", "background-color", t.background);
-      map.setPaintProperty("ground", "fill-color", ["match", ["get", "kind"], ...Object.entries(t.ground).flat(), "#888"]);
+      const groundColor = ["match", ["get", "kind"], ...Object.entries(t.ground).flat(), "#888"];
+      map.setPaintProperty("ground", "fill-color", groundColor);
+      map.setPaintProperty("hill", "fill-color", groundColor);
+      map.setPaintProperty("hillshade", "hillshade-shadow-color", t.shade);
       map.setPaintProperty("trees", "fill-extrusion-color", t.trees);
       const [b0, b1, b2, b3] = t.buildings;
       const day = theme === "day";
@@ -817,6 +885,7 @@
         const sat = base === "satellite";
         map.setLayoutProperty("satellite", "visibility", sat ? "visible" : "none");
         map.setPaintProperty("ground", "fill-opacity", sat ? 0.15 : 1);
+        map.setPaintProperty("hill", "fill-opacity", sat ? 0.15 : 1);
       },
       setTheme(t) {
         theme = t;
@@ -862,7 +931,7 @@
   // Base maps. Real deployments will have several GIS sources here.
   const BASES = [
     { id: "mock", label: "Mock world", desc: "Vector, drawn from the simulator" },
-    { id: "satellite", label: "Satellite imagery", desc: "Esri World Imagery, online; doesn't match the mock world" },
+    { id: "satellite", label: "Satellite imagery", desc: "Esri World Imagery, online; the mock world lines up with it" },
   ];
 
   // Edit handles of a task's shape, in world metres: vertices (i) and

@@ -5,7 +5,7 @@
 // together merge, only with their own side; labels move apart; contacts out
 // of shot get a chevron on the frame's edge with range and bearing.
 //
-// The ground here is flat at 0 m (the mock world has no elevation model).
+// Rings sit on the ground (W.groundZ: the hill has height, the town is flat).
 // Selected with the palette: "Dev: HUD style".
 
 (function () {
@@ -34,8 +34,8 @@
     for (const car of W.cars) out.push({ name: "CONVOY", kind: "ground", x: car.x, y: car.y, agl: 0, vouched: true, ce: 4, aff: "f", sidc: "SFGPEVA---" });
     for (const r of W.robots) {
       if (r === self) continue;
-      if (r.kind === "ptz") out.push({ name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true });
-      else out.push({ name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---" });
+      if (r.kind === "ptz") out.push({ name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true, gz: r.gz });
+      else out.push({ name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz });
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > 20;
@@ -290,11 +290,11 @@
     function contact(c) {
       ink = colourOf(c);
       const rng = Math.hypot(c.x - cam.px, c.y - cam.py);
-      const ground = 0;
+      const ground = c.gz ?? W.groundZ(c.x, c.y);
       let line2 = `${Math.round(rng)} m`;
       if (!c.stale) ring(c.x, c.y, ground, c.ce);
       const base = P(c.x, c.y, ground);
-      const realTop = c.kind === "air" ? c.agl : ground;
+      const realTop = c.kind === "air" ? ground + c.agl : ground;
       const world = [c.x, c.y, realTop];
       let top = null;
       let poleAt = null;

@@ -394,15 +394,16 @@
     const r = W.robot(d.by);
     const p = d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === d.person);
     if (!r || !p) return;
-    const camZ = Math.max(r.alt, 0.9) + 0.25;
+    const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
+    const midZ = W.groundZ(p.x, p.y) + 0.9;
     const horiz = Math.hypot(p.x - r.x, p.y - r.y);
-    const dist = Math.hypot(horiz, camZ - 0.9);
+    const dist = Math.hypot(horiz, camZ - midZ);
     // Frame about 2.4 m: the person (1.8 m) plus a margin, like a padded box
     // (6 m for a 4.4 m car).
     const fov = 2 * Math.atan((d.car ? 3 : 1.2) / dist);
     const saved = { hdg: r.hdg, gimbal: r.gimbal, zoom: r.zoom };
     r.hdg = Math.atan2(p.x - r.x, p.y - r.y);
-    r.gimbal = -Math.atan2(camZ - 0.9, horiz) / D2R;
+    r.gimbal = -Math.atan2(camZ - midZ, horiz) / D2R;
     r.zoom = clamp(Math.tan(GCS.fpv.HFOV / 2) / Math.tan(fov / 2), 1, 400);
     thumbRenderer.setPixelRatio(dpr());
     thumbRenderer.setSize(SNAP, SNAP, false);

@@ -59,7 +59,10 @@ Consequences for design:
   within a bandwidth budget.
 - **debug-map** (in SpiriDevelopmentKit) is an existing MapLibre map of
   everything on the network. It's the visual reference and a stand-in for
-  the operator's view, not the final design. The mockup reuses its map origin.
+  the operator's view, not the final design. The mockup reuses its map origin
+  and its world: Citadel Hill, Halifax, built from SpiriDevelopmentKit's
+  Gazebo model and OpenStreetMap so it lines up with satellite imagery (see
+  "The world" in the README).
 
 ## SpiriSynq, and why it matters for the UI
 

@@ -7,6 +7,7 @@ import "./globals.js";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "../css/gcs.css";
 import "./util.js";
+import "./citadel-data.js";
 import "./world.js";
 import "./fpv.js";
 import "./pins.js";

@@ -1,8 +1,20 @@
-// The mock world: a procedurally laid-out patch of ground (river, park,
-// fields, a town), six Mu's and three PTZ security cameras, a ground team on
-// TAK, a convoy, people to be found, persistent tasks, and a small
-// simulator that runs it all and raises alerts. Nothing here talks to
-// zenoh; it stands in for what SpiriSynq would deliver.
+// The mock world: Citadel Hill in Halifax and the streets round it (the
+// Common to the west, downtown and the harbour to the east), six Mu's and
+// three PTZ security cameras, a ground team on TAK, a convoy, people to be
+// found, persistent tasks, and a small simulator that runs it all and
+// raises alerts. Nothing here talks to zenoh; it stands in for what
+// SpiriSynq would deliver.
+//
+// The place is real and lines up with satellite imagery: the hill and fort
+// are sampled from SpiriDevelopmentKit's Gazebo model, everything else is
+// OpenStreetMap (js/citadel-data.js, built by tools/build-citadel.py). The
+// origin is the parade square, as in the Gazebo world and debug-map.
+//
+// Heights: z is metres above the streets at the foot of the hill (the real
+// town slopes down to the harbour; here it's flat and only the hill rises,
+// to 19 m on the parade and 27 m on the ramparts). A robot's `alt` is its
+// height above the ground under it, as it would report; W.zOf(r) is where it
+// is in the world.
 //
 // Robots have a kind: "mu" (flies) or "ptz" (a fixed pan/tilt/zoom camera).
 // Both are robots: they can be selected, remoted into, and back tasks.
@@ -11,11 +23,13 @@
   const { rng, clamp, angDiff, dist, D2R } = GCS.util;
   const R = rng(7);
   const rand = (a, b) => a + (b - a) * R();
+  const C = GCS.citadel;
 
   const W = (GCS.world = {
     t: 0,
-    bounds: { x0: -600, x1: 600, y0: -450, y1: 450 },
-    home: { x: -200, y: 40 },
+    bounds: C.bounds,
+    // The parade square, east of the Cavalier Building.
+    home: { x: 45, y: -15 },
     robots: [],
     people: [],
     tak: [],
@@ -29,8 +43,26 @@
 
   // ---- Terrain ----------------------------------------------------------
 
-  const riverY = (x) => -140 + 55 * Math.sin(x / 170) + 20 * Math.sin(x / 53 + 1);
-  W.riverY = riverY;
+  // The hill: a 2.5 m height grid, bilinear between samples; 0 off it.
+  const G = C.hill.grid;
+  const HZ = Uint8Array.from(atob(G.data), (c) => c.charCodeAt(0));
+  const gz = (i, j) => (i < 0 || j < 0 || i >= G.nx || j >= G.ny ? 0 : HZ[j * G.nx + i] * G.scale);
+  W.groundZ = function (x, y) {
+    const u = (x - G.x0) / G.cell;
+    const v = (y - G.y0) / G.cell;
+    if (u < -1 || v < -1 || u > G.nx || v > G.ny) return 0;
+    const i = Math.floor(u);
+    const j = Math.floor(v);
+    const fu = u - i;
+    const fv = v - j;
+    return (gz(i, j) * (1 - fu) + gz(i + 1, j) * fu) * (1 - fv) + (gz(i, j + 1) * (1 - fu) + gz(i + 1, j + 1) * fu) * fv;
+  };
+  // Where the ground isn't flat, and how high it gets (for ray casts).
+  W.hillBox = { x0: G.x0, y0: G.y0, x1: G.x0 + G.nx * G.cell, y1: G.y0 + G.ny * G.cell, z1: Math.max(...HZ) * G.scale };
+  // The hill's ground as low-poly triangles by surface (grass, gravel, road,
+  // path, wall), flat [x, y, z, ...] in threes; walls are the retaining
+  // walls of the ditch and ramparts.
+  W.hill = C.hill.tris;
 
   // A polyline widened into a polygon.
   function ribbon(line, w) {
@@ -49,11 +81,6 @@
     }
     return L.concat(Rt.reverse());
   }
-
-  const riverLine = [];
-  for (let x = -720; x <= 720; x += 20) riverLine.push([x, riverY(x)]);
-  W.riverLine = riverLine;
-
   const rect = (x0, y0, x1, y1) => [
     [x0, y0],
     [x1, y0],
@@ -61,79 +88,43 @@
     [x0, y1],
   ];
 
-  // Flat ground layers, drawn in this order on the map and in the camera.
-  W.ground = [];
-  W.ground.push({ kind: "park", pts: rect(-600, -100, -92, 108) });
-  W.ground.push({ kind: "yard", pts: rect(-600, 128, -92, 450) });
-  W.ground.push({ kind: "lot", pts: rect(-68, 128, 600, 450) });
-  const fieldCols = ["field0", "field1", "field2"];
-  let fi = 0;
-  for (const [x0, x1] of [
-    [-600, -360],
-    [-350, -92],
-    [-68, 160],
-    [175, 400],
-    [412, 600],
-  ]) {
-    W.ground.push({ kind: fieldCols[fi++ % 3], pts: rect(x0, -450, x1, -308) });
-    W.ground.push({ kind: fieldCols[fi++ % 3], pts: rect(x0, -292, x1, -238) });
-  }
-  W.ground.push({ kind: "river", pts: ribbon(riverLine, 46) });
+  // Flat ground layers, drawn in this order on the map and in the camera:
+  // parks, pitches, lots, water and piers from OSM, then the streets.
+  W.ground = C.ground.map((g) => ({ kind: g.kind, pts: g.pts, name: g.name }));
+  // Streets: { pts, w, cls, name, car }. `car`: drivable (traffic and the
+  // convoy use these); the rest are service roads and pedestrian streets.
+  W.roads = C.roads;
+  for (const r of W.roads) W.ground.push({ kind: "road", pts: ribbon(r.pts, r.w), line: r.pts });
+  W.ground.push({ kind: "pad", pts: rect(W.home.x - 16, W.home.y - 16, W.home.x + 16, W.home.y + 16), z: W.groundZ(W.home.x, W.home.y) });
+  W.coast = C.coast;
 
-  W.roads = [
-    [[-80, -450], [-80, 450]],
-    [[-600, 120], [600, 120]],
-    [[260, 120], [260, 450]],
-    [[-80, 300], [600, 300]],
-    [[-600, -300], [600, -300]],
-  ];
-  for (const line of W.roads) W.ground.push({ kind: "road", pts: ribbon(line, 10), line });
-  W.ground.push({ kind: "pad", pts: rect(W.home.x - 16, W.home.y - 16, W.home.x + 16, W.home.y + 16) });
+  // Buildings: OSM footprints and building parts, from `min` to `h` metres
+  // above `base` (the lowest ground under them). x, y, w, d is the bounding box, for quick tests.
+  W.buildings = C.buildings.map((b) => {
+    const xs = b.pts.map((p) => p[0]);
+    const ys = b.pts.map((p) => p[1]);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    return {
+      pts: b.pts,
+      h: b.h, // top, above its ground
+      min: b.min ?? 0, // bottom of a building part (OSM min_height)
+      tone: b.tone,
+      name: b.name,
+      base: Math.min(...b.pts.map(([x, y]) => W.groundZ(x, y))),
+      x: (x0 + x1) / 2,
+      y: (y0 + y1) / 2,
+      w: x1 - x0,
+      d: y1 - y0,
+    };
+  });
 
-  // Buildings: a town NE of the crossroads, houses NW.
-  W.buildings = [];
-  function lots(x0, x1, y0, y1, step, size, height) {
-    for (let x = x0 + step / 2; x < x1 - step / 3; x += step) {
-      for (let y = y0 + step / 2; y < y1 - step / 3; y += step) {
-        if (R() < 0.16) continue;
-        W.buildings.push({
-          x: x + rand(-3, 3),
-          y: y + rand(-3, 3),
-          w: rand(size[0], size[1]),
-          d: rand(size[0], size[1]),
-          h: height(x, y),
-          tone: Math.floor(R() * 4),
-        });
-      }
-    }
-  }
-  const tall = (x, y) => clamp(8 + rand(0, 24) * Math.exp(-Math.hypot(x - 120, y - 210) / 260), 6, 34);
-  lots(-62, 250, 132, 292, 36, [16, 26], tall);
-  lots(272, 600, 132, 292, 36, [16, 26], tall);
-  lots(-62, 250, 312, 450, 36, [14, 24], tall);
-  lots(272, 600, 312, 450, 36, [14, 24], () => rand(6, 14));
-  lots(-596, -96, 132, 450, 30, [9, 13], () => rand(5, 8));
+  // Trees: parks, gardens, cemeteries and the Common's edges.
+  W.trees = C.trees.map(([x, y, h, r]) => ({ x, y, h, r, z: W.groundZ(x, y) }));
 
-  // Trees: park clusters, river banks, gardens.
-  W.trees = [];
-  const tree = (x, y) => W.trees.push({ x, y, h: rand(7, 15), r: rand(2.5, 5) });
-  for (let c = 0; c < 9; c++) {
-    const cx = rand(-560, -130);
-    const cy = rand(-80, 90);
-    if (Math.hypot(cx - W.home.x, cy - W.home.y) < 60) continue;
-    for (let i = 0; i < 14; i++) tree(cx + rand(-30, 30), cy + rand(-24, 24));
-  }
-  for (let x = -590; x < 590; x += rand(14, 34)) {
-    if (Math.abs(x + 80) < 20) continue;
-    tree(x, riverY(x) + (R() < 0.5 ? 1 : -1) * rand(28, 40));
-  }
-  for (let i = 0; i < 70; i++) {
-    const x = rand(-590, -100);
-    const y = rand(135, 445);
-    if (W.buildings.some((b) => Math.abs(b.x - x) < b.w / 2 + 4 && Math.abs(b.y - y) < b.d / 2 + 4)) continue;
-    if (Math.abs(y - 300) < 10) continue;
-    tree(x, y);
-  }
+  // Where a robot is in the world. Its ground follows the terrain smoothly
+  // (r.gz), as a drone holding height above ground would, not stepping up
+  // a rampart wall the instant it crosses it.
+  W.zOf = (r) => (r.gz ?? W.groundZ(r.x, r.y)) + r.alt;
 
   // ---- Robots -----------------------------------------------------------
 
@@ -174,58 +165,70 @@
       ...o,
     };
     if (!r.hold) r.hold = { x: r.x, y: r.y, alt: r.alt };
+    r.gz = W.groundZ(r.x, r.y);
     W.robots.push(r);
     return r;
   }
 
-  const riverRun = riverLine.filter(([x]) => x > -580 && x < 580).map(([x, y]) => [x, y + 6]);
+  // Places the scenario uses.
+  const PLACES = {
+    ferry: { x: 700, y: 268 }, // Halifax ferry terminal, on the waterfront
+    // The Common's north fields, for a survey.
+    common: [[-800, 30], [-440, 30], [-440, 270], [-800, 270]],
+    // Round the glacis, inside the ring road and outside the ditch.
+    perimeter: [[254, -183], [30, -268], [-165, -203], [-285, 120], [-265, 154], [-34, 157], [137, 105], [187, -4]],
+    // Offshore along the downtown waterfront, past the wharves.
+    waterfront: [[650, 360], [720, 280], [770, 200], [810, 120], [830, 40], [850, -40], [860, -110], [890, -230]],
+  };
+  W.PLACES = PLACES;
 
   // mu-1 and mu-2 start on tasks (seeded at the bottom of the file).
   robot("mu-1", {
-    x: -545,
-    y: -430,
+    x: -800,
+    y: 30,
     alt: 60,
     hdg: Math.PI / 2,
     battery: 82,
     gimbal: -80,
   });
   robot("mu-2", {
-    x: 0,
-    y: 140,
+    x: PLACES.perimeter[0][0],
+    y: PLACES.perimeter[0][1],
     alt: 40,
-    hdg: Math.PI / 2,
+    hdg: Math.PI,
     battery: 64,
     gimbal: -35,
   });
   robot("mu-3", {
     mode: "ORBIT",
-    x: -45,
-    y: riverY(-80) + 30,
+    x: PLACES.ferry.x - 35,
+    y: PLACES.ferry.y,
     alt: 40,
-    hdg: Math.PI * 1.25,
+    hdg: Math.PI * 0.5,
     battery: 33,
     drain: 0.1,
     gimbal: -40,
   });
   robot("mu-4", {
-    x: -80,
-    y: -335,
+    x: 300,
+    y: -265,
     alt: 35,
     battery: 71,
     gimbal: -38,
   });
-  // HAWK-2 is flying mu-5 by hand, searching the river.
+  // HAWK-2 is flying mu-5 by hand, searching along the waterfront.
+  const shore = PLACES.waterfront;
   robot("mu-5", {
-    task: "Search · river (by hand)",
+    task: "Search · waterfront (by hand)",
     mode: "MANUAL",
     controller: "HAWK-2",
-    x: -560,
-    y: riverY(-560),
+    x: shore[0][0],
+    y: shore[0][1],
     alt: 28,
-    hdg: Math.PI / 2,
+    hdg: Math.PI * 0.8,
     battery: 55,
     gimbal: -48,
-    hand: { path: riverRun.concat(riverRun.slice().reverse()), idx: 1, alt: 28, loop: true, speed: 6 },
+    hand: { path: shore.concat(shore.slice(1, -1).reverse()), idx: 1, alt: 28, loop: true, speed: 6 },
   });
   robot("mu-6", {
     mode: "LANDED",
@@ -236,7 +239,8 @@
     gimbal: -10,
   });
 
-  // PTZ cameras: fixed, mains-powered, wired. alt is mount height.
+  // PTZ cameras: fixed, mains-powered, wired. alt is mount height above the
+  // ground at its foot.
   const ptz = (id, o) =>
     robot(id, {
       kind: "ptz",
@@ -248,9 +252,11 @@
       ...o,
       scanBase: o.hdg,
     });
-  ptz("cam-bridge", { task: "Pole camera · bridge", x: -112, y: riverY(-112) + 42, alt: 9, hdg: Math.PI * 0.6 });
-  ptz("cam-town", { task: "Roof camera · town square", x: 118, y: 212, alt: 32, hdg: Math.PI * 1.0, gimbal: -25 });
-  ptz("cam-park", { task: "Pole camera · park", x: -430, y: 100, alt: 8, hdg: Math.PI * 0.85 });
+  // The Citadel's signal mast, on the parade square (30 m, in the Gazebo model).
+  ptz("cam-mast", { task: "Mast camera · Citadel", x: 110.7, y: -52.2, alt: 30, hdg: Math.PI * 0.35, gimbal: -20 });
+  // On the end of Cable Wharf (a public wharf), facing the ferry terminal.
+  ptz("cam-harbour", { task: "Pole camera · Cable Wharf", x: 805, y: 224, alt: 9, hdg: -1.17 });
+  ptz("cam-common", { task: "Pole camera · the Common", x: -520, y: 160, alt: 8, hdg: Math.PI * 1.1 });
 
   // Spares on the pad, charged, for new tasks.
   robot("mu-7", { mode: "LANDED", task: "Landed · spare", x: W.home.x - 8, y: W.home.y - 6, alt: 0, battery: 100, gimbal: -10 });
@@ -261,66 +267,84 @@
 
   // ---- Other things in the world ----------------------------------------
 
-  // A convoy driving a loop of roads (mu-4 escorts it, on TK-4).
+  // A convoy driving a loop of downtown streets between the hill and the
+  // harbour (mu-4 escorts it, on TK-4); the loop is routed on OSM streets.
   W.cars.push({
     id: "convoy",
-    x: -80,
-    y: -300,
+    x: C.convoy[0][0],
+    y: C.convoy[0][1],
     hdg: 0,
     speed: 8,
     idx: 1,
-    path: [[-80, -300], [-80, 120], [260, 120], [260, 300], [-80, 300], [-80, 120], [-80, -300], [400, -300], [400, -310], [-80, -310]],
+    path: C.convoy,
   });
+
+  // A point at distance s along a polyline with cumulative lengths `cum`,
+  // and the direction there.
+  function along(pts, cum, s) {
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] < s) i++;
+    const [ax, ay] = pts[i - 1];
+    const [bx, by] = pts[i];
+    const L = cum[i] - cum[i - 1] || 1;
+    const k = clamp((s - cum[i - 1]) / L, 0, 1);
+    return { x: ax + (bx - ax) * k, y: ay + (by - ay) * k, ux: (bx - ax) / L, uy: (by - ay) / L };
+  }
+  function measured(pts) {
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return { pts, cum, L: cum.at(-1) };
+  }
 
   // Dev: street traffic, the worst case for visual noise. Every car a camera
   // sees becomes its own detection and alert (a city at rush hour):
-  // traffic in both lanes of every road, and cars parked along the town's
-  // curbs. Off by default; "Dev: traffic flood" in the palette.
+  // traffic in both directions on every street, and cars parked along the
+  // downtown curbs. Off by default; "Dev: traffic flood" in the palette.
   W.traffic = [];
   W.trafficOn = false;
+  const inBounds = (x, y) => x > W.bounds.x0 && x < W.bounds.x1 && y > W.bounds.y0 && y < W.bounds.y1;
   function makeTraffic() {
     const T = rng(99);
     const tr = (a, b) => a + (b - a) * T();
     const out = [];
     let n = 0;
     const id = () => `V-${String(++n).padStart(3, "0")}`;
-    const near = (v, xs) => xs.some((c) => Math.abs(v - c) < 9);
-    for (const [ri, [[ax, ay], [bx, by]]] of W.roads.entries()) {
-      const L = Math.hypot(bx - ax, by - ay);
-      const ux = (bx - ax) / L;
-      const uy = (by - ay) / L;
-      // Moving: both directions, one lane each, driving on the right.
+    const streets = W.roads.filter((r) => r.car).map((r) => ({ ...measured(r.pts), w: r.w, cls: r.cls }));
+    const total = streets.reduce((s, r) => s + r.L, 0);
+    // About 550 moving, both directions, whatever the street network.
+    const gap = (total * 2) / 550;
+    for (const road of streets) {
       for (const dir of [1, -1]) {
         const lane = { speed: tr(7, 13), seed: tr(0, 100) };
-        for (let s = tr(0, 20); s < L; s += tr(12, 36)) out.push({ id: id(), road: ri, ax, ay, ux, uy, L, s, dir, off: 1.8, lane, moving: true });
+        for (let s = tr(0, gap); s < road.L; s += tr(gap * 0.5, gap * 1.5)) out.push({ id: id(), road, s, dir, off: road.w / 4, lane, moving: true });
       }
-      // Parked: both curbs, in town only (north of y=120, east of x=-80).
+      // Parked: both curbs downtown (east of the hill), not near the ends
+      // of a way, where the crossings are.
+      if (road.cls === "primary" || road.cls === "secondary") continue;
       for (const side of [1, -1]) {
-        for (let s = 3; s < L; s += 6.5) {
-          const x = ax + ux * s + uy * side * 4.1;
-          const y = ay + uy * s - ux * side * 4.1;
-          // Not in the town, at a crossing, or a gap at the curb.
-          const crossing = ux ? near(x, [-80, 260]) : near(y, [120, 300]);
-          if (x < -78 || y < 122 || crossing || T() < 0.2) continue;
-          out.push({ id: id(), road: ri, ax, ay, ux, uy, L, s, dir: side, off: 4.1, moving: false });
+        for (let s = 10; s < road.L - 10; s += 6.5) {
+          const p = along(road.pts, road.cum, s);
+          if (p.x < 300 || T() < 0.3) continue;
+          out.push({ id: id(), road, s, dir: side, off: road.w / 2 - 0.9, moving: false });
         }
       }
     }
     for (const c of out) placeCar(c);
-    return out;
+    return out.filter((c) => inBounds(c.x, c.y));
   }
   function placeCar(c) {
-    // dir +1 runs a→b with its lane on the right of that, -1 the other way.
-    c.x = c.ax + c.ux * c.s + c.uy * c.dir * c.off;
-    c.y = c.ay + c.uy * c.s - c.ux * c.dir * c.off;
-    c.hdg = Math.atan2(c.ux * c.dir, c.uy * c.dir);
+    // dir +1 runs along the way with its lane on the right, -1 the other way.
+    const p = along(c.road.pts, c.road.cum, c.s);
+    c.x = p.x + p.uy * c.dir * c.off;
+    c.y = p.y - p.ux * c.dir * c.off;
+    c.hdg = Math.atan2(p.ux * c.dir, p.uy * c.dir);
   }
   function stepTraffic(dt) {
     for (const c of W.traffic) {
       if (!c.moving) continue;
       // Stop-and-go, shared by the whole lane so nobody drives through anyone.
       const v = c.lane.speed * clamp(0.35 + 0.9 * Math.sin(W.t * 0.12 + c.lane.seed), 0, 1);
-      c.s = (((c.s + c.dir * v * dt) % c.L) + c.L) % c.L;
+      c.s = (((c.s + c.dir * v * dt) % c.road.L) + c.road.L) % c.road.L;
       placeCar(c);
     }
   }
@@ -333,10 +357,26 @@
   };
   if (localStorage.getItem("gcs-traffic") === "1") W.setTraffic(true);
 
-  // A two-person ground team, sharing positions over TAK.
-  for (const [i, name] of ["VIPER-1", "VIPER-2"].entries()) {
-    W.tak.push({ id: name, x: -480 + i * 6, y: 124, hdg: Math.PI / 2, dir: 1, speed: 1.5, color: "#3ee0e0" });
+  // A two-person ground team, sharing positions over TAK, walking up and
+  // down Ahern Avenue on the west side of the hill.
+  {
+    const ahern = W.roads.filter((r) => r.name === "Ahern Avenue").sort((a, b) => b.pts.length - a.pts.length)[0];
+    const walk = measured(ahern ? ahern.pts : [[-250, -190], [-330, 140]]);
+    for (const [i, name] of ["VIPER-1", "VIPER-2"].entries()) {
+      W.tak.push({ id: name, walk, s: 40 + i * 6, x: 0, y: 0, hdg: 0, dir: 1, speed: 1.5, color: "#3ee0e0" });
+    }
   }
+  function stepTak(p, dt) {
+    const w = p.walk;
+    p.s += p.dir * p.speed * dt;
+    if (p.s > w.L - 5 || p.s < 5) p.dir *= -1;
+    const q = along(w.pts, w.cum, p.s);
+    // On the sidewalk, right of the way.
+    p.x = q.x + q.uy * 5;
+    p.y = q.y - q.ux * 5;
+    p.hdg = Math.atan2(q.ux * p.dir, q.uy * p.dir);
+  }
+  for (const p of W.tak) stepTak(p, 0);
 
   // Things a robot can be told to follow: vehicles, TAK contacts, people
   // the cameras have detected, and other drones.
@@ -360,10 +400,12 @@
   }
   W.followSpot = followSpot;
 
-  // People who aren't on TAK, for the robots to find.
-  W.people.push({ id: "p1", x: -330, y: riverY(-330) + 31, hdg: 0, wander: 0.6, clothes: [180, 60, 50] });
-  W.people.push({ id: "p2", x: -255, y: -372, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
-  W.people.push({ id: "p3", x: 430, y: 214, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
+  // People who aren't on TAK, for the robots to find: one on the
+  // waterfront boardwalk (mu-5's search), one on the Common (the survey),
+  // one on the glacis (the perimeter patrol).
+  W.people.push({ id: "p1", x: 800, y: -60, hdg: 0, wander: 0.6, clothes: [180, 60, 50] });
+  W.people.push({ id: "p2", x: -610, y: 190, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
+  W.people.push({ id: "p3", x: 60, y: 150, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
 
   // ---- Alerts -----------------------------------------------------------
 
@@ -791,7 +833,8 @@
 
   function aimAt(r, p, dt, rate = 1.5) {
     turnToward(r, Math.atan2(p.x - r.x, p.y - r.y), dt, rate);
-    const want = -Math.atan2(r.alt, Math.max(1, Math.hypot(p.x - r.x, p.y - r.y))) / D2R;
+    const below = W.zOf(r) - (p.z ?? W.groundZ(p.x, p.y));
+    const want = -Math.atan2(below, Math.max(1, Math.hypot(p.x - r.x, p.y - r.y))) / D2R;
     r.gimbal += clamp(want - r.gimbal, -40 * dt, 40 * dt);
   }
 
@@ -873,10 +916,23 @@
   W.mesh = { nodes: [], edges: [], routes: new Map(), t: -1 };
   W.isGateway = (r) => r.kind === "ptz";
 
-  // Does a straight radio path pass through a building lower than the line?
+  // Does a straight radio path pass through buildings taller than the line,
+  // or through the hill? za, zb are heights in the world.
+  const HB = W.hillBox;
   function obstructed(a, b, za, zb) {
     let n = 0;
+    // The hill: sample the path where it crosses the hill's box.
+    if (Math.max(a.x, b.x) > HB.x0 && Math.min(a.x, b.x) < HB.x1 && Math.max(a.y, b.y) > HB.y0 && Math.min(a.y, b.y) < HB.y1 && Math.min(za, zb) < HB.z1) {
+      for (let k = 1; k < 24; k++) {
+        const t = k / 24;
+        if (za + (zb - za) * t < W.groundZ(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) {
+          n += 2;
+          break;
+        }
+      }
+    }
     for (const bl of W.buildings) {
+      if (n >= 2) break;
       // Cheap reject: building centre far from the segment.
       const dx = b.x - a.x;
       const dy = b.y - a.y;
@@ -885,20 +941,19 @@
       const px = a.x + dx * t;
       const py = a.y + dy * t;
       if (Math.abs(px - bl.x) > bl.w / 2 || Math.abs(py - bl.y) > bl.d / 2) continue;
-      if (za + (zb - za) * t < bl.h) n++;
-      if (n >= 2) break;
+      if (za + (zb - za) * t < bl.base + bl.h) n++;
     }
-    return n;
+    return Math.min(n, 2);
   }
 
   // Link quality 0..1 between two nodes: distance, buildings in the way,
   // and a node sitting on the ground (or a pad) losing its Fresnel zone.
   function linkQuality(a, b) {
-    const d = Math.hypot(a.x - b.x, a.y - b.y, a.alt - b.alt);
+    const za = W.zOf(a) + Math.max(0, 1.5 - a.alt);
+    const zb = W.zOf(b) + Math.max(0, 1.5 - b.alt);
+    const d = Math.hypot(a.x - b.x, a.y - b.y, za - zb);
     let q = 1 - (d / MESH_RANGE) ** 2;
     if (q <= 0) return 0;
-    const za = Math.max(a.alt, 1.5);
-    const zb = Math.max(b.alt, 1.5);
     q -= obstructed(a, b, za, zb) * 0.28;
     if (a.alt < 3 || b.alt < 3) q -= 0.15;
     // A little fading, so it's alive.
@@ -988,11 +1043,7 @@
     if (W.t - W.mesh.t > 0.5) stepMesh();
     for (const car of W.cars) stepCar(car, dt);
     stepTraffic(dt);
-    for (const p of W.tak) {
-      p.x += p.dir * p.speed * dt;
-      if (p.x > -140 || p.x < -500) p.dir *= -1;
-      p.hdg = p.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-    }
+    for (const p of W.tak) stepTak(p, dt);
     for (const p of W.people) {
       p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
       p.x += Math.sin(p.hdg) * p.wander * dt;
@@ -1101,6 +1152,15 @@
       r.x += r.vx * dt;
       r.y += r.vy * dt;
       r.alt = Math.max(0, r.alt + r.vz * dt);
+      // Holding height above ground: follow the terrain, smoothly in the air
+      // (it climbs the glacis, it doesn't jump the rampart walls), exactly
+      // when landed. alt is measured from that.
+      {
+        const g = W.groundZ(r.x, r.y);
+        r.gz = r.alt < 0.2 ? g : r.gz + clamp(g - r.gz, -4 * dt, 4 * dt);
+        // Never below the ground: running into the slope pushes it up.
+        if (r.gz + r.alt < g) r.alt = g - r.gz;
+      }
 
       const flying = r.alt > 0.2;
       const onPad = !flying && Math.hypot(r.x - W.home.x, r.y - W.home.y) < 40;
@@ -1240,34 +1300,36 @@
   };
 
   // Seed: one task of each kind.
-  // A point watch on the bridge, already running. mu-3 is on station
-  // and low, mu-6 is charged on the pad, the bridge camera points at it.
+  // A point watch on the ferry terminal, already running. mu-3 is on
+  // station and low, mu-6 is charged on the pad, the harbour camera points
+  // at it.
   {
-    const bridge = { type: "point", x: -80, y: riverY(-80) };
-    const a = W.addArea({ kind: "watch", geom: bridge, robots: [], name: "Bridge watch" });
-    for (const id of ["mu-3", "mu-6", "cam-bridge"]) W.assign(W.robot(id), a);
+    const ferry = { type: "point", ...PLACES.ferry };
+    const a = W.addArea({ kind: "watch", geom: ferry, robots: [], name: "Ferry watch" });
+    for (const id of ["mu-3", "mu-6", "cam-harbour"]) W.assign(W.robot(id), a);
     a.created = -60;
     station(W.robot("mu-3"), a);
   }
-  // A closed patrol round the town, flown by mu-2 with the roof camera
+  // A closed patrol round the glacis, flown by mu-2 with the mast camera
   // following it; it stays until an operator removes it.
   {
-    const perimeter = { type: "line", closed: true, pts: [[0, 140], [580, 140], [580, 440], [270, 440], [0, 440]] };
-    const a = W.addArea({ kind: "patrol", geom: perimeter, robots: [], name: "Town perimeter" });
-    for (const id of ["mu-2", "cam-town"]) W.assign(W.robot(id), a);
+    const perimeter = { type: "line", closed: true, pts: PLACES.perimeter };
+    const a = W.addArea({ kind: "patrol", geom: perimeter, robots: [], name: "Citadel perimeter" });
+    for (const id of ["mu-2", "cam-mast"]) W.assign(W.robot(id), a);
     a.created = -120;
     station(W.robot("mu-2"), a);
   }
-  // An area survey of the west fields, a third done: it removes itself when
-  // mu-1 finishes the last lane (a few minutes in).
+  // An area survey of the Common's north fields, a third done: it removes
+  // itself when mu-1 finishes the last lane (a few minutes in).
   {
-    const fields = { type: "area", pts: [[-560, -450], [-130, -450], [-130, -250], [-560, -250]] };
-    const a = W.addArea({ kind: "survey", geom: fields, robots: [], name: "Fields W" });
+    const fields = { type: "area", pts: PLACES.common };
+    const a = W.addArea({ kind: "survey", geom: fields, robots: [], name: "Common N" });
     W.assign(W.robot("mu-1"), a);
     a.created = -90;
     a.laneIdx = 2;
     const mu1 = W.robot("mu-1");
     [mu1.x, mu1.y] = a.lanes[1];
+    mu1.gz = W.groundZ(mu1.x, mu1.y);
     station(mu1, a);
   }
   // Following a moving object: mu-4 escorts the convoy.
