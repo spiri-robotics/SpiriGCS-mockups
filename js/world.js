@@ -450,6 +450,37 @@
   let areaSeq = 0;
   const KIND_NAME = { watch: "Point watch", patrol: "Line patrol", survey: "Area survey", follow: "Follow" };
 
+  // Tasks run on a task server, not in the GCS, and come in licensed
+  // packages: "tactical" gives watch, patrol and follow; "gis" gives survey
+  // (and later WebODM mapping). Each task is a live SpiriSynq object that the
+  // task server owns, at tasks/<id>, of type <package>/<task>; the GCS holds
+  // a mirror and asks the server for changes (js/taskdata.js). Mocked here:
+  // changes apply at once.
+  W.packages = {
+    tactical: { name: "Tactical", tasks: ["watch", "patrol", "follow"], installed: true },
+    gis: { name: "GIS", tasks: ["survey"], installed: true },
+  };
+  W.packageOf = (kind) => Object.keys(W.packages).find((p) => W.packages[p].tasks.includes(kind)) ?? null;
+  W.typeOf = (kind) => `${W.packageOf(kind)}/${kind}`;
+  // true, or why the task server can't run this kind of task.
+  W.taskInstalled = (kind) => {
+    const p = W.packages[W.packageOf(kind)];
+    return p?.installed ? true : `${KIND_NAME[kind] ?? kind} needs the ${p?.name ?? "?"} task package`;
+  };
+  // Uninstalling a package leaves its tasks on the server with nothing to
+  // run them: their robots hold until it's back.
+  W.setPackage = function (id, on) {
+    const p = W.packages[id];
+    p.installed = on;
+    for (const a of W.areas) {
+      if (!p.tasks.includes(a.kind)) continue;
+      a.noRunner = !on;
+      if (!on && !a.paused) (W.pauseArea(a), (a.pausedByPackage = true));
+      if (on && a.pausedByPackage) (W.resumeArea(a), (a.pausedByPackage = false));
+    }
+    GCS.emit("areas");
+  };
+
   W.addArea = function ({ kind, geom, robots, keep, name }) {
     const a = {
       id: `TK-${++areaSeq}`,
@@ -517,6 +548,22 @@
       a.progress = 0;
       a.done = false;
     }
+    W.redispatch(a);
+  };
+  // A new height: robots out on it climb or descend where they are.
+  W.setAreaAlt = function (a, alt) {
+    a.alt = alt;
+    for (const id of a.robots) {
+      const r = W.robot(id);
+      if (r.controller || r.area !== a.id) continue;
+      if (r.orbit) r.orbit.alt = alt;
+      if (r.route) r.route.alt = alt;
+      if (r.target?.label === a.id) r.target.alt = alt;
+      if (r.track) r.trackAlt = alt;
+    }
+  };
+  // Send the robot on station out again, to pick up a changed shape.
+  W.redispatch = function (a) {
     for (const id of a.robots) {
       const r = W.robot(id);
       if (r.controller) continue;
@@ -688,6 +735,11 @@
   }
 
   function stepArea(a) {
+    if (a.noRunner) {
+      a.status = `No runner: ${W.packages[W.packageOf(a.kind)].name} package not installed`;
+      a.covered = false;
+      return;
+    }
     const members = a.robots.map(W.robot).filter(Boolean);
     const drones = members.filter((r) => r.kind === "mu" && r.controller == null);
     const cams = members.filter((r) => r.kind === "ptz" && r.controller == null);

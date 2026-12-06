@@ -64,7 +64,8 @@
 
   function cmdItem(cmd, args) {
     const s = S();
-    const ok = complete(cmd, args) ? cmd.check?.(s, args) ?? true : true;
+    const avail = cmd.available?.(s) ?? true;
+    const ok = avail !== true ? avail : complete(cmd, args) ? cmd.check?.(s, args) ?? true : true;
     const desc = typeof cmd.desc === "function" ? cmd.desc(args) : cmd.desc;
     return {
       type: "cmd",

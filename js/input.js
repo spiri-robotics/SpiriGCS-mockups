@@ -43,6 +43,11 @@
       return;
     }
     if (e.target.closest?.("input, textarea")) return;
+    if (k === "Escape" && GCS.taskdata.isOpen()) {
+      GCS.taskdata.close();
+      e.preventDefault();
+      return;
+    }
     held.add(e.code);
     if (S().pick) {
       if (k === "Escape") GCS.app.cancelPick();

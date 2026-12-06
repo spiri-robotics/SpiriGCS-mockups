@@ -98,7 +98,7 @@
   function areaSection(root) {
     const s = S();
     const sec = root.querySelector(".areas");
-    const key = W.areas.map((a) => `${a.id}|${a.status}|${a.covered}|${a.robots.join()}|${a.keep}|${a.name}|${a.paused}|${s.selectedArea === a.id}`).join("/") + `#${s.group.size}#${s.modality}`;
+    const key = W.areas.map((a) => `${a.id}|${a.status}|${a.covered}|${a.robots.join()}|${a.keep}|${a.name}|${a.paused}|${s.selectedArea === a.id}`).join("/") + `#${s.group.size}#${s.modality}#${Object.values(W.packages).map((p) => p.installed).join()}`;
     if (key === areasKey) return;
     areasKey = key;
     sec.innerHTML = "";
@@ -108,15 +108,18 @@
     head.append(el("span", "", s.group.size ? `New task with group of ${s.group.size}` : "New task"));
     sec.append(head);
     const news = el("div", "new-tasks");
-    for (const [id, word] of [["area.watch", "Watch"], ["area.patrol", "Patrol"], ["area.survey", "Survey"], ["area.follow", "Follow"]]) {
+    for (const [id, word] of [["area.watch", "Watch"], ["area.patrol", "Patrol"], ["area.survey", "Survey"], ["area.follow", "Follow"], ["area.fromYaml", "From YAML"]]) {
       const cmd = C.get(id);
-      const b = el("button", "new-task");
+      const b = el("button", `new-task ${id === "area.fromYaml" ? "wide" : ""}`);
       b.type = "button";
       b.title = typeof cmd.desc === "function" ? cmd.desc({}) : cmd.desc;
       b.append(el("span", "kind", cmd.icon), el("span", "", word));
       const g = bindingGlyph(cmd, undefined, "overview");
       if (g) b.append(g);
       b.onclick = () => C.execute(cmd);
+      // A kind whose package isn't on the task server: greyed, saying why.
+      const avail = cmd.available?.(s) ?? true;
+      if (avail !== true) (b.classList.add("unavailable"), (b.title = avail));
       news.append(b);
     }
     sec.append(news);
@@ -126,6 +129,13 @@
       const c = el("div", `op-card ${s.selectedArea === a.id ? "selected" : ""} ${a.covered ? "" : "uncovered"} ${a.paused ? "paused" : ""}`);
       const top = el("div", "row1");
       top.append(el("span", "kind", GCS.map.KIND_ICON[a.kind]), el("b", "", a.id), el("span", "", a.name), el("span", "keep", a.keep));
+      // Its data view: the task as the YAML object the task server holds.
+      const yb = el("button", "card-data", "{}");
+      yb.type = "button";
+      yb.title = `${W.typeOf(a.kind)} · data view as YAML (Y)`;
+      yb.onpointerdown = (e) => e.stopPropagation();
+      yb.onclick = () => C.execute(C.get("area.data"), { op: a });
+      top.append(yb);
       c.append(top, el("div", "status", a.status));
       const chips = el("div", "chips");
       for (const id of a.robots) {

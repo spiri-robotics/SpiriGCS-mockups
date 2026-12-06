@@ -15,6 +15,7 @@ import "./codec.js";
 import "./map.js";
 import "./commands.js";
 import "./ui.js";
+import "./taskdata.js";
 import "./palette.js";
 import "./input.js";
 import "./app.js";

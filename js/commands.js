@@ -26,6 +26,8 @@
 //     robotFilter(robot, state),          // which robots it can take
 //     askRobot: true,                     // always ask, never default to the selection
 //     pointFrom: "reticle",               // in remote, the point is where the camera looks
+//     available(state),                   // true, or why it can't run at all (checked
+//                                         //   before asking for anything: a missing package)
 //     check(state, args),                 // true, or why it can't run right now
 //     confirm: "text",                    // ask first (fleet-wide, destructive)
 //     keys / pad: [...] | { overview: [...], remote: [...] },
@@ -620,14 +622,19 @@
 
   const drones = (rs) => rs.filter((r) => r.kind === "mu");
   const areaRobots = (kind) => (r) => (kind === "survey" ? W.mobile(r) : true);
-  const freeCheck = (s, a) => {
-    const busy = a.robots.filter((r) => r.controller && r.controller !== me());
+  // Each kind of task comes from a licensed package on the task server.
+  const installed = (kind) => () => W.taskInstalled(kind);
+  const freeCheck = (s, a, kind) => {
+    const inst = W.taskInstalled(kind);
+    if (inst !== true) return inst;
+    const busy = (a.robots ?? []).filter((r) => r.controller && r.controller !== me());
     if (busy.length) return `${names(busy)}: flown by someone else`;
     return true;
   };
 
   define({
     id: "area.watch",
+    available: installed("watch"),
     group: "Tasks",
     icon: "◎",
     title: (a) => (a.robots?.length ? `Point watch with ${names(a.robots)}…` : "Point watch…"),
@@ -636,7 +643,7 @@
     needs: ["robots", "point"],
     shapeFirst: true,
     allowNone: true,
-    check: (s, a) => freeCheck(s, a),
+    check: (s, a) => freeCheck(s, a, "watch"),
     keys: ["Shift+W"],
     hint: { overview: 40 },
     run: ({ robots, point }) => {
@@ -647,6 +654,7 @@
   });
   define({
     id: "area.patrol",
+    available: installed("patrol"),
     group: "Tasks",
     icon: "⇋",
     title: (a) => `${a.point && !a.line ? "Patrol from here" : "Patrol a line or perimeter"}${a.robots?.length ? ` with ${names(a.robots)}` : ""}…`,
@@ -655,7 +663,7 @@
     needs: ["robots", "line"],
     shapeFirst: true,
     allowNone: true,
-    check: (s, a) => all(freeCheck(s, a), !a.robots.length || drones(a.robots).length ? true : "A patrol needs at least one drone"),
+    check: (s, a) => all(freeCheck(s, a, "patrol"), !a.robots.length || drones(a.robots).length ? true : "A patrol needs at least one drone"),
     keys: ["Shift+P"],
     run: ({ robots, line }) => {
       const closed = !!line.closed;
@@ -666,6 +674,7 @@
   });
   define({
     id: "area.survey",
+    available: installed("survey"),
     group: "Tasks",
     icon: "▦",
     title: (a) => `${a.point && !a.polygon ? "Survey an area from here" : "Area survey"}${a.robots?.length ? ` with ${names(a.robots)}` : ""}…`,
@@ -675,7 +684,7 @@
     shapeFirst: true,
     allowNone: true,
     robotFilter: areaRobots("survey"),
-    check: (s, a) => all(freeCheck(s, a), !a.robots.length || drones(a.robots).length ? true : "A survey needs drones"),
+    check: (s, a) => all(freeCheck(s, a, "survey"), !a.robots.length || drones(a.robots).length ? true : "A survey needs drones"),
     keys: ["Shift+S"],
     run: ({ robots, polygon }) => {
       const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots });
@@ -685,6 +694,7 @@
   });
   define({
     id: "area.follow",
+    available: installed("follow"),
     group: "Tasks",
     icon: "↝",
     title: (a) => {
@@ -697,7 +707,7 @@
     needs: ["robots", "target"],
     shapeFirst: true,
     allowNone: true,
-    check: (s, a) => freeCheck(s, a),
+    check: (s, a) => freeCheck(s, a, "follow"),
     keys: ["Shift+F"],
     run: ({ robots, target: t }) => {
       if (robots.some((r) => r.id === t.ref)) return `${t.name} can't follow itself`;
@@ -725,7 +735,7 @@
     modes: ["overview"],
     needs: ["op", "robots"],
     robotFilter: (r, s, a) => !a?.op || r.area !== a.op.id,
-    check: (s, a) => freeCheck(s, a),
+    check: (s, a) => freeCheck(s, a, a.op.kind),
     run: ({ op, robots }) => {
       for (const r of robots) {
         if (r.area === op.id) continue;
@@ -805,6 +815,63 @@
       );
     },
   });
+  // Tasks as data: each is a SpiriSynq object on the task server, shown and
+  // edited as YAML (js/taskdata.js).
+  define({
+    id: "area.data",
+    group: "Tasks",
+    icon: "{}",
+    title: (a) => (a.op ? `Data view: ${a.op.id} ${a.op.name} as YAML` : "Data view of a task (YAML)…"),
+    desc: "Live; edit the spec and Apply to send it to the task server",
+    modes: ["overview"],
+    needs: ["op"],
+    keys: ["Y"],
+    hint: { overview: 18 },
+    run: ({ op }) => {
+      app().selectArea(op.id);
+      GCS.taskdata.open(op);
+    },
+  });
+  define({
+    id: "area.copy",
+    group: "Tasks",
+    icon: "⧉",
+    title: (a) => (a.op ? `Copy ${a.op.id} ${a.op.name} as YAML` : "Copy a task as YAML…"),
+    desc: "Or Ctrl+C with it selected. Paste it back (Ctrl+V on the map) for a copy",
+    modes: ["overview"],
+    needs: ["op"],
+    run: ({ op }) => GCS.taskdata.copyText(GCS.taskdata.toYaml(op), `${op.id} ${op.name}`),
+  });
+  define({
+    id: "area.copyAll",
+    group: "Tasks",
+    icon: "⧉",
+    title: "Copy every task as YAML",
+    desc: "One document per task, separated by ---; paste them back to recreate the lot",
+    modes: ["overview"],
+    check: () => (W.areas.length ? true : "No tasks running"),
+    run: () => GCS.taskdata.copyText(GCS.taskdata.toYamlAll(W.areas), `${W.areas.length} tasks`),
+  });
+  define({
+    id: "area.paste",
+    group: "Tasks",
+    icon: "⎘",
+    title: "Paste tasks from the clipboard",
+    desc: "Makes new tasks from YAML (Ctrl+V on the map does the same). Robots already on a task are left out",
+    modes: ["overview"],
+    run: () => GCS.taskdata.pasteFromClipboard(),
+  });
+  define({
+    id: "area.fromYaml",
+    group: "Tasks",
+    icon: "{}",
+    title: "New task from YAML…",
+    desc: "Write or paste one in the data view, then Create. From a task's data view, \"New from this\" starts from that one",
+    modes: ["overview"],
+    keys: ["Shift+Y"],
+    run: () => GCS.taskdata.open(null),
+  });
+
   // Contacts (the convoy, TAK members): keep one centred on the map.
   define({
     id: "target.mapFollow",
@@ -1008,6 +1075,21 @@
       const n = W.setTraffic(!W.trafficOn);
       localStorage.setItem("gcs-traffic", W.trafficOn ? "1" : "0");
       return W.trafficOn ? `Traffic flood: ${n} car contacts` : "Traffic flood off";
+    },
+  });
+
+  define({
+    id: "dev.gisPackage",
+    group: "Dev",
+    icon: "⚙",
+    title: () => `Dev: GIS task package → ${W.packages.gis.installed ? "uninstall" : "install"}`,
+    desc: () =>
+      W.packages.gis.installed
+        ? "Take the licensed GIS package off the task server: survey can't be started, running surveys stop with their robots holding"
+        : "Put the GIS package back: surveys can be started again and stopped ones carry on",
+    run: () => {
+      W.setPackage("gis", !W.packages.gis.installed);
+      return `GIS task package ${W.packages.gis.installed ? "installed" : "uninstalled"}`;
     },
   });
 
@@ -1281,6 +1363,8 @@
   function execute(cmd, scope = {}, opts = {}) {
     const s = S();
     if (!exists(cmd, s)) return;
+    const avail = cmd.available?.(s) ?? true;
+    if (avail !== true) return app().toast(avail, "warn");
     const args = { ...scope };
     const needs = cmd.needs ?? [];
     if (needs.includes("op") && !args.op) {

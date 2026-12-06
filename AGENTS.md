@@ -140,6 +140,11 @@ Treat these as settled unless the person you're working with reopens them.
   point, line or area (watch, patrol, survey) or a moving object (follow),
   backed by a group of robots that rotate, e.g. one returns to recharge and
   another takes over. They end themselves when done or stay until removed.
+- **Tasks run on a task server, in licensed packages.** Installing the
+  "tactical" package gives watch, patrol, follow; "gis" gives survey (later
+  WebODM integration). Each task is a live SpiriSynq object the server owns
+  (`tasks/<id>`, type `<package>/<task>`). Every task has a **data view**: it
+  can be read, edited, copied and pasted as YAML.
 - **Several GIS sources** are expected, hence a layers panel (base map plus
   toggleable layers).
 - **Contacts on camera video** use the "contact pins" design by default:
@@ -173,6 +178,7 @@ designs under load, not just in the calm default scene.
 | --- | --- |
 | [js/world.js](js/world.js) | Mock world, robots, tasks, mesh, detections, the simulator |
 | [js/commands.js](js/commands.js) | The command registry |
+| [js/taskdata.js](js/taskdata.js) | Tasks as YAML: data view, copy/paste, apply to the task server |
 | [js/palette.js](js/palette.js) | Command palette |
 | [js/app.js](js/app.js) | State, modes, remote/possess, frame loop |
 | [js/map.js](js/map.js) | MapLibre map and its overlay |
