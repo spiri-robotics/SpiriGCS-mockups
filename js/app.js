@@ -33,6 +33,8 @@
     me: "OP-1",
     showRoster: true,
     rosterTab: "robots", // robots | areas
+    // What the Robots and Tasks lists are filtered by (the boxes at their top).
+    filter: { robots: "", areas: "" },
     // Map layers and base map, remembered between visits.
     layers: {
       ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, true])),
@@ -51,6 +53,7 @@
     ir: false,
     pick: null, // { prompt, cb, from, kind: point|line|polygon, pts, cursor }
     recent: [],
+    history: [], // commands run from the palette, newest first
     alertFocus: null,
     hopFlash: 0,
   });
@@ -152,7 +155,7 @@
     return t && { target: t, point: { x: t.obj.x, y: t.obj.y } };
   };
 
-  const TABS = ["robots", "areas", "points"];
+  const TABS = ["robots", "areas", "points", "history", "assistant"];
   function rosterTab(tab) {
     state.rosterTab = tab ?? TABS[(TABS.indexOf(state.rosterTab) + 1) % TABS.length];
     state.showRoster = true;

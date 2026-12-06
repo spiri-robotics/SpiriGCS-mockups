@@ -13,7 +13,11 @@ A run that drives part of the robot (its motion, its camera, its payload) has
 heartbeat from its main loop, through SpiriMav, and keeps it only as long as
 that loop keeps heartbeating. SpiriMav keeps track of who has control and only
 accepts commands from that run. A caller doesn't deal with control: it starts
-an action, and the action either gets its channel or fails.
+an action, and the action either gets its channel or fails. A run can also hold
+control **preemptibly**, for things that should get out of the way: anyone who
+wants the channel takes it, and the run finds out from its next heartbeat. And
+any run can be **paused**: SpiriMav stops its channels at once, and its next
+heartbeat waits until it's resumed, so actions get pause without writing any.
 
 A **task** (watch, patrol, survey, follow) is different from an action in where
 it runs and how many robots it uses, not in how long it lasts:
@@ -338,7 +342,7 @@ doesn't implement anything itself:
 ```python
 # Inside FlightActions.goto's run
 while not self.run.cancelled:
-    self.robot.motion_control_heartbeat()
+    await self.robot.motion_control_heartbeat()
     self.robot.send_mavlink(setpoint)
     ...
 ```
@@ -348,8 +352,8 @@ heartbeating. It's generated automatically by default: the tooling fills in the
 current run's topic, so an action normally doesn't pass it.
 
 ```python
-self.robot.motion_control_heartbeat()                            # lock_token = the current run's topic
-self.robot.motion_control_heartbeat(lock_token="mu-3/runs/...")  # set explicitly
+await self.robot.motion_control_heartbeat()                            # lock_token = the current run's topic
+await self.robot.motion_control_heartbeat(lock_token="mu-3/runs/...")  # set explicitly
 ```
 
 With that token:
@@ -357,7 +361,12 @@ With that token:
 - No one has control: the heartbeat takes it for `lock_token`.
 - `lock_token` has control: the heartbeat keeps it. Calling again with the same
   token never raises.
-- Another token has control: the heartbeat raises.
+- Another token has control: the heartbeat raises, unless that control is
+  preemptible (see [Preemptible control](#preemptible-control)).
+
+The heartbeat returns `True` when the caller has control after it. It's
+awaited because it can wait: while the robot is paused, it doesn't return
+(see [Pausing](#pausing)).
 
 There's no separate acquire or release: the first heartbeat takes control, each
 one after keeps it, and when they stop, control times out.
@@ -407,22 +416,23 @@ SpiriMav.
 ### A channel someone else controls is an error
 
 A run that can't take control fails at once. Nothing is replaced, broken or
-queued.
+queued, except a run whose control is preemptible: that one is taken over (see
+[Preemptible control](#preemptible-control)).
 
 To find out who has control, ask SpiriMav with the channel's check
 (**proposed**, a remote method on `<hostname>/robot`, like the heartbeat):
 
 ```yaml
-# motion_control_holder(self) -> str | None
-# Who has control of motion right now: their lock_token, or null if no one.
-# Doesn't take or keep control.
+# motion_control_holder(self) -> ControlHolder | None
+# Who has control of motion right now: their lock_token and whether it's
+# preemptible, or null if no one. Doesn't take or keep control.
 
 # call
 key: mu-3/robot/@motion_control_holder
 arguments: {}
 
 # reply
-result: mu-3/runs/flight-k7q2x-41
+result: {lock_token: mu-3/runs/flight-k7q2x-41, preemptible: false}
 ```
 
 An action uses it when its heartbeat raises, to get the holder as data rather
@@ -430,10 +440,10 @@ than out of the exception's message:
 
 ```python
 try:
-    self.robot.motion_control_heartbeat()
+    await self.robot.motion_control_heartbeat()
 except ControlHeld:
-    holder = self.robot.motion_control_holder()   # "mu-3/runs/flight-k7q2x-41", or None
-    raise ControlHeld(f"motion is controlled by {holder}", holder=holder)
+    holder = self.robot.motion_control_holder()   # ControlHolder, or None
+    raise ControlHeld(f"motion is controlled by {holder.lock_token}", holder=holder)
 ```
 
 The answer is a snapshot: control can change hands right after. `None` means
@@ -455,10 +465,78 @@ error: "motion is controlled by mu-3/runs/flight-k7q2x-41 (goto, started by task
 
 Control stays where it is until its holder stops heartbeating. To fly mu-3
 while TK-3's run has `motion`, cancel that run, then start your own. Nothing on
-a robot ever ends as a side effect of someone else starting something.
+a robot ever ends as a side effect of someone else starting something, unless
+it said it should, by holding control preemptibly.
 
 Between one run ending and the next starting, the channel is free, and another
 caller can take it. That's acceptable.
+
+### Preemptible control
+
+Some runs should just get out of the way: a PTZ camera scanning its sector, a
+drone holding position after its task let it go, a camera pointed at a task's
+area by default. They're worth doing until someone wants the channel for
+something else, and then they shouldn't be in the way or make anyone cancel
+them first.
+
+Such a run heartbeats with `preemptible=True` (**proposed**):
+
+```python
+# Inside CameraActions.scan's run
+while not self.run.cancelled:
+    if not await self.robot.camera_control_heartbeat(preemptible=True):
+        holder = self.robot.camera_control_holder()
+        return self.run.end("cancelled", ended_by=f"preempted by {holder}")
+    self.robot.send_gimbal(next_step())
+```
+
+It's control like any other, held by a heartbeat with a token and timed out
+the same way, with these differences:
+
+| Heartbeat | No one has control | It has control | A preemptible run has control | A run has control |
+| --- | --- | --- | --- | --- |
+| `preemptible=False` (the default) | Takes it | Keeps it | **Takes it** | Raises |
+| `preemptible=True` | Takes it, preemptibly | Keeps it | Returns `False` | Returns `False` |
+
+- **A preemptible heartbeat never raises** because of who has control: it
+  returns `False` when the caller doesn't have it. That's the "lock that
+  returns false": no exception to catch, just a value to check each pass.
+- **An ordinary heartbeat takes control from a preemptible holder** instead
+  of raising. The holder isn't told then; its next heartbeat returns `False`.
+  Meanwhile SpiriMav already refuses its commands, so nothing it sends after
+  the handover reaches the robot.
+- **A preemptible heartbeat never takes control from anyone**, not even from
+  another preemptible run. Otherwise two of them would take it back and forth
+  every pass.
+- **No safe stop at the handover.** Control goes straight to the new holder,
+  which commands the channel on its next pass. A safe stop between them would
+  only jerk the robot.
+- **A run can hold one channel preemptibly and another firmly.** It's per
+  heartbeat, per channel: a watch's drone can hold `motion` firmly and
+  `camera` preemptibly, so an operator can look around through its camera
+  without taking it off station.
+- **A heartbeat can change it.** The next heartbeat from the same token with
+  the other value changes how control is held, both ways.
+
+What the run does on `False` is up to it. Most end, as above: the run ends
+`cancelled`, with `ended_by: preempted by <token>`, so anyone reading it sees
+who took over. A run that should carry on afterwards can keep heartbeating
+instead: while someone else has control it gets `False` and sends nothing,
+and once the channel is free its heartbeat takes control back. That's how a
+PTZ's scan resumes after an operator lets go of the camera.
+
+`camera_control_holder()` and the others say whether control is held
+preemptibly, since that decides whether starting something on the channel
+will work:
+
+```yaml
+# reply
+result: {lock_token: mu-3/runs/camera-k7q2x-12, preemptible: true}
+```
+
+The caller doesn't choose: the action's code does, in its heartbeat. Its
+description in the schema says which channels it holds preemptibly, so a
+caller can read it before starting it.
 
 ### When a run goes quiet
 
@@ -469,6 +547,252 @@ holds where it is, a camera stops moving. SpiriMav knows which run went quiet,
 so the failure is attributed to that action, not just "something stopped". The
 run ends as `failed`, with `ended_by: unresponsive (control timed out)`, if its
 owner is still there to write it.
+
+## Pausing
+
+Pause stops what robots are doing without ending it, and resume carries on.
+It works on one run, one robot, or everything an operator can reach, and it
+has to work the same for every action, within a known time, whoever wrote the
+action.
+
+### The heartbeat waits
+
+Actions don't implement pause. A paused run's heartbeat doesn't return until
+it's resumed:
+
+```python
+while not self.run.cancelled:
+    await self.robot.motion_control_heartbeat()   # waits here while paused
+    self.robot.send_mavlink(next_setpoint())
+    await sleep(0.2)
+```
+
+An action written for the heartbeat is pausable without doing anything else:
+its loop stops at the heartbeat and carries on from there. There's no pause
+flag to check and nothing to get wrong. This is why the heartbeat waits instead
+of returning `False`: a `False` would have to be handled in every action, and
+an action that forgot would treat a pause as losing control and end.
+
+### Pause doesn't wait for the action
+
+Waiting at the heartbeat is how the action's code finds out. The pause itself
+happens in SpiriMav, at once, when the pause call arrives:
+
+1. SpiriMav does each paused channel's safe stop: a drone holds where it is, a
+   camera stops moving, a payload stays as it is.
+2. It refuses commands from the paused run, as it does from a run without
+   control.
+3. The run's next heartbeat waits.
+
+So the time a pause takes is the time for the call to reach the robot, not
+the time the action takes to notice. Whatever the action sends between the
+pause and its next heartbeat is refused. A slow loop, a loop that's stuck, or
+an action written carelessly can't delay a pause.
+
+A paused run keeps control, and its control doesn't time out while it's
+paused: SpiriMav knows it's waiting, and nothing is being commanded. The
+timeout starts again when the heartbeat returns.
+
+A paused run's control can be taken, as if it were preemptible: an ordinary
+heartbeat from another run takes it. That's what lets manual control step in
+(see [Manual control](#manual-control)).
+
+### Resume
+
+On resume, SpiriMav lets commands from the run through again and its waiting
+heartbeat returns `True`. If another run took control while it was paused, its
+heartbeat takes control back if the channel is free by then, and returns
+`False` if it isn't, as for a preemptible run. The loop carries on from where it stopped, in a world
+that may have changed while it waited: the target moved, the drone drifted,
+the battery dropped. An action that works out what to do from the current state
+on each pass (as `goto` and `follow` do) handles that without anything special.
+An action that needs to know can read how long it was paused from its run
+(`self.run.paused_for`).
+
+Cancelling a paused run works as usual: its heartbeat raises `Cancelled`, and
+the run ends `cancelled`.
+
+### Who pauses what
+
+| Pause | Call (**proposed**) | What stops |
+| --- | --- | --- |
+| One run | `<run>/@pause`, `<run>/@resume` | That run's channels |
+| One robot | `<hostname>/robot/@pause`, `@resume` | Every run on the robot, every channel |
+| Everything | The GCS pauses each robot it can reach, and the task server pauses its tasks | Every robot that got the call |
+
+There's no central switch to pause everything: there's no central server. The
+GCS calls each robot, and shows which ones confirmed. A robot out of contact
+doesn't get the call, and the GCS has to say so: "paused 6 of 7; mu-4 not
+reached".
+
+Tasks have to be paused too, on the task server. Otherwise a watch would see
+its drone stop and send a relief, or treat the pause as a failure.
+
+Pauses are named by who made them. A robot stays paused while any pause on it
+is held, and `resume` removes only the caller's own. If an operator pauses
+everything and the task server pauses mu-3 for its own reasons, the operator's
+resume doesn't restart mu-3.
+
+Pauses are kept by SpiriMav, which is what holds a paused run's heartbeat. A
+**run** can make a pause too, named by its `lock_token`. That pause lasts as
+long as the run has control of the channel: when the run ends, is cancelled,
+or goes quiet and times out, SpiriMav lifts it and the paused run resumes
+without anyone calling `resume`. That's how manual control gives a drone back
+(see [Manual control](#manual-control)).
+
+While a robot is paused, starting a long action on it fails ("mu-3 is
+paused"), rather than starting a run that would wait unseen. Short actions
+still work, and so does manual control (see [It can't be
+paused](#it-cant-be-paused)).
+
+A paused run's state is `paused`; the run's owner writes it when its heartbeat
+starts waiting. SpiriMav also publishes `paused` on `<hostname>/robot`, so the
+GCS can show it. As with control, that's a display, not the enforcement: what
+stops the robot is SpiriMav.
+
+## Manual control
+
+An operator flying a drone by hand is the most important thing on the
+channel. It's built from what's above (pause, cancel and control), with three
+differences that make it the last word: it can't be cancelled from outside,
+it can't be paused, and taking over asks the operator what should happen to
+whatever the drone was doing.
+
+### Taking over
+
+When an operator takes the flight controls of a drone that's busy, the GCS
+asks what to do with what it's doing:
+
+> mu-3 is flying TK-3's goto. **Pause it** (it carries on when you let go) or
+> **cancel it**?
+
+`FlightActions.manual` (**proposed**) is a long action like `goto`, started
+with that answer. On the robot, as it starts:
+
+1. It asks SpiriMav who has `motion`.
+2. If a run has it firmly, manual pauses it or cancels it, as the operator
+   chose. A pause is a run's pause, named by manual's own `lock_token`, so it
+   lasts as long as manual has control. A cancel is awaited, so manual knows
+   the channel is free. A preemptible holder needs neither.
+3. Its first heartbeat takes control.
+
+```python
+# FlightActions.manual(input, current: "pause" | "cancel"), as it starts
+holder = self.robot.motion_control_holder()
+if holder and not holder.preemptible:
+    if current == "pause":
+        await self.robot.pause_run(holder.lock_token)   # held by this run's control
+    else:
+        await runs.get(holder.lock_token).cancel()      # returns once it has ended
+await self.robot.motion_control_heartbeat()             # takes it
+```
+
+All of this is on the robot, with no round trip to the GCS or the task
+server, so taking over takes as long as one call to the robot (plus the
+cancelled run's last pass, if the operator chose cancel).
+
+The task that started the run sees it `paused` (with who paused it) or
+`cancelled`, and doesn't treat the robot as failed. With a cancel, the task
+decides what to do next, as for any cancelled run.
+
+Between the pause and the heartbeat, another run could take the paused
+control first. Manual then fails to start like any action whose channel is
+held, saying who has it; trying again deals with that one.
+
+### Flying
+
+The run's loop is on the robot: control is shown by the robot's own loop
+heartbeating, not by the GCS. The operator's input reaches it as a SpiriSynq
+object the GCS owns, at a fixed rate:
+
+```python
+# FlightActions.manual's run
+while not self.run.cancelled:
+    await self.robot.motion_control_heartbeat()
+    sticks = self.input.latest()          # mirror of ops/OP-1/sticks
+    if sticks.age > 0.4:                  # input stale: stop, keep control
+        v = ZERO
+    else:
+        v = limit(sticks.velocity, link=self.link_quality, fence=self.geofence)
+    self.robot.send_velocity_setpoint(v)
+    await sleep(0.05)
+```
+
+- **Input** (`ops/OP-1/sticks`, **proposed**): velocity, yaw rate, a
+  sequence number and a time, sent about 20 times a second even when the
+  sticks don't move. The changing sequence number makes the input its own
+  heartbeat. Latest value only, nothing resent: old stick input is worse than
+  none. About 50 bytes a time, so SpiriGateway should send it ahead of video.
+- **Only its own input**: the run follows the input it was started with
+  (`input: !Link ops/OP-1/sticks`), so no one else can steer it, and
+  `started_by` says who's flying.
+- **Velocity, not raw sticks**: the drone keeps flying itself and holds when
+  the sticks are centred. A dropout stops it instead of leaving the last stick
+  position applied. The robot limits speed by link quality and keeps to the
+  geofence.
+- **Input lost**: after about 0.4 s without input the drone hovers and the
+  run keeps control ("input lost, holding" in the GCS). After about 10 s the
+  run ends and the drone holds; the operator takes control again to carry on.
+
+Take-off and landing stay their own actions: manual refuses to start on the
+ground.
+
+### Giving back
+
+Manual doesn't resume anything itself. When its control ends, SpiriMav lifts
+the pause it made (if the operator chose pause) and the paused run resumes:
+its waiting heartbeat takes control back, and it carries on from where the
+drone is now. A `goto` flies back to its point, a `follow` picks its target
+up again.
+
+| Manual ended because | Then |
+| --- | --- |
+| The operator let go | The paused run resumes. |
+| The operator's input was lost for about 10 s | The paused run resumes. |
+| Manual's own loop went quiet | Control times out and SpiriMav does the safe stop, then the paused run resumes. |
+
+The operator decided at takeover: pause means "carry on when I'm done", for
+any of these. If they cancelled instead, the drone holds when manual ends. If
+the robot has another pause on it (an operator's "stop everything"), the
+paused run stays paused until that one is lifted too.
+
+### It can't be cancelled from outside
+
+Calling `cancel()` on a manual run doesn't cancel it. It's a **request**,
+shown to the operator flying:
+
+> The task server asks to cancel your control of mu-3: "TK-3 needs mu-3 for
+> relief". **Let go** / **Keep flying**
+
+The `cancel()` call waits for the answer, like any cancel (see
+[Cancelling](#cancelling)). If the operator lets go, the run ends and the call
+returns `cancelled`. If they keep flying, the call raises `CancelRefused`
+with who refused. Only the operator ends their own control, by letting go.
+
+### It can't be paused
+
+Pauses don't apply to a manual run. An operator's "stop everything" stops
+every other run on the robot, but not the operator flying it; the GCS that
+paused reports "paused 6 of 7; mu-3 is being flown by OP-1", and OP-1 is
+told that a stop was called. Starting manual on a paused robot works too:
+it's how an operator flies a drone out of a stop.
+
+SpiriMav has to know not to pause it, so it's not something any action can
+claim: running as manual control is granted to the flight app alone (by
+SpiriConfig, **proposed**), and SpiriMav accepts unpausable, uncancellable
+control only from runs of `manual`.
+
+### Another operator
+
+A second operator who tries to take the same drone can't pause or cancel the
+first: manual control is held firmly and can't be paused. Their GCS says
+"mu-3 is being flown by OP-1" and offers to send a cancel request, which
+OP-1 answers as above.
+
+### What still wins over it
+
+ArduPilot's failsafes and an RC transmitter act below SpiriMav (a low-battery
+return, a geofence breach, a pilot on the sticks), and win over all of this.
 
 ## Starting an action
 
@@ -544,7 +868,7 @@ Run:
   arguments: dict         # what it was called with
   started_by: str         # who called it: a task, an operator's session
   started_at: float
-  state: str              # running | done | failed | cancelled
+  state: str              # running | paused | done | failed | cancelled
   progress: str
   progress_pct: float | None
   result: str | None
@@ -552,8 +876,11 @@ Run:
   ended_at: float | None
   # every field: written only by the owner (x-ignore-incoming)
 
-  cancel(self) -> None    # stop this run; its channel is freed. Anyone who can
+  async cancel(self) -> str   # stop this run; returns its final state once it
+                          # has ended and its channel is free. Anyone who can
                           # call <run>/@cancel may: Zenoh's access control decides
+  pause(self) -> None     # its channels stop at once; its heartbeat waits
+  resume(self) -> None    # removes the caller's pause
 ```
 
 A run, as mirrored, partway through a point watch:
@@ -581,14 +908,39 @@ ended_at: null
 | State | Means |
 | --- | --- |
 | `running` | Doing it. |
+| `paused` | Waiting at its heartbeat until resumed. It keeps control. |
 | `done` | Finished; `result` says how. |
 | `failed` | Couldn't finish, or went quiet and lost control; `result` and `ended_by` say why. |
-| `cancelled` | Stopped by `cancel()`; `ended_by` says who. |
+| `cancelled` | Stopped by `cancel()`, or got out of the way for someone who wanted its channel; `ended_by` says who (`preempted by <token>`). |
 
 There's no state for lost contact: the owner can't write it. A mirror knows
 from the run's liveliness when its owner has gone, and treats the last state it
 saw as stale. A run that ended stays on the network for a while so its result
 can be read, then its owner closes it.
+
+### Cancelling
+
+`cancel()` is awaited, and returns once the run has ended and its channel is
+free, with the run's final state:
+
+```python
+state = await runs.get("mu-3/runs/flight-k7q2x-41").cancel()   # "cancelled"
+```
+
+So a caller that cancels one thing to start another can do them in order,
+without polling the run or racing its last pass. The run ends at its next
+heartbeat, where it gets `Cancelled`. A run whose loop is stuck never gets
+there; its control times out instead, and the call returns `failed`. Either
+way the call returns within the control timeout, and a caller that won't wait
+that long can stop waiting: the cancel still goes ahead.
+
+The exception is a manual run, where `cancel()` is a request to the operator
+and waits for their answer (see [Manual control](#it-cant-be-cancelled-from-outside)).
+
+Over the network it's a remote method call that replies when the run has
+ended, so the caller's query timeout has to allow for that: the control
+timeout, or for a manual run, as long as the caller is willing to wait for
+an operator.
 
 ### Listing runs
 
@@ -615,3 +967,24 @@ a record of what was started, not of control.
 - Do `RobotActions` and `Run` belong in SpiriSynq, SpiriMav, or a
   small shared `spiri-actions` package?
 - How long does an ended run stay on the network?
+- Preemptible is a yes/no. Is that enough, or do some runs need levels (an
+  operator's manual control above a task's, above a default scan)? Levels
+  would make "who wins" a rule to learn; yes/no keeps it to one question.
+- Should the GCS show that a channel is held preemptibly, so an operator
+  knows taking the camera won't need a cancel first?
+- Is preemptible declared per action (as proposed), or should a caller be able
+  to ask for it when starting one?
+- Manual control's timeouts (0.4 s to hover, 10 s to end): what suits the
+  mesh radios we plan to test?
+- Is there anyone who may end an operator's manual control without asking: a
+  safety officer, the operator in charge? Or is the RC transmitter that
+  person?
+- Does a cancel request to an operator time out, and if so, as refused or as
+  accepted?
+- The GCS has to show latency while someone flies by hand: video plus input
+  delay over several hops can be half a second or more.
+- Should any action refuse a pause? Landing, or a return home on low battery,
+  might be safer finished. ArduPilot's own failsafes act below actions, so
+  pause can't stop those either way.
+- What's a drone's safe stop if it can't hold, such as a fixed-wing? Loiter,
+  which still moves.

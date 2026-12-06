@@ -11,7 +11,8 @@
 (function () {
   const { el } = GCS.util;
   const W = GCS.world;
-  const C = () => GCS.commands;
+  // Commands run from here are marked as from the palette, for History.
+  const C = () => ({ ...GCS.commands, execute: (cmd, args, opts = {}) => GCS.commands.execute(cmd, args, { via: "palette", ...opts }) });
   const S = () => GCS.state;
 
   const TABS = [

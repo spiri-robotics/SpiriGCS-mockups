@@ -188,7 +188,7 @@
           type: "fill",
           source: "areas",
           filter: ["==", ["geometry-type"], "Polygon"],
-          paint: { "fill-color": AREA, "fill-opacity": ["case", ["get", "selected"], 0.18, 0.08] },
+          paint: { "fill-color": AREA, "fill-opacity": ["case", ["get", "selected"], 0.18, ["coalesce", ["get", "dim"], false], 0.02, 0.08] },
         },
         {
           id: "area-line",
@@ -197,7 +197,7 @@
           paint: {
             "line-color": ["case", ["get", "covered"], AREA, "#ffb547"],
             "line-width": ["case", ["get", "selected"], 3, 2],
-            "line-opacity": ["case", ["coalesce", ["get", "faint"], false], 0.5, 0.95],
+            "line-opacity": ["case", ["coalesce", ["get", "dim"], false], 0.15, ["coalesce", ["get", "faint"], false], 0.5, 0.95],
             "line-dasharray": [4, 2],
           },
         },
@@ -290,16 +290,20 @@
   }
 
   // Robot colours are pastels for a dark map; on the day map, darker.
+  const rgba = (hex, a) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(",")},${a})`;
   const darken = (hex, k = 0.55) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
 
   function liveData(s) {
-    const col = (c) => (s.theme === "day" ? darken(c) : c);
     const foot = [];
     const trail = [];
     const paths = [];
     const intents = [];
+    // A filtered list dims what it leaves out (see GCS.ui.mapFocus).
+    const focus = GCS.ui?.mapFocus?.();
     for (const r of W.robots) {
       const sel = r.id === s.selected || r.id === s.possessed;
+      const dim = focus && !sel && !focus.robots.has(r.id) ? 0.2 : 1;
+      const col = (c) => rgba(s.theme === "day" ? darken(c) : c, dim);
       if (r.alt > 1) foot.push(polygon(GCS.fpv.footprint(r), { color: col(r.color), opacity: sel ? 0.2 : 0.08, selected: sel }));
       // Solid and fading with age (routes ahead are dashed), in four pieces.
       if (r.trail.length > 1) {
@@ -351,7 +355,7 @@
     }
     const areas = [];
     for (const a of W.areas) {
-      const props = { selected: a.id === s.selectedArea, covered: !!a.covered };
+      const props = { selected: a.id === s.selectedArea, covered: !!a.covered, dim: !!focus && a.id !== s.selectedArea && !focus.areas.has(a.id) };
       const g = a.geom;
       if (g.type === "point") {
         const c = circlePts(g.x, g.y, 35, 40);
@@ -575,10 +579,12 @@
 
       // Task badges: what it is, who's on it, whether it's covered.
       areasOnScreen = [];
+      const focus = !mini && GCS.ui.mapFocus();
       for (const a of s.layers.tasks ? W.areas : []) {
         const at = badgeAt(a);
         const p = P(at.x, at.y);
         const sel = a.id === s.selectedArea;
+        ctx.globalAlpha = focus && !sel && !focus.areas.has(a.id) ? 0.25 : 1;
         if (mini) {
           dot(ctx, p.x, p.y, 4, a.covered ? AREA : "#ffb547");
           continue;
@@ -602,6 +608,7 @@
         label(ctx, t2, bx + 22, by + 25, { size: 10, color: a.covered ? "#a8e8d0" : "#ffb547", outline: false });
         areasOnScreen.push({ a, x: bx, y: by, w: bw, h: 30 });
       }
+      ctx.globalAlpha = 1;
 
       // The selected task's shape, editable: drag a vertex, drag a midpoint
       // to add one, right-click a vertex to delete it.
@@ -638,7 +645,12 @@
       });
       items.sort((a, b) => a.g.y - b.g.y || (a.r.id === s.selected) - (b.r.id === s.selected));
       if (!mini && s.layers.mesh) drawMesh(ctx, items, s);
-      for (const it of items) drawRobot(ctx, it, s, mini);
+      for (const it of items) {
+        const sel = it.r.id === s.selected || it.r.id === s.possessed;
+        ctx.globalAlpha = focus && !sel && !focus.robots.has(it.r.id) ? 0.15 : 1;
+        drawRobot(ctx, it, s, mini);
+      }
+      ctx.globalAlpha = 1;
       robotsOnScreen = items;
     }
 

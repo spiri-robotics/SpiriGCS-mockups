@@ -22,6 +22,7 @@ import "./map.js";
 import "./commands.js";
 import "./ui.js";
 import "./taskdata.js";
+import "./assistant.js";
 import "./palette.js";
 import "./input.js";
 import "./app.js";

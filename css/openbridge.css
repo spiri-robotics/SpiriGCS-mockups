@@ -685,3 +685,46 @@ body[data-look="openbridge"] .chip-x {
 body[data-look="openbridge"] .chip-add {
   min-height: 24px;
 }
+
+/* History and assistant. */
+body[data-look="openbridge"] .msg.me {
+  color: var(--on-selected-active-color);
+  background: var(--selected-enabled-background-color);
+  border-color: var(--selected-enabled-border-color);
+}
+body[data-look="openbridge"] .msg {
+  font-size: 14px;
+  border-radius: 8px;
+}
+body[data-look="openbridge"] :is(.chat-form input, .chat-form button) {
+  min-height: 40px;
+  border-radius: 6px;
+  background: var(--normal-enabled-background-color);
+  border-color: var(--normal-enabled-border-color);
+}
+body[data-look="openbridge"] .chat-form input:focus {
+  outline: 2px solid var(--border-focus-color);
+}
+body[data-look="openbridge"] .chat-examples {
+  min-height: 32px;
+  border-radius: 6px;
+  color: var(--element-active-color);
+  background: var(--normal-enabled-background-color);
+  border-color: var(--normal-enabled-border-color);
+}
+
+body[data-look="openbridge"] .list-filter input {
+  min-height: 36px;
+  font-size: 14px;
+  border-radius: 6px;
+  background: var(--normal-enabled-background-color);
+  border-color: var(--normal-enabled-border-color);
+}
+body[data-look="openbridge"] .list-filter input:focus {
+  outline: 2px solid var(--border-focus-color);
+}
+body[data-look="openbridge"] .list-filter-x {
+  width: 28px;
+  height: 28px;
+  font-size: 18px;
+}

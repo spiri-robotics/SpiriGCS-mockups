@@ -31,6 +31,8 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-track-on.js";
 import "@oicl/openbridge-webcomponents/dist/icons/icon-code-google.js";
 import "@oicl/openbridge-webcomponents/dist/icons/icon-target-camera-outlined.js";
 import "@oicl/openbridge-webcomponents/dist/icons/icon-close-google.js";
+import "@oicl/openbridge-webcomponents/dist/icons/icon-history-google.js";
+import "@oicl/openbridge-webcomponents/dist/icons/icon-com-message-google.js";
 
 (function () {
   const W = GCS.world;
@@ -118,6 +120,8 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-close-google.js";
     railItem("Robots", "obi-aircraft-drone-medium", railTab("robots"), "main", "robots"),
     railItem("Tasks", "obi-route", railTab("areas"), "main", "areas"),
     railItem("Points", "obi-location", railTab("points"), "main", "points"),
+    railItem("History", "obi-history-google", railTab("history"), "main", "history"),
+    railItem("Assistant", "obi-com-message-google", railTab("assistant"), "main", "assistant"),
     railItem("Map layers", "obi-chart-layers", () => run("view.layers")),
     railItem("Controls", "obi-help", () => run("help.controls"), "footer"),
   );
@@ -188,10 +192,10 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-close-google.js";
     update();
   }
   sync();
-  // ?panel=nav|alerts|dim|robots|tasks|points opens one, for links and screenshots.
+  // ?panel=nav|alerts|dim|robots|tasks|points|history|assistant opens one, for links and screenshots.
   const panel = new URLSearchParams(location.search).get("panel");
   if (["nav", "alerts", "dim"].includes(panel)) toggle(panel);
-  const TAB = { robots: "robots", tasks: "areas", points: "points" }[panel];
+  const TAB = { robots: "robots", tasks: "areas", points: "points", history: "history", assistant: "assistant" }[panel];
   if (TAB) setTimeout(() => GCS.app.rosterTab(TAB));
   stage.addEventListener("pointerdown", (e) => {
     if (open && !e.target.closest(".ob-flyout")) close();
@@ -284,7 +288,9 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-close-google.js";
     railItems[0].checked = shown && s.rosterTab === "robots";
     railItems[1].checked = shown && s.rosterTab === "areas";
     railItems[2].checked = shown && s.rosterTab === "points";
-    railItems[3].checked = s.layersOpen;
+    railItems[3].checked = shown && s.rosterTab === "history";
+    railItems[4].checked = shown && s.rosterTab === "assistant";
+    railItems[5].checked = s.layersOpen;
   }
 
   // OpenBridge icons in place of the mockup's text glyphs, in the panels the

@@ -130,7 +130,11 @@
 
   const COLORS = ["#4cc3ff", "#b38cff", "#ff9b5e", "#5bd6b0", "#f2d14b", "#ff6fa8", "#a9c1d6", "#d8c79a", "#9fd3c7", "#e7e7e7", "#8fe36a"];
 
-  function robot(id, o) {
+  // Robots go by their full path on the network: <namespace>/<hostname>.
+  // Here every robot is the simulator's, so it's sim/mu-1, sim/cam-mast.
+  W.NS = "sim";
+  function robot(host, o) {
+    const id = `${W.NS}/${host}`;
     const r = {
       id,
       name: id,
@@ -1358,28 +1362,28 @@
   {
     const ferry = { type: "point", ...PLACES.ferry };
     const a = W.addArea({ kind: "watch", geom: ferry, robots: [], name: "Ferry watch" });
-    for (const id of ["mu-3", "mu-6", "cam-harbour"]) W.assign(W.robot(id), a);
+    for (const id of ["sim/mu-3", "sim/mu-6", "sim/cam-harbour"]) W.assign(W.robot(id), a);
     a.created = -60;
-    station(W.robot("mu-3"), a);
+    station(W.robot("sim/mu-3"), a);
   }
   // A closed patrol round the glacis, flown by mu-2 with the mast camera
   // following it; it stays until an operator removes it.
   {
     const perimeter = { type: "line", closed: true, pts: PLACES.perimeter };
     const a = W.addArea({ kind: "patrol", geom: perimeter, robots: [], name: "Citadel perimeter" });
-    for (const id of ["mu-2", "cam-mast"]) W.assign(W.robot(id), a);
+    for (const id of ["sim/mu-2", "sim/cam-mast"]) W.assign(W.robot(id), a);
     a.created = -120;
-    station(W.robot("mu-2"), a);
+    station(W.robot("sim/mu-2"), a);
   }
   // An area survey of the Common's north fields, a third done: it removes
   // itself when mu-1 finishes the last lane (a few minutes in).
   {
     const fields = { type: "area", pts: PLACES.common };
     const a = W.addArea({ kind: "survey", geom: fields, robots: [], name: "Common N" });
-    W.assign(W.robot("mu-1"), a);
+    W.assign(W.robot("sim/mu-1"), a);
     a.created = -90;
     a.laneIdx = 2;
-    const mu1 = W.robot("mu-1");
+    const mu1 = W.robot("sim/mu-1");
     [mu1.x, mu1.y] = a.lanes[1];
     mu1.gz = W.groundZ(mu1.x, mu1.y);
     station(mu1, a);
@@ -1387,9 +1391,9 @@
   // Following a moving object: mu-4 escorts the convoy.
   {
     const a = W.addArea({ kind: "follow", geom: { type: "object", ref: "convoy" }, robots: [], name: "Convoy escort" });
-    W.assign(W.robot("mu-4"), a);
+    W.assign(W.robot("sim/mu-4"), a);
     a.created = -60;
-    station(W.robot("mu-4"), a);
+    station(W.robot("sim/mu-4"), a);
   }
 
   W.dist = dist;

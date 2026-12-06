@@ -169,7 +169,7 @@
     v.whereKey = JSON.stringify(s.where);
 
     const ids = s.robots ?? [];
-    if (!Array.isArray(ids)) fail("spec.robots: expected a list of robot ids, like [mu-1, cam-mast]");
+    if (!Array.isArray(ids)) fail("spec.robots: expected a list of robot ids, like [sim/mu-1, sim/cam-mast]");
     v.robots = [];
     for (const id of new Set(ids.map(String))) {
       const r = W.robot(id);

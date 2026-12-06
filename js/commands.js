@@ -726,6 +726,35 @@
     needs: ["op"],
     run: ({ op }) => app().selectArea(op.id, { fly: true }),
   });
+  // The lists filtered to what's connected: a task's robots, a robot's tasks.
+  define({
+    id: "area.robots",
+    group: "Tasks",
+    icon: "⌕",
+    title: (a) => (a.op ? `Show ${a.op.id}'s robots` : "Show a task's robots…"),
+    desc: "Filter the Robots list to the robots on this task",
+    modes: ["overview"],
+    needs: ["op"],
+    run: ({ op }) => {
+      S().filter.robots = op.id;
+      S().showRoster = true;
+      app().rosterTab("robots");
+    },
+  });
+  define({
+    id: "robot.tasks",
+    group: "Robot",
+    icon: "⌕",
+    title: (a) => (a.robot ? `Show ${a.robot.name}'s tasks` : "Show a robot's tasks…"),
+    desc: "Filter the Tasks list to the tasks this robot is on",
+    modes: ["overview"],
+    needs: ["robot"],
+    run: ({ robot }) => {
+      S().filter.areas = robot.id;
+      S().showRoster = true;
+      app().rosterTab("areas");
+    },
+  });
   define({
     id: "area.add",
     group: "Tasks",
@@ -1198,6 +1227,24 @@
     run: () => app().rosterTab(),
   });
   define({
+    id: "view.history",
+    group: "Map",
+    icon: "↺",
+    title: "History",
+    desc: "Commands you've run from the palette, to see or run again",
+    modes: ["overview"],
+    run: () => app().rosterTab("history"),
+  });
+  define({
+    id: "view.assistant",
+    group: "Map",
+    icon: "✉",
+    title: "Assistant",
+    desc: "Talk to the assistant (a mock: no AI is connected)",
+    modes: ["overview"],
+    run: () => app().rosterTab("assistant"),
+  });
+  define({
     id: "view.theme",
     group: "Map",
     icon: "◐",
@@ -1443,11 +1490,18 @@
     if (cmd.confirm && !opts.confirmed) {
       return GCS.palette.confirm(cmd, args, () => execute(cmd, args, { ...opts, confirmed: true }));
     }
+    // Its title as it was run: a toggle's title changes once it has run.
+    const ranAs = title(cmd, args);
     const out = cmd.run(args);
     if (!cmd.hidden) {
       s.recent = [{ id: cmd.id, robot: args.robot?.id }, ...s.recent.filter((x) => x.id !== cmd.id)].slice(0, 5);
     }
     if (typeof out === "string") app().toast(out);
+    // History: what was run from the palette or by the assistant, newest first.
+    if ((opts.via === "palette" || opts.via === "assistant") && !cmd.hidden) {
+      s.history.unshift({ n: s.history.length + 1, cmd, args, via: opts.via, title: ranAs, out: typeof out === "string" ? out : null, t: W.t });
+      s.history.length = Math.min(s.history.length, 100);
+    }
     GCS.emit("commanded", { cmd, args });
   }
 

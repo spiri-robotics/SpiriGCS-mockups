@@ -181,6 +181,7 @@ designs under load, not just in the calm default scene.
 | [js/taskdata.js](js/taskdata.js) | Tasks as YAML: data view, copy/paste, apply to the task server |
 | [js/openbridge.js](js/openbridge.js), [css/openbridge.css](css/openbridge.css) | "Dev: style → OpenBridge": the OpenBridge design system's layout, components and palettes (pinned to 1.0.1, Apache-2.0) |
 | [js/palette.js](js/palette.js) | Command palette |
+| [js/assistant.js](js/assistant.js) | The AI tab (ELIZA standing in for an ACP agent) |
 | [js/app.js](js/app.js) | State, modes, remote/possess, frame loop |
 | [js/map.js](js/map.js) | MapLibre map and its overlay |
 | [js/fpv.js](js/fpv.js) | three.js camera view and the classic HUD |

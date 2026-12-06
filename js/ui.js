@@ -95,18 +95,96 @@
 
   const cards = new Map();
   let areasKey = "";
+  // ---- Filtering the Robots and Tasks lists ----------------------------------
+  //
+  // Every word typed must appear somewhere in what's known about the item.
+  // A task knows its robots and a robot knows its tasks, so "mu-3" in Tasks
+  // finds the tasks sim/mu-3 is on, and "TK-1" in Robots finds TK-1's robots.
+  // A word ending in a number doesn't run on into more digits: TK-1 isn't TK-12.
+  const wordRe = (w) => new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/\d$/.test(w) ? "(?!\\d)" : ""), "i");
+  function matches(query, hay) {
+    const text = hay.filter(Boolean).join(" ");
+    return query.trim().split(/\s+/).filter(Boolean).every((w) => wordRe(w).test(text));
+  }
+  const taskHay = (a) => [a.id, a.name, a.kind, W.typeOf(a.kind), a.status, a.keep, a.paused && "paused", !a.covered && "uncovered", ...a.robots];
+  const robotHay = (r) => [r.id, r.kind === "ptz" ? "camera ptz" : "drone mu", r.mode, r.task, r.role, r.controller, ...W.areas.filter((a) => a.robots.includes(r.id)).map((a) => a.id)];
+
+  // What the map keeps lit while the open list is filtered; the rest is dimmed.
+  // Filtering tasks keeps their robots lit; filtering robots keeps their tasks.
+  // Null when nothing is filtered (or the list isn't open).
+  function mapFocus() {
+    const s = S();
+    if (!s.showRoster || s.mode !== "overview") return null;
+    const tab = s.rosterTab;
+    const q = (tab === "robots" || tab === "areas") && s.filter[tab].trim();
+    if (!q) return null;
+    const robots = new Set();
+    const areas = new Set();
+    if (tab === "areas") {
+      for (const a of W.areas) if (matches(q, taskHay(a))) (areas.add(a.id), a.robots.forEach((id) => robots.add(id)));
+    } else {
+      for (const r of W.robots) if (matches(q, robotHay(r))) robots.add(r.id);
+      for (const a of W.areas) if (a.robots.some((id) => robots.has(id))) areas.add(a.id);
+    }
+    return { robots, areas };
+  }
+
+  // The box itself: built once, so typing isn't interrupted by redraws.
+  function filterBox(which, placeholder) {
+    const box = el("div", "list-filter");
+    const input = el("input");
+    input.type = "text";
+    input.placeholder = placeholder;
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    const clear = el("button", "list-filter-x", "×");
+    clear.type = "button";
+    clear.title = "Clear the filter";
+    const set = (v) => {
+      S().filter[which] = v;
+      input.value = v;
+      clear.hidden = !v;
+      update();
+    };
+    input.oninput = () => set(input.value);
+    clear.onclick = () => set("");
+    // Esc clears it, then a second Esc leaves the box for the map's keys.
+    input.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (input.value) set("");
+      else input.blur();
+    });
+    clear.hidden = true;
+    box.append(input, clear);
+    // Set from elsewhere (a command): show it, unless it's being typed in.
+    box.sync = () => {
+      const v = S().filter[which];
+      if (document.activeElement !== input && input.value !== v) input.value = v;
+      clear.hidden = !v;
+    };
+    return box;
+  }
+
+  let areasFilter = null;
   function areaSection(root) {
     const s = S();
     const sec = root.querySelector(".areas");
-    const key = W.areas.map((a) => `${a.id}|${a.status}|${a.covered}|${a.robots.join()}|${a.keep}|${a.name}|${a.paused}|${s.selectedArea === a.id}`).join("/") + `#${s.group.size}#${s.modality}#${Object.values(W.packages).map((p) => p.installed).join()}`;
+    if (!areasFilter) {
+      areasFilter = filterBox("areas", "Filter tasks: TK-2, mu-3, patrol…");
+      sec.append(el("div", "areas-new"), areasFilter, el("div", "areas-list"));
+    }
+    areasFilter.sync();
+    const q = s.filter.areas;
+    const key = W.areas.map((a) => `${a.id}|${a.status}|${a.covered}|${a.robots.join()}|${a.keep}|${a.name}|${a.paused}|${s.selectedArea === a.id}`).join("/") + `#${s.group.size}#${s.modality}#${Object.values(W.packages).map((p) => p.installed).join()}#${q}`;
     if (key === areasKey) return;
     areasKey = key;
-    sec.innerHTML = "";
+    const top = sec.querySelector(".areas-new");
+    top.innerHTML = "";
     const C = GCS.commands;
     // New task: draw it, then pick its robots (or use the group, if there is one).
     const head = el("div", "panel-title");
     head.append(el("span", "", s.group.size ? `New task with group of ${s.group.size}` : "New task"));
-    sec.append(head);
+    top.append(head);
     const news = el("div", "new-tasks");
     for (const [id, word] of [["area.watch", "Watch"], ["area.patrol", "Patrol"], ["area.survey", "Survey"], ["area.follow", "Follow"], ["area.fromYaml", "From YAML"]]) {
       const cmd = C.get(id);
@@ -122,10 +200,14 @@
       if (avail !== true) (b.classList.add("unavailable"), (b.title = avail));
       news.append(b);
     }
-    sec.append(news);
-    sec.append(el("div", "panel-title", `Running · ${W.areas.length}`));
-    if (!W.areas.length) sec.append(el("div", "empty-note", "None. Start one above: draw it on the map, then pick its robots."));
-    for (const a of W.areas) {
+    top.append(news);
+    const list = sec.querySelector(".areas-list");
+    list.innerHTML = "";
+    const shown = q.trim() ? W.areas.filter((a) => matches(q, taskHay(a))) : W.areas;
+    list.append(el("div", "panel-title", shown.length < W.areas.length ? `Running · ${shown.length} of ${W.areas.length}` : `Running · ${W.areas.length}`));
+    if (!W.areas.length) list.append(el("div", "empty-note", "None. Start one above: draw it on the map, then pick its robots."));
+    else if (!shown.length) list.append(el("div", "empty-note", `No task matches "${q.trim()}".`));
+    for (const a of shown) {
       const c = el("div", `op-card ${s.selectedArea === a.id ? "selected" : ""} ${a.covered ? "" : "uncovered"} ${a.paused ? "paused" : ""}`);
       const top = el("div", "row1");
       top.append(el("span", "kind", GCS.map.KIND_ICON[a.kind]), el("b", "", a.id), el("span", "", a.name), el("span", "keep", a.keep));
@@ -181,7 +263,7 @@
         GCS.app.selectArea(a.id);
         GCS.palette.open({ scope: { op: a } });
       };
-      sec.append(c);
+      list.append(c);
     }
   }
 
@@ -226,13 +308,49 @@
     }
   }
 
+  // History: commands run from the palette, newest first, each with when,
+  // what it said back, and a way to run it again.
+  let historyKey = "";
+  function historySection(root) {
+    const s = S();
+    const sec = root.querySelector(".history");
+    const key = `${s.history.length}|${s.history[0]?.n}|${Math.floor(W.t / 5)}`;
+    if (key === historyKey) return;
+    historyKey = key;
+    sec.innerHTML = "";
+    const head = el("div", "panel-title");
+    head.append(el("span", "", "Command history"));
+    sec.append(head);
+    if (!s.history.length) sec.append(el("div", "empty-note", "Nothing yet. Commands you run from the palette (Ctrl+K) show here."));
+    for (const h of s.history) sec.append(commandCard(h, { again: true }));
+  }
+
+  // A command that was run, as a card: its icon, title, when, who ran it and
+  // what it said. History shows these; so does the assistant's chat.
+  function commandCard(h, { again = false } = {}) {
+    const c = el("div", "op-card history-card");
+    const top = el("div", "row1");
+    top.append(el("span", "kind", h.cmd.icon ?? "›"), el("span", "", h.title), el("span", "keep", GCS.util.fmtClock(h.t)));
+    c.append(top);
+    const said = [h.via === "assistant" ? "by the assistant" : null, h.out].filter(Boolean).join(" · ");
+    if (said) c.append(el("div", "status", said));
+    if (again) {
+      const b = el("button", "chip-add", "Run again");
+      b.type = "button";
+      b.title = "Run this command again, with the same choices";
+      b.onclick = () => GCS.commands.execute(h.cmd, h.args, { via: "palette" });
+      c.append(b);
+    }
+    return c;
+  }
+
   // One tab for robots, one for tasks. The tab follows the selection
   // (selecting a robot shows Robots, selecting a task shows Tasks).
   let tabsKey = "";
   function tabs(root) {
     const s = S();
     const bare = W.areas.filter((a) => !a.covered).length;
-    const key = `${s.rosterTab}|${W.areas.length}|${bare}|${s.modality}|${W.markers.length}|${W.detections.length}`;
+    const key = `${s.rosterTab}|${W.areas.length}|${bare}|${s.modality}|${W.markers.length}|${W.detections.length}|${s.history.length}`;
     if (key === tabsKey) return;
     tabsKey = key;
     const bar = root.querySelector(".roster-tabs");
@@ -241,10 +359,13 @@
       ["robots", "Robots", W.robots.length],
       ["areas", "Tasks", W.areas.length],
       ["points", "Points", W.markers.length + W.detections.length],
+      ["history", "History", s.history.length],
+      ["assistant", "AI", null],
     ];
     for (const [id, label, n] of list) {
       const t = el("button", `roster-tab ${s.rosterTab === id ? "on" : ""}`);
-      t.append(el("span", "", label), el("span", `count ${id === "areas" && bare ? "bad" : ""}`, String(n)));
+      t.append(el("span", "", label));
+      if (n != null) t.append(el("span", `count ${id === "areas" && bare ? "bad" : ""}`, String(n)));
       t.onclick = () => GCS.app.rosterTab(id);
       // Dragging a robot card over a tab opens it (to drop it on a task).
       t.ondragenter = () => S().rosterTab !== id && GCS.app.rosterTab(id);
@@ -263,10 +384,10 @@
     root.hidden = !(s.showRoster && s.mode === "overview");
     if (root.hidden) return;
     if (!cards.size) {
-      root.append(el("div", "roster-tabs"), el("div", "areas"), el("div", "robots"), el("div", "points"));
+      root.append(el("div", "roster-tabs"), el("div", "areas"), el("div", "robots"), el("div", "points"), el("div", "history"), el("div", "assistant"));
       const list = root.querySelector(".robots");
       const head = el("div", "panel-title robots-title");
-      list.append(head);
+      list.append(head, filterBox("robots", "Filter robots: mu-3, TK-1, camera…"));
       W.robots.forEach((r, i) => {
         const c = el("div", `card ${r.kind}`);
         c.style.setProperty("--c", r.color);
@@ -300,14 +421,28 @@
     root.querySelector(".areas").hidden = s.rosterTab !== "areas";
     root.querySelector(".robots").hidden = s.rosterTab !== "robots";
     root.querySelector(".points").hidden = s.rosterTab !== "points";
+    root.querySelector(".history").hidden = s.rosterTab !== "history";
+    root.querySelector(".assistant").hidden = s.rosterTab !== "assistant";
     if (s.rosterTab === "areas") return areaSection(root);
     if (s.rosterTab === "points") return pointsSection(root);
+    if (s.rosterTab === "history") return historySection(root);
+    if (s.rosterTab === "assistant") return GCS.assistant.render(root.querySelector(".assistant"));
     const rt = root.querySelector(".robots-title");
+    const rq = s.filter.robots;
+    root.querySelector(".robots .list-filter").sync();
+    const hit = (r) => !rq.trim() || matches(rq, robotHay(r));
+    const nShown = W.robots.filter(hit).length;
     rt.innerHTML = "";
-    rt.append(el("span", "", s.group.size ? `Robots · group of ${s.group.size}` : "Robots"));
+    rt.append(el("span", "", (s.group.size ? `Robots · group of ${s.group.size}` : "Robots") + (nShown < W.robots.length ? ` · ${nShown} of ${W.robots.length}` : "")));
     rt.append(el("span", "hint-inline muted", "⇧click to group"));
+    let none = root.querySelector(".robots .empty-note");
+    if (!none) root.querySelector(".robots .list-filter").after((none = el("div", "empty-note")));
+    none.hidden = nShown > 0;
+    none.textContent = `No robot matches "${rq.trim()}".`;
     for (const r of W.robots) {
       const c = cards.get(r.id);
+      c.hidden = !hit(r);
+      if (c.hidden) continue;
       const st = GCS.map.statusOf(r);
       c.classList.toggle("selected", s.selected === r.id);
       c.classList.toggle("grouped", s.group.has(r.id));
@@ -758,5 +893,7 @@
     keyGlyph,
     padGlyph,
     bindingGlyph,
+    commandCard,
+    mapFocus,
   };
 })();

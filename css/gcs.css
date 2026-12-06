@@ -427,7 +427,7 @@ body[data-theme="day"] .maplibregl-ctrl-icon {
   top: 10px;
   left: 10px;
   bottom: 10px;
-  width: 270px;
+  width: 300px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -487,6 +487,13 @@ body[data-mode="remote"] #roster {
   display: flex;
   align-items: baseline;
   gap: 6px;
+}
+/* Full paths (sim/cam-harbour) break at the hyphen otherwise: clip instead. */
+.card .row1 .name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .card .num {
   font: 10px var(--mono);
@@ -1697,4 +1704,146 @@ body[data-mode="remote"] #dataview {
 }
 .new-task.wide {
   grid-column: 1 / -1;
+}
+
+/* ---- History and assistant tabs (js/ui.js, js/assistant.js) --------------- */
+
+#roster .history {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#roster .assistant {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-height: 0;
+}
+#roster :is(.history, .assistant)[hidden] {
+  display: none;
+}
+.history-card .row1 > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.history-card .chip-add {
+  margin-top: 4px;
+}
+.chat {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px;
+}
+.msg {
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+.msg.ai {
+  align-self: flex-start;
+  background: var(--k-161c22);
+  border: 1px solid var(--border);
+}
+.msg.me {
+  align-self: flex-end;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  border: 1px solid var(--accent);
+}
+.msg.thinking {
+  color: var(--muted);
+}
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 6px 8px;
+  color: var(--text);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.chat-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.chat-form button {
+  font: inherit;
+  padding: 6px 12px;
+  color: var(--text);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
+}
+/* Five tabs don't fit 270 px on one line: let them wrap. */
+.roster-tabs {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.roster-tab {
+  flex: 1 0 auto;
+}
+.chat .history-card {
+  align-self: stretch;
+  flex: none;
+}
+.chat-examples {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 6px;
+  color: var(--muted);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+
+/* Filter box at the top of the Robots and Tasks lists. */
+.list-filter {
+  position: relative;
+  margin: 2px 0 8px;
+}
+.list-filter input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 26px 5px 8px;
+  color: var(--text);
+  background: var(--panel-solid);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+.list-filter input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.list-filter-x {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.list-filter-x:hover {
+  color: var(--text);
 }
