@@ -44,9 +44,11 @@
     layersOpen: false,
     // Dev: which HUD design the camera view draws (classic | pins).
     hudStyle: localStorage.getItem("gcs-hud") ?? "pins",
-    // Dev: visual style (gcs | openbridge). ?look=openbridge in the URL sets it.
+    // OpenBridge palette (day | bright | dusk | night); ?palette= in the URL sets it.
     palette: new URLSearchParams(location.search).get("palette") ?? localStorage.getItem("gcs-palette") ?? "dusk",
-    look: new URLSearchParams(location.search).get("look") ?? localStorage.getItem("gcs-look") ?? "gcs",
+    // OpenBridge is the default; only a choice made with the Dev toggle is
+    // remembered (gcs-style: the old gcs-look key was saved on every load).
+    look: new URLSearchParams(location.search).get("look") ?? localStorage.getItem("gcs-style") ?? "openbridge",
     peek: null,
     follow: null,
     precision: false,
@@ -748,12 +750,12 @@
   }
   // Visual style, for comparing designs: the mockup's own, or OpenBridge's
   // (css/openbridge.css). Colours and theme logic are unchanged underneath.
-  function setLook(l) {
+  function setLook(l, { remember = true } = {}) {
     state.look = l;
-    localStorage.setItem("gcs-look", l);
+    if (remember) localStorage.setItem("gcs-style", l);
     document.body.dataset.look = l;
   }
-  setLook(state.look);
+  setLook(state.look, { remember: false });
 
   // ---- Frame loop --------------------------------------------------------------------
 

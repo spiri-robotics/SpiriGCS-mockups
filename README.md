@@ -212,8 +212,9 @@ Overpass if the cache is deleted).
 
 ## OpenBridge style
 
-"Dev: style → OpenBridge" in the palette (or `?look=openbridge` in the URL;
-`?theme=dark` or `?theme=day` sets the theme) restyles the UI with
+The UI is styled with OpenBridge by default ("Dev: style → SpiriGCS
+mockup" in the palette, or `?look=gcs` in the URL, goes back to the
+mockup's original style; `?theme=dark` or `?theme=day` sets the theme). It restyles the UI with
 [OpenBridge](https://www.openbridge.no/), the open maritime design system,
 to see how the GCS would look in it. [css/openbridge.css](css/openbridge.css)
 maps the mockup's colours onto OpenBridge's tokens: our day theme uses its
