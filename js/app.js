@@ -29,7 +29,7 @@
     observing: false,
     camOnly: false, // remoting a drone gives its camera; flying it is a second step
     modality: "kbm",
-    theme: localStorage.getItem("gcs-theme") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "day" : "dark"),
+    theme: new URLSearchParams(location.search).get("theme") ?? { day: "day", bright: "day", dusk: "dark", night: "dark" }[new URLSearchParams(location.search).get("palette")] ?? localStorage.getItem("gcs-theme") ?? (matchMedia("(prefers-color-scheme: light)").matches ? "day" : "dark"),
     me: "OP-1",
     showRoster: true,
     rosterTab: "robots", // robots | areas
@@ -42,6 +42,9 @@
     layersOpen: false,
     // Dev: which HUD design the camera view draws (classic | pins).
     hudStyle: localStorage.getItem("gcs-hud") ?? "pins",
+    // Dev: visual style (gcs | openbridge). ?look=openbridge in the URL sets it.
+    palette: new URLSearchParams(location.search).get("palette") ?? localStorage.getItem("gcs-palette") ?? "dusk",
+    look: new URLSearchParams(location.search).get("look") ?? localStorage.getItem("gcs-look") ?? "gcs",
     peek: null,
     follow: null,
     precision: false,
@@ -723,11 +726,31 @@
     state.theme = t;
     localStorage.setItem("gcs-theme", t);
     document.body.dataset.theme = t;
+    // OpenBridge has four palettes; ours map onto them: day is day or
+    // bright, dark is dusk or night. The brilliance menu picks within that.
+    const light = state.palette === "day" || state.palette === "bright";
+    if (light !== (t === "day")) state.palette = t === "day" ? "day" : "dusk";
+    localStorage.setItem("gcs-palette", state.palette);
+    document.documentElement.dataset.obcTheme = state.palette;
     main.setTheme(t);
     mini.setTheme(t);
     if (GCS.app) GCS.ui.update();
   }
   setTheme(state.theme);
+
+  // An OpenBridge palette (day | bright | dusk | night), from its brilliance menu.
+  function setPalette(p) {
+    state.palette = p;
+    setTheme(p === "day" || p === "bright" ? "day" : "dark");
+  }
+  // Visual style, for comparing designs: the mockup's own, or OpenBridge's
+  // (css/openbridge.css). Colours and theme logic are unchanged underneath.
+  function setLook(l) {
+    state.look = l;
+    localStorage.setItem("gcs-look", l);
+    document.body.dataset.look = l;
+  }
+  setLook(state.look);
 
   // ---- Frame loop --------------------------------------------------------------------
 
@@ -895,6 +918,8 @@
     toggleLayer,
     setBase,
     setTheme,
+    setLook,
+    setPalette,
     enterRemote,
     exitRemote,
     takeControls,

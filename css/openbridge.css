@@ -1,0 +1,457 @@
+/* OpenBridge style ("Dev: style → OpenBridge", or ?look=openbridge).
+
+   Restyles the mockup with the OpenBridge maritime design system
+   (openbridge.no): its colour tokens, Noto Sans, its button and selection
+   look, and its alert colours. The tokens (--container-global-color and so
+   on) come from @oicl/openbridge-webcomponents/dist/openbridge.css and follow
+   <html data-obc-theme>, which app.js sets: our day theme is OpenBridge
+   "day", our dark theme is OpenBridge "dusk".
+
+   This file only maps the mockup's own variables onto OpenBridge tokens and
+   reshapes a few components; layout and behaviour are untouched. Robot
+   colours, the map and the camera HUD keep the mockup's colours. */
+
+/* ---- Colours: mockup variables -> OpenBridge tokens ---------------------- */
+
+/* Declared on body and again on the panels drawn over camera video, because
+   those get the dusk palette even in daylight (see further down). */
+body[data-look="openbridge"][data-theme],
+body[data-look="openbridge"][data-theme] :is(#remote-banner, #hopbar, #pip, #hud, #minimap) {
+  --bg: var(--container-backdrop-color);
+  --panel: var(--container-global-color);
+  --panel-solid: var(--container-global-color);
+  --border: var(--normal-enabled-border-color);
+  --text: var(--element-active-color);
+  --fg-strong: var(--element-active-color);
+  --muted: var(--element-neutral-color);
+  --accent: var(--instrument-enhanced-secondary-color);
+  --ok: var(--alert-running-color);
+  --warn: var(--alert-warning-text-color);
+  --crit: var(--alert-alarm-color);
+  --mono: "Noto Sans", sans-serif;
+  font-family: "Noto Sans", sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+
+  /* Surfaces: rows and cards are OpenBridge "normal" elements on a "global"
+     container; hover is its hover tone. */
+  --k-161c22: var(--normal-enabled-background-color);
+  --k-1b232a: var(--normal-hover-background-color);
+  --k-1d252c: var(--normal-hover-background-color);
+  --k-1b2229: var(--normal-enabled-background-color);
+  --k-1d242b: var(--container-section-color);
+  --k-1f262d: var(--normal-enabled-background-color);
+  --k-15191d: var(--normal-enabled-background-color);
+  --k-2a323a: var(--normal-enabled-background-color);
+  --k-12171c: var(--container-global-color);
+  --k-0f1317: var(--container-section-color);
+  --k-0d1216: var(--container-section-color);
+  --k-1d2b38: var(--selected-enabled-background-color);
+  --k-141a20: var(--container-global-color);
+  --k-rgba-20-26-32-0-85: var(--container-global-color);
+  --k-rgba-20-26-32-0-95: var(--container-global-color);
+  --k-rgba-14-18-22-0-75: var(--container-global-color);
+  --k-rgba-14-18-22-0-7: var(--container-global-color);
+  --k-0f2a3a: var(--container-global-color);
+  --k-d6f1ff: var(--element-active-color);
+  --k-2a1517: var(--alert-alarm-container-background-color);
+  --k-2a3138: var(--border-divider-color);
+  --k-333c45: var(--normal-enabled-border-color);
+  --k-36404a: var(--border-outline-color);
+  --k-44505c: var(--normal-enabled-border-color);
+  --k-5a6672: var(--normal-enabled-border-color);
+  --k-rgba-255-255-255-0-35: var(--normal-enabled-border-color);
+  --k-rgba-255-255-255-0-6: var(--element-neutral-color);
+
+  /* Text tones. */
+  --k-cfd6dc: var(--element-active-color);
+  --k-c3cbd2: var(--element-active-color);
+  --k-e6edf3: var(--element-active-color);
+  --k-5d6873: var(--element-inactive-color);
+  --k-77818b: var(--element-disabled-color);
+  --k-ff9a9a: var(--alert-alarm-color);
+  --k-a9d8ff: var(--instrument-enhanced-secondary-color);
+  --k-3ee0e0: var(--instrument-enhanced-secondary-color);
+
+  /* Tasks: OpenBridge has no task green, so tasks are plain normal cards
+     marked with its "running" green. */
+  --k-12201c: var(--normal-enabled-background-color);
+  --k-162924: var(--normal-hover-background-color);
+  --k-173029: var(--normal-hover-background-color);
+  --k-23453b: var(--normal-enabled-border-color);
+  --k-7cf0c0: var(--alert-running-color);
+  --k-a8e8d0: var(--element-neutral-color);
+
+  /* Info alerts and detections: OpenBridge caution yellow. */
+  --k-ffe14d: var(--alert-caution-color);
+}
+
+/* Panels over the live camera picture: OpenBridge dusk, whatever the theme,
+   as the mockup keeps them dark. These are dusk's token values. */
+body[data-look="openbridge"][data-theme="day"] :is(#remote-banner, #hopbar, #pip, #hud, #minimap) {
+  --container-backdrop-color: rgb(15, 15, 15);
+  --container-global-color: rgb(46, 46, 46);
+  --container-section-color: rgb(38, 38, 38);
+  --element-active-color: rgb(233, 233, 233);
+  --element-neutral-color: rgb(176, 176, 176);
+  --element-inactive-color: rgb(140, 140, 140);
+  --element-disabled-color: rgb(80, 80, 80);
+  --border-outline-color: rgb(55, 55, 55);
+  --border-divider-color: rgb(67, 67, 67);
+  --normal-enabled-background-color: rgb(67, 67, 67);
+  --normal-enabled-border-color: rgb(80, 80, 80);
+  --normal-hover-background-color: rgb(80, 80, 80);
+  --selected-enabled-background-color: rgb(82, 113, 154);
+  --instrument-enhanced-secondary-color: rgb(132, 179, 239);
+  --alert-running-color: rgb(25, 129, 0);
+  --alert-warning-text-color: rgb(255, 150, 61);
+  --alert-alarm-color: rgb(225, 0, 14);
+  --alert-alarm-container-background-color: rgb(98, 0, 0);
+  --alert-caution-color: rgb(255, 204, 22);
+}
+
+/* ---- Frame: top bar 48 px, OpenBridge's regular touch target ------------- */
+
+body[data-look="openbridge"] {
+  grid-template-rows: 48px 1fr 40px;
+  font-size: 14px;
+}
+body[data-look="openbridge"] #topbar {
+  gap: 12px;
+  padding: 0 8px 0 16px;
+  background: var(--container-global-color);
+  border-bottom: none;
+  box-shadow: 0 1px 2px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] .brand {
+  font-size: 16px;
+  font-weight: 400;
+}
+body[data-look="openbridge"] .brand b {
+  color: inherit;
+  font-weight: 600;
+}
+body[data-look="openbridge"] .brand .mock {
+  border-radius: 4px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+body[data-look="openbridge"] #clock {
+  font-size: 16px;
+  color: var(--element-active-color);
+}
+body[data-look="openbridge"] #alert-count {
+  font-size: 13px;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+body[data-look="openbridge"] #alert-count.warn {
+  color: var(--on-warning-active-color);
+  background: var(--warning-enabled-background-color);
+}
+body[data-look="openbridge"] #alert-count.crit {
+  color: var(--on-alarm-active-color);
+  background: var(--alarm-enabled-background-color);
+}
+body[data-look="openbridge"] .op {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+body[data-look="openbridge"] .mode-chip {
+  font-size: 12px;
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+body[data-look="openbridge"] #hints {
+  background: var(--container-global-color);
+  border-top: 1px solid var(--border-divider-color);
+}
+
+/* ---- Buttons: OpenBridge "normal" (white, 1 px border, 6 px corners,
+   32 px visual height) ----------------------------------------------------- */
+
+body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-bar button, .op-card .card-data) {
+  min-height: 32px;
+  padding: 4px 12px;
+  color: var(--on-normal-active-color);
+  background: var(--normal-enabled-background-color);
+  border: 1px solid var(--normal-enabled-border-color);
+  border-radius: 6px;
+  font-size: 13px;
+}
+body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-bar button, .op-card .card-data):hover:not(:disabled) {
+  background: var(--normal-hover-background-color);
+  border-color: var(--normal-enabled-border-color);
+  color: var(--on-normal-active-color);
+}
+body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-bar button):focus-visible {
+  outline: 2px solid var(--border-focus-color);
+  outline-offset: 1px;
+}
+body[data-look="openbridge"] .op-card .card-data {
+  min-height: 24px;
+  padding: 0 8px;
+}
+body[data-look="openbridge"] .layers-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
+/* The one action that matters: OpenBridge "raised" (filled). */
+body[data-look="openbridge"] .dv-bar button.primary {
+  color: var(--on-raised-active-color);
+  background: var(--raised-enabled-background-color);
+  border-color: var(--raised-enabled-background-color);
+}
+body[data-look="openbridge"] .dv-bar button.primary:hover:not(:disabled) {
+  color: var(--on-raised-active-color);
+  background: var(--raised-hover-background-color);
+}
+body[data-look="openbridge"] .layers-btn.on {
+  color: var(--on-selected-active-color);
+  background: var(--selected-enabled-background-color);
+  border-color: var(--selected-enabled-border-color);
+}
+
+/* ---- Panels: global containers, no outline, a soft shadow, 8 px corners -- */
+
+body[data-look="openbridge"] :is(#roster, #alerts, .layers-box, #dataview) {
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] :is(.pal, .help-box) {
+  border: none;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] .maplibregl-ctrl-group {
+  border-radius: 6px;
+  box-shadow: 0 2px 8px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] .panel-title,
+body[data-look="openbridge"] .pal-header {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+body[data-look="openbridge"] .help-box h3 {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--element-active-color);
+}
+
+/* ---- Selection: OpenBridge's solid blue "selected" fill ------------------ */
+
+body[data-look="openbridge"] :is(.card.selected, .op-card.selected, .pal-row.sel, .roster-tab.on, .pal-tabs .tab.on) {
+  --text: var(--on-selected-active-color);
+  --fg-strong: var(--on-selected-active-color);
+  --muted: var(--on-selected-active-color);
+  --k-a8e8d0: var(--on-selected-active-color);
+  --k-cfd6dc: var(--on-selected-active-color);
+  color: var(--on-selected-active-color);
+  background: var(--selected-enabled-background-color);
+  border-color: var(--selected-enabled-border-color);
+  box-shadow: none;
+}
+body[data-look="openbridge"] .card,
+body[data-look="openbridge"] .op-card {
+  border: 1px solid var(--normal-enabled-border-color);
+  border-left-width: 4px;
+  border-radius: 6px;
+  padding: 8px;
+}
+body[data-look="openbridge"] .card {
+  border-left-color: var(--c);
+}
+body[data-look="openbridge"] .op-card {
+  border-left-color: var(--alert-running-color);
+}
+body[data-look="openbridge"] .op-card.uncovered {
+  border-left-color: var(--warning-enabled-background-color);
+}
+body[data-look="openbridge"] .card.selected {
+  border-left-color: var(--c);
+}
+body[data-look="openbridge"] .roster-tab {
+  min-height: 32px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+body[data-look="openbridge"] .pal-tabs .tab {
+  min-height: 32px;
+  border-radius: 6px;
+}
+body[data-look="openbridge"] .pal-row {
+  min-height: 40px;
+}
+body[data-look="openbridge"] .pal-row .tick.on {
+  background: var(--selected-enabled-background-color);
+  border-color: var(--selected-enabled-background-color);
+  color: var(--on-selected-active-color);
+}
+body[data-look="openbridge"] .roster-tab .count.bad {
+  color: var(--on-warning-active-color);
+  background: var(--warning-enabled-background-color);
+}
+
+/* ---- Alerts: OpenBridge alert colours and its 4 px alert frame ----------- */
+
+body[data-look="openbridge"] .alert {
+  border-left-width: 4px;
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 4px;
+}
+body[data-look="openbridge"] .alert.crit {
+  border-left-color: var(--alert-alarm-color);
+  background: var(--alert-alarm-container-background-color);
+}
+body[data-look="openbridge"] .alert.warn {
+  border-left-color: var(--alert-warning-color);
+  background: var(--alert-warning-container-background-color);
+}
+body[data-look="openbridge"] .alert.info {
+  border-left-color: var(--alert-caution-color);
+}
+body[data-look="openbridge"] .alert.focus {
+  outline: 2px solid var(--border-focus-color);
+}
+body[data-look="openbridge"] .toast {
+  border-radius: 8px;
+  border-left-width: 4px;
+  box-shadow: 0 4px 16px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] .toast.crit {
+  border-color: var(--alert-alarm-color);
+  background: var(--alert-alarm-container-background-color);
+}
+body[data-look="openbridge"] .toast.warn {
+  border-color: var(--alert-warning-color);
+}
+body[data-look="openbridge"] .toast.ok {
+  border-color: var(--alert-running-color);
+}
+
+/* ---- Small things -------------------------------------------------------- */
+
+body[data-look="openbridge"] :is(.role, .chip, .chip-add) {
+  border-radius: 4px;
+}
+body[data-look="openbridge"] kbd {
+  border-radius: 4px;
+  border-bottom-width: 1px;
+}
+
+/* The YAML editor needs a real monospace font to line up. */
+body[data-look="openbridge"] #dataview {
+  --mono: ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, monospace;
+}
+
+/* The roster is narrow: keep its text at the mockup's size. */
+body[data-look="openbridge"] #roster {
+  font-size: 13px;
+}
+body[data-look="openbridge"] .roster-tab {
+  font-size: 12px;
+  padding: 4px;
+}
+body[data-look="openbridge"] .roster-tab.on .count:not(.bad) {
+  color: var(--on-selected-active-color);
+  background: color-mix(in srgb, var(--on-selected-active-color) 20%, transparent);
+}
+body[data-look="openbridge"] .card .row1 > b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+body[data-look="openbridge"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--normal-enabled-border-color) transparent;
+}
+
+/* ---- OpenBridge app shell (js/openbridge.js) ------------------------------ */
+
+#ob-topbar,
+.ob-flyout,
+#ob-veil {
+  display: none;
+}
+body[data-look="openbridge"] {
+  grid-template-rows: auto 1fr 40px;
+}
+body[data-look="openbridge"] #topbar {
+  padding: 0;
+  box-shadow: none;
+  background: none;
+}
+body[data-look="openbridge"] #topbar > :not(#ob-topbar) {
+  display: none;
+}
+body[data-look="openbridge"] #ob-topbar {
+  display: block;
+  flex: 1;
+}
+/* Alerts live behind the top bar's alert button, as in OpenBridge. */
+body[data-look="openbridge"] #alerts {
+  display: none;
+}
+body[data-look="openbridge"] .ob-flyout:not([hidden]) {
+  display: block;
+  position: absolute;
+  z-index: 35;
+}
+body[data-look="openbridge"] .ob-nav {
+  top: 0;
+  left: 0;
+  bottom: 0;
+}
+body[data-look="openbridge"] .ob-alerts {
+  top: 4px;
+  right: 120px;
+  width: 420px;
+  max-height: calc(100% - 8px);
+}
+body[data-look="openbridge"] .ob-dim {
+  top: 4px;
+  right: 60px;
+}
+body[data-look="openbridge"] .ob-ops {
+  display: flex;
+  gap: 6px;
+  margin-left: 12px;
+  align-items: center;
+}
+body[data-look="openbridge"] .ob-clock {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 16px;
+  color: var(--element-active-color);
+}
+body[data-look="openbridge"] #ob-veil {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+  z-index: 1000;
+}
+body[data-look="openbridge"] #ob-veil[hidden] {
+  display: none;
+}
+
+/* Night: OpenBridge's night palette is dim amber on black. The map and
+   camera keep their own colours, so they're dimmed and warmed here to sit
+   with it (an approximation, not an OpenBridge rule). */
+html[data-obc-theme="night"] body[data-look="openbridge"] :is(#map, #fpv, #minimap, #pip canvas, .card .thumb) {
+  filter: brightness(0.5) sepia(0.6);
+}
+body[data-look="openbridge"] .ob-nav {
+  box-shadow: 2px 0 12px var(--shadow-flat-color);
+}

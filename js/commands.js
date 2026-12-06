@@ -1063,6 +1063,21 @@
   });
 
   define({
+    id: "dev.look",
+    group: "Dev",
+    icon: "⚙",
+    title: () => `Dev: style → ${S().look === "openbridge" ? "SpiriGCS mockup" : "OpenBridge"}`,
+    desc: () =>
+      S().look === "openbridge"
+        ? "Now: OpenBridge (the maritime design system's colours, type and components). Back to the mockup's own style."
+        : "Restyle the UI with the OpenBridge maritime design system: its day and dusk palettes, Noto Sans, its buttons, selection and alert colours",
+    run: () => {
+      app().setLook(S().look === "openbridge" ? "gcs" : "openbridge");
+      return `Style: ${S().look === "openbridge" ? "OpenBridge" : "SpiriGCS mockup"}`;
+    },
+  });
+
+  define({
     id: "dev.traffic",
     group: "Dev",
     icon: "⚙",
