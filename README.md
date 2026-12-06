@@ -198,13 +198,17 @@ edge, and a 48 px top bar. The map, robot colours and camera HUD are unchanged.
 It also lays the app out as an OpenBridge app, using OpenBridge's own web
 components ([js/openbridge.js](js/openbridge.js)):
 
-- **Top bar** (`obc-top-bar`): menu button, app icon and title, page name
-  (Robots, Tasks, Points, or "Camera · mu-3" when remoting), a Commands
-  button for the palette, the operators, the alert button, dimming, user
-  and the mission clock.
-- **Navigation menu** (`obc-navigation-menu`) as a flyout from the menu
-  button: Robots, Tasks, Points, Map layers, Alerts; Commands, Controls,
-  controller hints and the style switch in its footer.
+- **Top bar** (`obc-top-bar`): menu button, app icon and title, a Commands
+  button for the palette (with its binding), the operators, which input the
+  hints follow, the alert button, dimming, user and the mission clock. No
+  page name: it's one page, and a name that changed with the panel shifted
+  the whole bar.
+- **Rail and one panel**: an icon-only navigation menu down the left
+  (Robots, Tasks, Points, Map layers; Controls) opens the roster's panels
+  docked beside it, in place of the tab row. Clicking the open panel's
+  icon closes it. Dragging a robot card over an icon opens that panel.
+- **Menu** (the ☰ button): Alerts, Commands, Controls, controller hints and
+  the style switch.
 - **Alerts** move behind the top bar's **alert button** (count, colour of
   the worst unacknowledged alert, flashing for alarms and warnings) and open
   OpenBridge's **alert menu** (Unacked / Active tabs, ACK per alert, ACK
@@ -220,10 +224,17 @@ The tokens and components come from `@oicl/openbridge-webcomponents`, pinned
 to **1.0.1**, the last Apache-2.0 release. From 2.0.0 each release is
 AGPL-3.0 for its first 180 days and Apache-2.0 after that.
 
-Not yet OpenBridge: the roster, task cards, palette, data view, hint bar and
-map controls are the mockup's own, restyled; controls are mostly under its
-48 px touch target; the robot colours, map and HUD don't follow the
-palettes (most visible in night).
+In the panels, colour is kept for meaning, as OpenBridge asks: cards and
+robot chips are neutral, a robot's colour is a small number badge or dot,
+the only coloured card edge is an unstaffed task (warning), task kinds are
+OpenBridge icons, a selected card's contents all turn white, nothing is
+under 12 px, and the panel is 320 px wide to fit. `?panel=robots|tasks|points`
+opens a panel.
+
+Not yet OpenBridge: the palette, data view, hint bar and map controls are
+the mockup's own, restyled; chips and many controls are still under its
+48 px touch target; the map and HUD keep the mockup's colours, including the
+green tasks (most visible in night). The YAML colours stay as they are.
 
 ## The design ideas being tested
 

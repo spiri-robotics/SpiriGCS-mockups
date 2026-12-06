@@ -103,7 +103,7 @@
     areasKey = key;
     sec.innerHTML = "";
     const C = GCS.commands;
-    // New task: draw it, then pick its UAVs (or use the group, if there is one).
+    // New task: draw it, then pick its robots (or use the group, if there is one).
     const head = el("div", "panel-title");
     head.append(el("span", "", s.group.size ? `New task with group of ${s.group.size}` : "New task"));
     sec.append(head);
@@ -124,7 +124,7 @@
     }
     sec.append(news);
     sec.append(el("div", "panel-title", `Running · ${W.areas.length}`));
-    if (!W.areas.length) sec.append(el("div", "empty-note", "None. Start one above: draw it on the map, then pick its UAVs."));
+    if (!W.areas.length) sec.append(el("div", "empty-note", "None. Start one above: draw it on the map, then pick its robots."));
     for (const a of W.areas) {
       const c = el("div", `op-card ${s.selectedArea === a.id ? "selected" : ""} ${a.covered ? "" : "uncovered"} ${a.paused ? "paused" : ""}`);
       const top = el("div", "row1");
@@ -155,7 +155,7 @@
         ch.append(x);
         chips.append(ch);
       }
-      const add = el("button", `chip-add ${a.robots.some((id) => W.robot(id).kind === "mu") ? "" : "urgent"}`, a.robots.length ? "+ Assign UAVs" : "+ Assign UAVs · none yet");
+      const add = el("button", `chip-add ${a.robots.some((id) => W.robot(id).kind === "mu") ? "" : "urgent"}`, a.robots.length ? "+ Assign robots" : "+ Assign robots · none yet");
       add.type = "button";
       add.title = "Choose robots for this task (or drag a robot card here)";
       add.onpointerdown = (e) => e.stopPropagation();

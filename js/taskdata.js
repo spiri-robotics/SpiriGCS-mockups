@@ -707,8 +707,13 @@ spec:
     bRevert.textContent = view.id ? "Revert" : "Cancel";
     bRevert.disabled = !!view.id && !view.dirty;
     bNew.hidden = !view.id;
-    head.textContent = view.id ? `${GCS.map.KIND_ICON[a?.kind] ?? ""} ${view.id} ${a?.name ?? ""}` : "New task from YAML";
-    head.append(bClose);
+    // Only when it changes: rebuilding it each tick made its icon flicker.
+    const title = view.id ? `${GCS.map.KIND_ICON[a?.kind] ?? ""} ${view.id} ${a?.name ?? ""}` : "New task from YAML";
+    if (head.dataset.title !== title) {
+      head.dataset.title = title;
+      head.textContent = title;
+      head.append(bClose);
+    }
     sub.textContent = view.id ? `tasks/${view.id} · ${a ? W.typeOf(a.kind) : "?"} · owned by task-server` : "will be created on the task server";
     preview();
     if (!view.id) return;

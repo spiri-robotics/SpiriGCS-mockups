@@ -171,7 +171,7 @@ body[data-look="openbridge"] #hints {
 /* ---- Buttons: OpenBridge "normal" (white, 1 px border, 6 px corners,
    32 px visual height) ----------------------------------------------------- */
 
-body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-bar button, .op-card .card-data) {
+body[data-look="openbridge"] :is(.layers-btn, .new-task, .dv-bar button, .op-card .card-data) {
   min-height: 32px;
   padding: 4px 12px;
   color: var(--on-normal-active-color);
@@ -180,12 +180,12 @@ body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-
   border-radius: 6px;
   font-size: 13px;
 }
-body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-bar button, .op-card .card-data):hover:not(:disabled) {
+body[data-look="openbridge"] :is(.layers-btn, .new-task, .dv-bar button, .op-card .card-data):hover:not(:disabled) {
   background: var(--normal-hover-background-color);
   border-color: var(--normal-enabled-border-color);
   color: var(--on-normal-active-color);
 }
-body[data-look="openbridge"] :is(#theme, #modality, .layers-btn, .new-task, .dv-bar button):focus-visible {
+body[data-look="openbridge"] :is(.layers-btn, .new-task, .dv-bar button):focus-visible {
   outline: 2px solid var(--border-focus-color);
   outline-offset: 1px;
 }
@@ -411,11 +411,21 @@ body[data-look="openbridge"] .ob-nav {
   left: 0;
   bottom: 0;
 }
+/* Its own width (an OpenBridge token), anchored under the bell. */
 body[data-look="openbridge"] .ob-alerts {
   top: 4px;
-  right: 120px;
-  width: 420px;
+  right: 8px;
+  max-width: calc(100% - 16px);
   max-height: calc(100% - 8px);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px var(--shadow-flat-color);
+}
+/* "Alert list": the mockup's own alert panel (snapshots, right-click
+   actions), on demand. */
+body[data-look="openbridge"].ob-alert-list #alerts {
+  display: block;
+  top: 8px;
+  right: 64px;
 }
 body[data-look="openbridge"] .ob-dim {
   top: 4px;
@@ -454,4 +464,224 @@ html[data-obc-theme="night"] body[data-look="openbridge"] :is(#map, #fpv, #minim
 }
 body[data-look="openbridge"] .ob-nav {
   box-shadow: 2px 0 12px var(--shadow-flat-color);
+}
+
+/* ---- Rail + one panel ------------------------------------------------------
+   An icon-only navigation menu down the left; its icons open the roster's
+   panels (Robots, Tasks, Points) docked beside it, replacing the tab row. */
+
+#ob-rail {
+  display: none;
+}
+body[data-look="openbridge"] #ob-rail {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 8;
+  box-shadow: 1px 0 4px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] #roster {
+  top: 0;
+  bottom: 0;
+  left: var(--ob-rail, 56px);
+  width: 280px;
+  border-radius: 0;
+  box-shadow: 2px 0 8px var(--shadow-flat-color);
+}
+body[data-look="openbridge"] .roster-tabs {
+  display: none;
+}
+body[data-look="openbridge"] :is(#dataview, #pip) {
+  left: calc(var(--ob-rail, 56px) + 290px);
+}
+
+/* The tab row's buttons are the rail now, but its "next panel" binding
+   stays, pinned to the bottom of the panel. */
+body[data-look="openbridge"] .roster-tabs {
+  display: flex;
+  order: 99;
+  position: sticky;
+  bottom: -8px;
+  margin: 0 -8px -8px;
+  padding: 8px;
+  justify-content: flex-end;
+  gap: 6px;
+  border-top: 1px solid var(--border-divider-color);
+  border-bottom: none;
+  background: var(--container-global-color);
+  font-size: 12px;
+  color: var(--muted);
+}
+body[data-look="openbridge"] .roster-tabs::before {
+  content: "Next panel";
+}
+body[data-look="openbridge"] .roster-tabs > .roster-tab {
+  display: none;
+}
+body[data-look="openbridge"] .ob-key {
+  margin-left: 8px;
+}
+body[data-look="openbridge"] .ob-modality {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+/* ---- Colour for meaning only ---------------------------------------------
+   Cards and chips are neutral. A robot's identity colour is a small number
+   badge, not a fill or an edge; a status colour (an unstaffed task) is the
+   only coloured edge. Task kinds are OpenBridge icons in the neutral tone. */
+
+body[data-look="openbridge"][data-theme] {
+  --k-7cf0c0: var(--element-neutral-color);
+  --k-ff7ad9: var(--element-neutral-color);
+  --k-ffd84a: var(--element-neutral-color);
+}
+body[data-look="openbridge"] :is(.card, .op-card, .op-card.mark-card) {
+  border: 1px solid var(--normal-enabled-border-color);
+  border-left-width: 1px;
+  border-left-color: var(--normal-enabled-border-color);
+}
+body[data-look="openbridge"] .op-card.uncovered {
+  border-left: 4px solid var(--warning-enabled-background-color);
+}
+body[data-look="openbridge"] .card .num {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  text-align: center;
+  font-weight: 600;
+  color: #000;
+  background: var(--c);
+}
+body[data-look="openbridge"] .ob-icon {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+  color: var(--element-neutral-color);
+}
+body[data-look="openbridge"] .op-card .kind,
+body[data-look="openbridge"] .new-task .kind {
+  width: 20px;
+  display: inline-flex;
+  color: var(--element-neutral-color);
+}
+
+/* Robot chips: neutral, the robot's colour as a dot, and a larger "×". */
+body[data-look="openbridge"] .role,
+body[data-look="openbridge"] .role:is(.station, .camera, .relief) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 2px 0 8px;
+  font-size: 12px;
+  color: var(--element-active-color);
+  background: var(--normal-enabled-background-color);
+  border: 1px solid var(--normal-enabled-border-color);
+}
+body[data-look="openbridge"] .role.relief {
+  border-style: dashed;
+}
+body[data-look="openbridge"] .role::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+  flex: none;
+}
+body[data-look="openbridge"] .chip-x {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  border-radius: 4px;
+  opacity: 0.7;
+}
+body[data-look="openbridge"] .chip-x .ob-icon {
+  width: 16px;
+  height: 16px;
+  color: inherit;
+}
+body[data-look="openbridge"] .chip-x:hover {
+  opacity: 1;
+  color: var(--element-active-color);
+  background: var(--normal-hover-background-color);
+}
+body[data-look="openbridge"] .chip-add {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--element-neutral-color);
+  border-color: var(--normal-enabled-border-color);
+}
+body[data-look="openbridge"] .chip-add:hover {
+  color: var(--element-active-color);
+  background: var(--normal-hover-background-color);
+}
+body[data-look="openbridge"] .chip-add.urgent {
+  color: var(--alert-warning-text-color);
+  border: 1px solid var(--warning-enabled-background-color);
+}
+
+/* Selected: everything in the card takes the selected text colour. */
+body[data-look="openbridge"] :is(.card, .op-card).selected :is(.role, .chip-add, .ob-icon, .kind, .card-data) {
+  color: var(--on-selected-active-color);
+  background: transparent;
+  border-color: color-mix(in srgb, var(--on-selected-active-color) 55%, transparent);
+}
+
+/* Icon buttons: the data view button and the data view's close. */
+body[data-look="openbridge"] .op-card .card-data {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+body[data-look="openbridge"] .dv-x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+}
+body[data-look="openbridge"] .dv-x:hover {
+  background: var(--flat-hover-background-color);
+}
+body[data-look="openbridge"] .dv-head .ob-icon {
+  margin-right: 4px;
+}
+
+/* No text under OpenBridge's smallest size, 12 px. */
+body[data-look="openbridge"] :is(.card .num, .card .mode, .card .row3, .card .task, .op-card .keep, .op-card .status, .dv-sub, .dv-note, .panel-title .muted, .roster-tab .count, .pal-header, .pal-row .d, .alert .age, .empty-note, kbd, .glyph.mouse, .pad, .hint, .new-task) {
+  font-size: 12px;
+}
+
+/* Room for 12 px text and 32 px controls: a wider panel, as OpenBridge's
+   own side panels are (320 px). */
+body[data-look="openbridge"] #roster {
+  width: 320px;
+}
+body[data-look="openbridge"] :is(#dataview, #pip) {
+  left: calc(var(--ob-rail, 56px) + 330px);
+}
+body[data-look="openbridge"] :is(.card, .op-card) .row1 {
+  align-items: center;
+}
+body[data-look="openbridge"] .role,
+body[data-look="openbridge"] .role:is(.station, .camera, .relief) {
+  min-height: 24px;
+  padding-left: 6px;
+}
+body[data-look="openbridge"] .chip-x {
+  width: 22px;
+  height: 22px;
+}
+body[data-look="openbridge"] .chip-add {
+  min-height: 24px;
 }

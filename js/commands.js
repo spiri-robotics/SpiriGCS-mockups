@@ -730,7 +730,7 @@
     id: "area.add",
     group: "Tasks",
     icon: "⊕",
-    title: (a) => (a.op ? `Assign ${a.robots ? names(a.robots) : "UAVs"} to ${a.op.id} ${a.op.name}` : a.robots ? `Assign ${names(a.robots)} to a task…` : "Assign UAVs to a task…"),
+    title: (a) => (a.op ? `Assign ${a.robots ? names(a.robots) : "robots"} to ${a.op.id} ${a.op.name}` : a.robots ? `Assign ${names(a.robots)} to a task…` : "Assign robots to a task…"),
     desc: "They take turns on it; a robot on another task moves over",
     modes: ["overview"],
     needs: ["op", "robots"],
