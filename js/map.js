@@ -94,6 +94,22 @@
   const B = W.bounds;
   const land = polygon([[B.x0, B.y0], [B.x1, B.y0], [B.x1, B.y1], [B.x0, B.y1]], { kind: "land" });
   const ground = fc([land, ...W.ground.map((g) => polygon(g.pts, { kind: g.kind }))]);
+  // Roads and water run on past the edge of the map data: a mask over
+  // everything outside it, so the edge is clean.
+  const FAR = 20000;
+  const beyond = fc([
+    {
+      type: "Feature",
+      properties: {},
+      geometry: {
+        type: "Polygon",
+        coordinates: [
+          ring([[B.x0 - FAR, B.y0 - FAR], [B.x1 + FAR, B.y0 - FAR], [B.x1 + FAR, B.y1 + FAR], [B.x0 - FAR, B.y1 + FAR]]),
+          ring([[B.x0, B.y0], [B.x0, B.y1], [B.x1, B.y1], [B.x1, B.y0]]),
+        ],
+      },
+    },
+  ]);
   // The hill's surfaces, one multipolygon of triangles per kind; MapLibre
   // drapes them on the terrain.
   const hill = fc(
@@ -167,6 +183,7 @@
           attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
         },
         ground: { type: "geojson", data: ground },
+        beyond: { type: "geojson", data: beyond },
         hill: { type: "geojson", data: hill },
         dem: DEM,
         shade: { ...DEM },
@@ -184,6 +201,7 @@
         { id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
         { id: "ground", type: "fill", source: "ground", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
         { id: "hill", type: "fill", source: "hill", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
+        { id: "beyond", type: "fill", source: "beyond", paint: { "fill-color": UNMAPPED, "fill-antialias": false } },
         {
           id: "hillshade",
           type: "hillshade",
@@ -922,6 +940,8 @@
         map.setLayoutProperty("satellite", "visibility", sat ? "visible" : "none");
         map.setPaintProperty("ground", "fill-opacity", sat ? 0.15 : 1);
         map.setPaintProperty("hill", "fill-opacity", sat ? 0.15 : 1);
+        // Satellite imagery carries on past the edge; don't mask it.
+        map.setLayoutProperty("beyond", "visibility", sat ? "none" : "visible");
       },
       setTheme(t) {
         theme = t;
