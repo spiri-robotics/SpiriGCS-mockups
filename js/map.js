@@ -977,8 +977,12 @@
     return g.type === "object" ? { x: p.x + 40, y: p.y + 25 } : p;
   }
 
+  // A robot's status follows its problems, not the alert list: an alert
+  // nobody has acknowledged counts only while its problem is still going
+  // on. Otherwise every robot ends up flagged for things long since over,
+  // and the flag stops meaning "look at this one".
   function statusOf(r) {
-    const unacked = W.alerts.filter((a) => a.robot === r.id && !a.acked);
+    const unacked = W.alerts.filter((a) => a.robot === r.id && !a.acked && W.alertActive(a));
     if (unacked.some((a) => a.level === "crit") || r.battery < 15) return "crit";
     if (unacked.some((a) => a.level === "warn") || r.battery < 25 || r.link < 45) return "warn";
     return "ok";
