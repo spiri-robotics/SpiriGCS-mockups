@@ -156,8 +156,8 @@ One page, two modes, about a minute of scripted activity.
   **classic** brackets and arrows. Instruments are the same in both.
 - **Two robot colour schemes** to compare (palette, "robot colours", group
   Dev): a colour per robot, as it began, or **one colour, numbered**: every
-  robot the friendly light blue, with its number from the Robots list in a
-  small badge by its arrow, so colour only ever means status (white outline
+  robot the friendly light blue, with its number from the Robots list
+  written on its arrow (a little bigger, to hold it), so colour only ever means status (white outline
   fine, orange warning, red critical). Routes, trails, footprints and list
   badges follow. Remembered between visits.
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for

@@ -776,7 +776,10 @@
       // Heading, as drawn on screen: towards a point 20 m ahead.
       const a = project(r.x + Math.sin(r.hdg) * 20, r.y + Math.cos(r.hdg) * 20);
       const ang = Math.atan2(a.x - g.x, -(a.y - g.y));
-      const size = mini ? 7 : 10;
+      // Numbered arrows are bigger, to hold the number.
+      const numbered = !mini && W.colorScheme === "one";
+      const landed = r.kind === "mu" && r.alt < 0.2;
+      const size = mini ? 7 : numbered ? 14 : 10;
       if (sel && !mini) {
         const pulse = 0.5 + 0.5 * Math.sin(W.t * 4);
         ctx.strokeStyle = rgb(hex(r.color), 0.5 + pulse * 0.4);
@@ -801,7 +804,7 @@
       if (r.kind === "ptz") {
         // A camera: a box with its lens towards where it looks.
         const k = size * 0.75;
-        ctx.rect(-k, -k * 0.6, 2 * k, 1.4 * k);
+        ctx.rect(-k, -k * 0.6, 2 * k, (numbered ? 1.5 : 1.4) * k);
         ctx.moveTo(-k * 0.5, -k * 0.6);
         ctx.lineTo(-k * 0.8, -k * 1.4);
         ctx.lineTo(k * 0.8, -k * 1.4);
@@ -809,11 +812,12 @@
       } else {
         ctx.moveTo(0, -size);
         ctx.lineTo(size * 0.72, size * 0.75);
-        ctx.lineTo(0, size * 0.35);
+        // A shallower notch when numbered, to leave room for it.
+        ctx.lineTo(0, size * (numbered ? 0.58 : 0.35));
         ctx.lineTo(-size * 0.72, size * 0.75);
         ctx.closePath();
       }
-      ctx.fillStyle = r.kind === "mu" && r.alt < 0.2 ? "#69717a" : r.color;
+      ctx.fillStyle = landed ? "#69717a" : r.color;
       ctx.fill();
       ctx.lineWidth = st === "ok" ? 1.5 : 2.5;
       ctx.strokeStyle = STATUS[st];
@@ -821,15 +825,19 @@
       ctx.restore();
       if (mini) return;
 
-      // One colour for all: its number (as in the Robots list) says which.
-      if (W.colorScheme === "one") {
-        const nx = top.x - 13;
-        const ny = top.y + 12;
-        ctx.fillStyle = "rgba(10,14,18,0.9)";
-        ctx.beginPath();
-        ctx.arc(nx, ny, 8, 0, Math.PI * 2);
-        ctx.fill();
-        label(ctx, String(r.num), nx, ny + 4, { size: 11, weight: 700, align: "center", font: "system-ui, sans-serif", outline: false });
+      // One colour for all: its number (as in the Robots list) says which,
+      // written on the arrow itself, upright whichever way it points.
+      if (numbered) {
+        const d = r.kind === "ptz" ? 0 : size * 0.18;
+        const n = String(r.num);
+        label(ctx, n, top.x - Math.sin(ang) * d, top.y + Math.cos(ang) * d + 4, {
+          size: n.length > 1 ? 10 : 12,
+          weight: 800,
+          align: "center",
+          font: "system-ui, sans-serif",
+          color: landed ? "#ffffff" : "#04222e",
+          outline: false,
+        });
       }
 
       // Label card, with the camera thumbnail above it.
