@@ -419,10 +419,58 @@
     Object.assign(r, saved);
     const c = document.createElement("canvas");
     c.width = c.height = SNAP * dpr();
-    c.getContext("2d").drawImage(thumbRenderer.domElement, 0, 0, c.width, c.height);
+    const ctx = c.getContext("2d");
+    ctx.drawImage(thumbRenderer.domElement, 0, 0, c.width, c.height);
+    // Something in the way (trees, a building, the hill) gives a flat square
+    // of one colour that reads as a broken picture. Say so instead.
+    if (isFlat(ctx, c.width)) drawNoView(ctx, c.width, !!d.car);
     d.snap = c.toDataURL("image/jpeg", 0.85);
     d.snapImg = new Image();
     d.snapImg.src = d.snap;
+  }
+  // Nearly one colour: the spread of brightness over a coarse grid is tiny.
+  function isFlat(ctx, size) {
+    const px = ctx.getImageData(0, 0, size, size).data;
+    const step = Math.max(1, Math.floor(size / 24));
+    let n = 0, sum = 0, sq = 0;
+    for (let y = 0; y < size; y += step) {
+      for (let x = 0; x < size; x += step) {
+        const i = (y * size + x) * 4;
+        const l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        n++;
+        sum += l;
+        sq += l * l;
+      }
+    }
+    return Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) < 6;
+  }
+  // A stand-in that can't be mistaken for camera video: a grey outline of
+  // what was detected, a dashed frame and a caption.
+  function drawNoView(ctx, size, car) {
+    const u = size / 96;
+    ctx.fillStyle = "#20262c";
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = "#5b6670";
+    ctx.lineWidth = 1.5 * u;
+    ctx.setLineDash([4 * u, 4 * u]);
+    ctx.strokeRect(3 * u, 3 * u, size - 6 * u, size - 6 * u);
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#8b96a1";
+    ctx.beginPath();
+    if (car) {
+      ctx.roundRect(20 * u, 40 * u, 56 * u, 16 * u, 4 * u);
+      ctx.roundRect(32 * u, 28 * u, 30 * u, 14 * u, 4 * u);
+      ctx.arc(34 * u, 58 * u, 6 * u, 0, Math.PI * 2);
+      ctx.arc(62 * u, 58 * u, 6 * u, 0, Math.PI * 2);
+    } else {
+      ctx.arc(48 * u, 26 * u, 9 * u, 0, Math.PI * 2);
+      ctx.roundRect(34 * u, 38 * u, 28 * u, 30 * u, 9 * u);
+    }
+    ctx.fill();
+    ctx.fillStyle = "#e9eef2";
+    ctx.font = `600 ${11 * u}px ui-sans-serif, system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("No clear view", size / 2, 86 * u);
   }
   GCS.on("detection", snapshot);
 
