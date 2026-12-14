@@ -238,8 +238,12 @@
     main.refresh();
     if (GCS.app) GCS.ui.update();
   }
+  // Labels belong to things: asking for labels shows what they label too,
+  // or the toggle would seem to do nothing.
+  const LABELS_OF = { tasklabels: ["tasks"], labels: ["drones", "cameras"], detlabels: ["people", "vehicles"] };
   function toggleLayer(id, on = !state.layers[id]) {
     state.layers[id] = on;
+    if (on) for (const dep of LABELS_OF[id] ?? []) state.layers[dep] = true;
     applyLayers();
   }
   function setBase(id) {
