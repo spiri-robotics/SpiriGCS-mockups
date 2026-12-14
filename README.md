@@ -160,9 +160,11 @@ One page, two modes, about a minute of scripted activity.
   written on its arrow (a little bigger, to hold it), so colour only ever means status (white outline
   fine, orange warning, red critical). Routes, trails and footprints
   follow, and the number box in the Robots list matches the arrow: same
-  fill, same status outline. Behind each icon is a disc in the colour of
-  its mode (pink flown by hand, green patrol or survey, blue follow, orbit
-  or a tracking camera, orange returning). Remembered between visits.
+  fill, same status outline. Tucked behind each icon (in either scheme) are
+  little dots that turn with it: one for a problem (orange warning, red
+  critical) and one in the colour of its mode (pink flown by hand, green
+  patrol or survey, blue follow, orbit or a tracking camera, orange
+  returning). Remembered between visits.
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people
@@ -337,9 +339,9 @@ green tasks (most visible in night). The YAML colours stay as they are.
   "warning"; mu-6 is pink, so is "flown by hand"), and a pink or red-edged
   friendly drone may read wrongly to people used to military map colours.
   "Dev: robot colours" tries one answer. With one colour, every route and
-  trail is the same colour too: is that a loss? And is a mode disc behind
-  every icon too much (returning is orange, and so is a warning outline),
-  or should only "flown by hand" get one?
+  trail is the same colour too: is that a loss? And is a mode dot behind
+  every icon too much (returning is orange, and so is a warning), or
+  should only "flown by hand" get one?
 
 - Should a direct command on a robot that's on a task detach it (the current
   behaviour), be refused, or ask first?

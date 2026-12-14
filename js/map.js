@@ -797,18 +797,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      // Numbered scheme: a disc behind the icon in the colour of what's
-      // flying or aiming it (the mode colours used in the list and labels:
-      // pink is someone by hand, green a patrol or survey, and so on).
-      if (numbered && !landed && MODE_COLOR[r.mode]) {
-        ctx.beginPath();
-        ctx.arc(top.x, top.y, size + 4, 0, Math.PI * 2);
-        ctx.fillStyle = rgb(hex(MODE_COLOR[r.mode]), 0.4);
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = MODE_COLOR[r.mode];
-        ctx.stroke();
-      }
       ctx.save();
       ctx.translate(top.x, top.y);
       ctx.rotate(ang);
@@ -834,6 +822,25 @@
       ctx.lineWidth = st === "ok" ? 1.5 : 2.5;
       ctx.strokeStyle = STATUS[st];
       ctx.stroke();
+      // Little dots tucked behind the icon, turning with it: one for a
+      // problem (orange warning, red critical: a low battery, say), one in
+      // the colour of its mode (pink flown by hand, green patrol or survey,
+      // blue follow, orbit or track, orange returning).
+      if (!mini) {
+        const dots = [];
+        if (st !== "ok") dots.push(STATUS[st]);
+        if (!landed && MODE_COLOR[r.mode]) dots.push(MODE_COLOR[r.mode]);
+        const back = (r.kind === "ptz" ? size * 0.75 * (numbered ? 0.9 : 0.8) : size * 0.75) + 6;
+        dots.forEach((c, i) => {
+          ctx.beginPath();
+          ctx.arc((i - (dots.length - 1) / 2) * 9, back, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = c;
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = "rgba(0,0,0,0.7)";
+          ctx.stroke();
+        });
+      }
       ctx.restore();
       if (mini) return;
 
