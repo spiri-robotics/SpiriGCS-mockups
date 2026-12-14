@@ -837,12 +837,9 @@
         ctx.strokeRect(lx - 0.5, ty - 0.5, tw + 1, th + 1);
         ly = top.y - 4;
       }
-      // Labels off (Layers): just the arrow, and a dot if something's wrong.
-      // The selected robot keeps its card.
-      if (!s.layers.labels && !sel) {
-        if (st !== "ok") dot(ctx, top.x + 14, top.y - 10, 4, STATUS[st], false);
-        return;
-      }
+      // Labels off (Layers): just the arrow; its outline already says if
+      // something's wrong. The selected robot keeps its card.
+      if (!s.layers.labels && !sel) return;
       const other = r.controller && r.controller !== s.me;
       const t1 = r.area ? `${r.name}  ${r.area}` : r.name;
       const t2 =
