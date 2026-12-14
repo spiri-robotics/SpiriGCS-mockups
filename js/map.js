@@ -533,6 +533,18 @@
           dot(ctx, p.x, p.y, 4, a.covered ? AREA : "#ffb547");
           continue;
         }
+        // Task labels off (Layers): just its icon, still clickable. The
+        // selected task keeps its badge.
+        if (!s.layers.tasklabels && !sel) {
+          ctx.fillStyle = "rgba(8,22,18,0.8)";
+          ctx.strokeStyle = a.covered ? AREA : "#ffb547";
+          ctx.lineWidth = 1;
+          ctx.fillRect(p.x - 11, p.y + 12, 22, 22);
+          ctx.strokeRect(p.x - 11, p.y + 12, 22, 22);
+          label(ctx, KIND_ICON[a.kind], p.x, p.y + 28, { size: 13, align: "center", color: AREA, outline: false });
+          areasOnScreen.push({ a, x: p.x - 11, y: p.y + 12, w: 22, h: 22 });
+          continue;
+        }
         const t1 = `${a.id} · ${a.name}`;
         const t2 = a.status;
         ctx.font = "600 11px system-ui, sans-serif";
@@ -633,7 +645,7 @@
         ctx.stroke();
         if (!mini) {
           label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
-          label(ctx, `${d.kind} · ${d.by}`, p.x + 11, p.y - 6, { size: 10, color: stale ? "#9aa" : "#ffe14d" });
+          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind} · ${d.by}`, p.x + 11, p.y - 6, { size: 10, color: stale ? "#9aa" : "#ffe14d" });
           // The snapshot, when it's the one selected.
           if (d.id === s.selectedMark && d.snapImg?.complete) {
             const S = 96;
@@ -972,6 +984,8 @@
     { id: "drones", label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
     { id: "cameras", label: "Fixed cameras", desc: "The PTZ cameras themselves" },
     { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
+    { id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
+    { id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
     { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
     { id: "people", label: "People detected", desc: "Person detections from the cameras" },
     { id: "vehicles", label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
@@ -979,6 +993,9 @@
     { id: "buildings", label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.
+  // The layers that put words and pictures on the map; "Hide all map
+  // labels" (J) switches these together.
+  const LABEL_LAYERS = ["labels", "thumbs", "tasklabels", "detlabels"];
   const BASES = [
     { id: "mock", label: "Mock world", desc: "Vector, drawn from the simulator" },
     { id: "satellite", label: "Satellite imagery", desc: "Esri World Imagery, online; the mock world lines up with it" },
@@ -1047,5 +1064,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, BASES };
+  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES };
 })();
