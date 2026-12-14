@@ -185,7 +185,7 @@ One page, two modes, about a minute of scripted activity.
   straight against the fill, inside that line. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a soft
-  chartreuse glow behind its icon (yellow was too close to detections). The mode colours were moved further apart (the
+  white glow behind its icon, the one colour that means nothing else here. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five
