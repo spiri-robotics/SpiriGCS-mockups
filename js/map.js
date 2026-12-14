@@ -645,7 +645,7 @@
         ctx.stroke();
         if (!mini) {
           label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
-          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind} · ${d.by}`, p.x + 11, p.y - 6, { size: 10, color: stale ? "#9aa" : "#ffe14d" });
+          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : "#ffe14d" });
           // The snapshot, when it's the one selected.
           if (d.id === s.selectedMark && d.snapImg?.complete) {
             const S = 96;
