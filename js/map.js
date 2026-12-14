@@ -827,13 +827,12 @@
       ctx.lineWidth = st === "ok" ? 1.5 : 2.5;
       ctx.strokeStyle = STATUS[st];
       ctx.stroke();
-      // Little dots tucked behind the icon, turning with it: one for a
-      // problem (orange warning, red critical: a low battery, say), one in
-      // the colour of its mode (pink flown by hand, green patrol or survey,
-      // blue follow, orbit or track, orange returning).
+      // A little dot tucked behind the icon, turning with it, in the colour
+      // of its mode (pink flown by hand, green patrol or survey, blue
+      // follow, orbit or track, orange returning). Problems (a low battery,
+      // say) are the outline's job, so they get no dot.
       if (!mini) {
         const dots = [];
-        if (st !== "ok") dots.push(STATUS[st]);
         if (!landed && MODE_COLOR[r.mode]) dots.push(MODE_COLOR[r.mode]);
         const back = (r.kind === "ptz" ? size * 0.75 * (numbered ? 0.9 : 0.8) : size * 0.75) + 6;
         dots.forEach((c, i) => {
