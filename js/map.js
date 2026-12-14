@@ -501,7 +501,7 @@
         // A convoy: a truck, side on (it was a box with a cross through
         // it, which read as a missing picture). A white halo keeps it clear
         // of whatever's under it.
-        const u = s2 * 1.7;
+        const u = s2 * 1.25;
         const body = () => {
           ctx.beginPath();
           ctx.roundRect(p.x - 10 * u, p.y - 6 * u, 13 * u, 9 * u, 1.5 * u); // load
@@ -517,7 +517,7 @@
         ctx.lineJoin = "round";
         ctx.strokeStyle = "#ffffff";
         ctx.fillStyle = "#ffffff";
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3;
         body();
         ctx.stroke();
         wheels(3.1);
@@ -529,7 +529,7 @@
         ctx.stroke();
         ctx.fillStyle = "#10242b";
         wheels(2.1);
-        if (!mini) label(ctx, "CONVOY", p.x + 20, p.y - 10, { size: 11, weight: 700, color: "#ffffff" });
+        if (!mini) label(ctx, "CONVOY", p.x + 15, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
       }
 
       // Alert pulses where they happened.
