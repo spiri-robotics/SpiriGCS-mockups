@@ -814,7 +814,7 @@
         ctx.closePath();
         ctx.fillStyle = rgb(hex(r.color), 0.5);
         ctx.fill();
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 0.8;
         ctx.strokeStyle = "#0b1418";
         ctx.stroke();
         ctx.beginPath();
@@ -837,7 +837,7 @@
       // even a pale colour visible.
       const oc = !landed && outlineOf(r);
       ctx.lineJoin = "round";
-      ctx.lineWidth = oc ? 5 : 1.5;
+      ctx.lineWidth = oc ? 3.75 : 0.9;
       ctx.strokeStyle = "#0b1418";
       ctx.stroke();
       if (oc) {

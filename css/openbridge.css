@@ -565,7 +565,7 @@ body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   font-weight: 800;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
-  border: 1.5px solid #0b1418;
+  border: 1px solid #0b1418;
   outline: 2.5px solid var(--m, transparent);
   outline-offset: 0;
 }
