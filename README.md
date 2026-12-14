@@ -164,10 +164,12 @@ One page, two modes, about a minute of scripted activity.
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
-- **What an icon says** (either scheme): its **outline** is the colour of
-  its mode, who or what is flying it (pink by hand, green patrol or survey,
-  blue follow, orbit or a tracking camera, orange returning, pale grey
-  holding; none when landed). A **small dot** tucked behind it, turning
+- **What an icon says** (either scheme): its **outline** is for what an
+  operator may need to act on: flown by hand, returning, or free (holding
+  with no task). A robot doing a task has none; the task's shape on the map
+  already says which. "Dev: outlines" switches to the other way to compare:
+  a colour for every mode (patrol or survey, follow, orbit or track too).
+  None when landed. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a steady white
   circle round its icon. The mode colours were moved further apart (the
@@ -355,8 +357,9 @@ green tasks (most visible in night). The YAML colours stay as they are.
   "warning"; mu-6 is pink, so is "flown by hand"), and a pink or red-edged
   friendly drone may read wrongly to people used to military map colours.
   "Dev: robot colours" tries one answer. With one colour, every route and
-  trail is the same colour too: is that a loss? Returning is orange and so is a warning dot: is
-  that a clash, now that one is an outline and the other a dot?
+  trail is the same colour too: is that a loss? Does an operator need to see at a glance whether
+  a robot is patrolling, surveying, orbiting or tracking, or only the
+  exceptions (by hand, returning, free)? "Dev: outlines" shows both.
 
 - Should a direct command on a robot that's on a task detach it (the current
   behaviour), be refused, or ask first?

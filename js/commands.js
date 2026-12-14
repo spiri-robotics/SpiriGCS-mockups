@@ -1107,6 +1107,20 @@
   });
 
   define({
+    id: "dev.outlines",
+    group: "Dev",
+    icon: "⚙",
+    title: () => `Dev: outlines → ${GCS.map.outlines.mode === "all" ? "only what needs attention" : "every mode"}`,
+    desc: () =>
+      GCS.map.outlines.mode === "all"
+        ? "Now: every mode has an outline colour. Switch to none while a robot is on a task, and a colour only for flown by hand, returning, or free."
+        : "Now: an outline only for flown by hand, returning, or free (holding with no task). Switch to a colour for every mode.",
+    run: () => {
+      GCS.map.outlines.mode = GCS.map.outlines.mode === "all" ? "exception" : "all";
+      return GCS.map.outlines.mode === "all" ? "Outlines: every mode" : "Outlines: only what needs attention";
+    },
+  });
+  define({
     id: "dev.colours",
     group: "Dev",
     icon: "⚙",

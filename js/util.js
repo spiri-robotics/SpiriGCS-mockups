@@ -93,9 +93,9 @@ GCS.on = (name, fn) => GCS.bus.addEventListener(name, (e) => fn(e.detail));
 GCS.COLOR_ROLES = [
   ["friend", "Robot icon", "Every drone and camera"],
   ["landed", "Landed drone", ""],
-  ["task", "Outline: patrol, survey", "On a task by itself"],
-  ["directed", "Outline: follow, orbit, track", "Told where to look or go"],
-  ["hold", "Outline: holding", "Loiter, take-off, a scanning camera"],
+  ["task", "Mode: patrol, survey", "Text; outline too with 'every mode' outlines"],
+  ["directed", "Mode: follow, orbit, track", "Text; outline too with 'every mode' outlines"],
+  ["hold", "Outline: free", "Holding with no task, a scanning camera"],
   ["home", "Outline: returning", "Returning, landing"],
   ["manual", "Outline: flown by hand", "Also another operator's name"],
   ["warn", "Dot: warning", "Battery under 25%, weak link"],

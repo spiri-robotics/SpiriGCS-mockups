@@ -827,9 +827,10 @@
       // The outline is who or what is flying or aiming it: the colour of
       // its mode (pink by hand, green patrol or survey, blue follow, orbit
       // or track, orange returning, pale grey holding). None when landed.
-      if (!landed && MODE_COLOR[r.mode]) {
+      const oc = !landed && outlineOf(r);
+      if (oc) {
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = MODE_COLOR[r.mode];
+        ctx.strokeStyle = oc;
         ctx.stroke();
       }
       // A little dot tucked behind the icon, turning with it, only when
@@ -1014,6 +1015,35 @@
     MANUAL: "manual",
   };
   const MODE_COLOR = new Proxy({}, { get: (_, mode) => GCS.colors[MODE_ROLE[mode]] });
+  // A robot's outline, two ways to compare ("Dev: outlines"):
+  //   "exception": nothing while it's doing a task (the task's shape on the
+  //                map already says which), and a colour only for what an
+  //                operator may need to act on: flown by hand, returning,
+  //                or free (holding with no task).
+  //   "all":       every mode has its colour.
+  let outlineMode = "exception";
+  try {
+    outlineMode = localStorage.getItem("gcs-outlines") === "all" ? "all" : "exception";
+  } catch {}
+  function outlineOf(r) {
+    const role = MODE_ROLE[r.mode];
+    if (!role || role === "landed") return null;
+    if (outlineMode === "all") return GCS.colors[role];
+    if (role === "manual" || role === "home") return GCS.colors[role];
+    if (role === "hold" && !r.area) return GCS.colors.hold;
+    return null;
+  }
+  const outlines = {
+    get mode() {
+      return outlineMode;
+    },
+    set mode(m) {
+      outlineMode = m === "all" ? "all" : "exception";
+      try {
+        localStorage.setItem("gcs-outlines", outlineMode);
+      } catch {}
+    },
+  };
   const STATUS = {
     ok: "#e9eef2",
     get warn() {
@@ -1119,5 +1149,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES };
+  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
 })();
