@@ -780,12 +780,17 @@
       const numbered = !mini && W.colorScheme === "one";
       const landed = r.kind === "mu" && r.alt < 0.2;
       const size = mini ? 7 : numbered ? 14 : 10;
+      // The selected robot: a steady circle round its icon, dots and all.
       if (sel && !mini) {
-        const pulse = 0.5 + 0.5 * Math.sin(W.t * 4);
-        ctx.strokeStyle = rgb(hex(r.color), 0.5 + pulse * 0.4);
-        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(top.x, top.y, size + 7 + pulse * 2, 0, Math.PI * 2);
+        ctx.arc(top.x, top.y, size + 8, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255,255,255,0.3)";
+        ctx.fill();
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = "rgba(0,0,0,0.55)";
+        ctx.stroke();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = "#ffffff";
         ctx.stroke();
       }
       if (!mini && s.group.has(r.id)) {
