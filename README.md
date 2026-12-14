@@ -134,8 +134,10 @@ One page, two modes, about a minute of scripted activity.
   with an end-to-end Mb/s estimate (each relay costs airtime again). All
   numbers are made up.
 - **Layers** (Alt+L, top right): base map source plus toggles for tasks,
-  routes, trails, camera footprints and thumbnails, mesh links, points, TAK
-  and 3D buildings. Each toggle is a command too (palette Map tab).
+  routes, trails, camera footprints and thumbnails, mesh links, markers,
+  people detected, vehicles detected (three separate toggles, so you can
+  look at only people or only cars), TAK and 3D buildings. Each toggle is a
+  command too (palette Map tab).
 - **Day and dark themes** (Shift+D, top bar). Day is dark-on-light for
   sunlight: near-black text, accents darkened to at least 4.5:1 on white,
   opaque panels, bolder type, a light map. Camera-view overlays stay dark.

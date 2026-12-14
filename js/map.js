@@ -509,8 +509,10 @@
       }
 
       marksOnScreen = [];
-      const selMark = !mini && s.layers.points && W.mark(s.selectedMark);
-      if (selMark) {
+      // Markers, people and vehicles each have their own layer toggle.
+      const markShown = (m) => (W.isDetection(m) ? (m.kind === "Vehicle" ? s.layers.vehicles : s.layers.people) : s.layers.markers);
+      const selMark = !mini && W.mark(s.selectedMark);
+      if (selMark && markShown(selMark)) {
         const p = P(selMark.x, selMark.y - 0);
         ctx.strokeStyle = "#ffffff";
         ctx.lineWidth = 2;
@@ -518,7 +520,8 @@
         ctx.arc(p.x, p.y - (W.isDetection(selMark) ? 0 : 8), 15, 0, Math.PI * 2);
         ctx.stroke();
       }
-      for (const d of s.layers.points ? W.detections : []) {
+      for (const d of W.detections) {
+        if (!markShown(d)) continue;
         const p = P(d.x, d.y);
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
         const stale = W.t - d.t > 20;
@@ -549,7 +552,7 @@
           }
         }
       }
-      for (const m of s.layers.points ? W.markers : []) {
+      for (const m of s.layers.markers ? W.markers : []) {
         const p = P(m.x, m.y);
         marksOnScreen.push({ m, x: p.x, y: p.y - 8 });
         ctx.fillStyle = "#ff7ad9";
@@ -936,7 +939,9 @@
     { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
     { id: "mesh", label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
-    { id: "points", label: "Markers & detections" },
+    { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
+    { id: "people", label: "People detected", desc: "Person detections from the cameras" },
+    { id: "vehicles", label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
     { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
     { id: "buildings", label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
