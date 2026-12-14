@@ -816,11 +816,18 @@
       ctx.beginPath();
       if (r.kind === "ptz") {
         // A camera: a disc with a view cone towards where it looks, as on
-        // a security plan, so it can't be taken for a drone's arrow.
+        // a security plan, so it can't be taken for a drone's arrow. With
+        // camera footprints showing, the footprint says where it looks, so
+        // the cone would be a second wedge inside it: just a small tick.
         ctx.moveTo(0, 0);
-        ctx.arc(0, 0, size * 2.1, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+        if (s.layers.footprints && !mini) {
+          ctx.lineTo(-size * 0.28, -size * 1.25);
+          ctx.lineTo(size * 0.28, -size * 1.25);
+        } else {
+          ctx.arc(0, 0, size * 2.1, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+        }
         ctx.closePath();
-        ctx.fillStyle = rgb(hex(r.color), 0.5);
+        ctx.fillStyle = rgb(hex(r.color), s.layers.footprints && !mini ? 1 : 0.5);
         ctx.fill();
         ctx.lineWidth = 0.75;
         ctx.strokeStyle = "rgba(11,20,24,0.4)";
