@@ -174,13 +174,13 @@ One page, two modes, about a minute of scripted activity.
   icon has one thin black line round the outside; a coloured outline sits
   straight against the fill, inside that line. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red
-  critical: a low battery, say). The **selected** robot has a steady white
-  circle round its icon. The mode colours were moved further apart (the
+  critical: a low battery, say). The **selected** robot has a soft yellow
+  glow behind its icon. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five
   mode outlines, the two problem dots, detections, markers, TAK, the
-  selection circle; `GCS.colors` in [js/util.js](js/util.js)). The panel
+  selection glow; `GCS.colors` in [js/util.js](js/util.js)). The panel
   has a picker for each, changes show at once, and the values can be copied
   out. Two palettes to start from: **MCM retro** (the default: turquoise,
   avocado, mustard, flamingo, vermilion, cream) and **Before**. In MCM retro

@@ -780,18 +780,18 @@
       const numbered = !mini && W.colorScheme === "one";
       const landed = r.kind === "mu" && r.alt < 0.2;
       const size = mini ? 7 : numbered ? 14 : 10;
-      // The selected robot: a steady circle round its icon, dots and all.
+      // The selected robot: a soft glow behind its icon, dots and all.
       if (sel && !mini) {
+        const c = hex(GCS.colors.selected);
+        const R = size + 20;
+        const glow = ctx.createRadialGradient(top.x, top.y, size * 0.5, top.x, top.y, R);
+        glow.addColorStop(0, rgb(c, 0.95));
+        glow.addColorStop(0.45, rgb(c, 0.7));
+        glow.addColorStop(1, rgb(c, 0));
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(top.x, top.y, size + 8, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(255,255,255,0.3)";
+        ctx.arc(top.x, top.y, R, 0, Math.PI * 2);
         ctx.fill();
-        ctx.lineWidth = 4.5;
-        ctx.strokeStyle = "rgba(0,0,0,0.55)";
-        ctx.stroke();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = GCS.colors.selected;
-        ctx.stroke();
       }
       if (!mini && s.group.has(r.id)) {
         ctx.strokeStyle = "#ffffff";

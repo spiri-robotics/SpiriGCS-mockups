@@ -103,7 +103,7 @@ GCS.COLOR_ROLES = [
   ["detection", "Detections", "People and vehicles found"],
   ["marker", "Markers", "Points you dropped"],
   ["tak", "TAK ground team", ""],
-  ["selected", "Selected robot's circle", ""],
+  ["selected", "Selected robot's glow", ""],
 ];
 GCS.PALETTES = {
   // Mid-century modern, retro-futurist: turquoise, avocado, mustard,
@@ -121,7 +121,7 @@ GCS.PALETTES = {
     detection: "#f9dc5c",
     marker: "#a35c93",
     tak: "#1f8a8a",
-    selected: "#fff8e7",
+    selected: "#ffd23f",
   },
   // What the mockup had before the palette work.
   Before: {
@@ -142,7 +142,10 @@ GCS.PALETTES = {
 };
 GCS.colors = { ...GCS.PALETTES["MCM retro"] };
 try {
-  Object.assign(GCS.colors, JSON.parse(localStorage.getItem("gcs-colours") ?? "{}"));
+  const saved = JSON.parse(localStorage.getItem("gcs-colours") ?? "{}");
+  // The selection was a cream circle before it was a yellow glow.
+  if (saved.selected === "#fff8e7") delete saved.selected;
+  Object.assign(GCS.colors, saved);
 } catch {}
 // Dark or light text, whichever reads on a fill.
 GCS.util.inkOn = (hex) => {
