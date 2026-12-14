@@ -118,6 +118,72 @@
     };
   });
 
+  // Roof heights on a 4 m grid: the world z of the tallest roof over each
+  // cell, 0 where nothing is built. Lets a drone ask cheaply what's under it
+  // and ahead of it (see "Clear of buildings" in W.step).
+  const RG = { cell: 4, x0: C.bounds.x0, y0: C.bounds.y0 };
+  RG.nx = Math.ceil((C.bounds.x1 - RG.x0) / RG.cell);
+  RG.ny = Math.ceil((C.bounds.y1 - RG.y0) / RG.cell);
+  RG.z = new Float32Array(RG.nx * RG.ny);
+  {
+    const inside = (pts, x, y) => {
+      let c = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const [xi, yi] = pts[i];
+        const [xj, yj] = pts[j];
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+      }
+      return c;
+    };
+    const q = RG.cell / 2;
+    for (const b of W.buildings) {
+      const top = b.base + b.h;
+      const i0 = Math.max(0, Math.floor((b.x - b.w / 2 - RG.x0) / RG.cell));
+      const i1 = Math.min(RG.nx - 1, Math.floor((b.x + b.w / 2 - RG.x0) / RG.cell));
+      const j0 = Math.max(0, Math.floor((b.y - b.d / 2 - RG.y0) / RG.cell));
+      const j1 = Math.min(RG.ny - 1, Math.floor((b.y + b.d / 2 - RG.y0) / RG.cell));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const k = j * RG.nx + i;
+          if (RG.z[k] >= top) continue;
+          const cx = RG.x0 + (i + 0.5) * RG.cell;
+          const cy = RG.y0 + (j + 0.5) * RG.cell;
+          // The cell's centre or any corner inside the footprint counts.
+          if (inside(b.pts, cx, cy) || inside(b.pts, cx - q, cy - q) || inside(b.pts, cx + q, cy - q) || inside(b.pts, cx - q, cy + q) || inside(b.pts, cx + q, cy + q)) RG.z[k] = top;
+        }
+      }
+    }
+  }
+  W.roofZ = function (x, y) {
+    const i = Math.floor((x - RG.x0) / RG.cell);
+    const j = Math.floor((y - RG.y0) / RG.cell);
+    return i < 0 || j < 0 || i >= RG.nx || j >= RG.ny ? 0 : RG.z[j * RG.nx + i];
+  };
+  // The lowest a drone may be right now (world z) to pass over the roofs
+  // under it and on its track with CLEAR_M to spare: a roof still some way
+  // off only asks for the height from which it can climb there in time.
+  const CLEAR_M = 10; // metres over a roof
+  const CLEAR_CLIMB = 6; // m/s it can climb to get there
+  const CLEAR_SIDE = 6; // metres either side of its track
+  const CLEAR_UP = 9; // m/s at most, when a roof turns up late
+  W.clearZ = function (r) {
+    const v = Math.hypot(r.vx, r.vy);
+    const ux = v > 0.5 ? r.vx / v : 0;
+    const uy = v > 0.5 ? r.vy / v : 0;
+    const ahead = Math.min(140, v * 14);
+    let need = 0;
+    for (let d = 0; d <= ahead; d += RG.cell) {
+      const lead = CLEAR_CLIMB * Math.max(0, d / Math.max(v, 0.5) - 1);
+      // Only what's ahead counts to the sides: passing a tower isn't a
+      // reason to climb over it.
+      for (const s of d < CLEAR_SIDE ? [0] : [0, -CLEAR_SIDE, CLEAR_SIDE]) {
+        const top = W.roofZ(r.x + ux * d - uy * s, r.y + uy * d + ux * s);
+        if (top > 0) need = Math.max(need, top + CLEAR_M - lead);
+      }
+    }
+    return need;
+  };
+
   // Trees: parks, gardens, cemeteries and the Common's edges.
   W.trees = C.trees.map(([x, y, h, r]) => ({ x, y, h, r, z: W.groundZ(x, y) }));
 
@@ -1216,6 +1282,16 @@
         r.gz = r.alt < 0.2 ? g : r.gz + clamp(g - r.gz, -4 * dt, 4 * dt);
         // Never below the ground: running into the slope pushes it up.
         if (r.gz + r.alt < g) r.alt = g - r.gz;
+        // Clear of buildings: it climbs over a roof in its way, and whatever
+        // set its height brings it back down once past. Assumes a drone
+        // knows building heights (map data or its own sensing); see the
+        // README's open questions. Not while it's landing or on the ground.
+        if (r.alt > 0.2 && !["LAND", "LANDED"].includes(r.mode)) {
+          const need = W.clearZ(r);
+          // At most CLEAR_UP m/s, so a roof that comes into its way in a
+          // turn is a hard climb, not a jump.
+          if (r.gz + r.alt < need) r.alt = Math.min(need - r.gz, r.alt + CLEAR_UP * dt);
+        }
       }
 
       const flying = r.alt > 0.2;
