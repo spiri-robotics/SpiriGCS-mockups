@@ -122,7 +122,7 @@ GCS.PALETTES = {
     crit: "#d9432f",
     detection: "#f9dc5c",
     marker: "#a35c93",
-    tak: "#1f8a8a",
+    tak: "#4db5ff",
     selected: "#ffffff",
   },
   // What the mockup had before the palette work.
@@ -151,6 +151,8 @@ try {
   if (["#fff8e7", "#ffd23f", "#c9f23a"].includes(saved.selected)) delete saved.selected;
   // Returning was mustard, too close to the burnt-orange warning dot.
   if (saved.home === "#d6951a") delete saved.home;
+  // The TAK team and convoy were a deep teal, too dull to find.
+  if (saved.tak === "#1f8a8a") delete saved.tak;
   Object.assign(GCS.colors, saved);
 } catch {}
 // Dark or light text, whichever reads on a fill.
