@@ -176,7 +176,7 @@ One page, two modes, about a minute of scripted activity.
   before it only went flat and there was no button back to 3D; the
   infrared view carries an "INFRARED CAMERA" label (it was taken for a
   black-and-white picture); a fixed camera's MAST gauge is now "HEIGHT ·
-  FIXED MAST" (it read as a control beside ZOOM); and beyond the edge of the
+  FIXED MAST" (it read as a control beside ZOOM); and a click outside the Layers box closes it; beyond the edge of the
   map data is black, not more land-coloured ground.
 - **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*
   it with the controls locked; Enter/Y asks HAWK-2 to hand it over.
