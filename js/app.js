@@ -102,6 +102,9 @@
 
   function select(id, { fly = false } = {}) {
     state.selected = id;
+    // Selecting shows its details (label, route, mesh route) on the map; a
+    // click on empty map puts those away again but keeps it selected.
+    state.detail = true;
     if (id) {
       state.selectedArea = null;
       state.selectedMark = null;
@@ -565,14 +568,18 @@
     if (state.pick) return state.pick.kind === "point" ? confirmPick(w) : addPickPoint(w);
     if (dragged) return (dragged = false);
     const r = main.robotAt(e.point.x, e.point.y);
-    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(r.id);
+    // A click on the selected robot lets go of it; that's how to have
+    // nothing selected.
+    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(state.selected === r.id ? null : r.id);
     const m = main.markAt(e.point.x, e.point.y);
     if (m) return selectMark(m.id);
     const t = main.contactAt(e.point.x, e.point.y);
     if (t) return selectTarget(t);
     const a = main.areaAt(e.point.x, e.point.y);
     if (a) return selectArea(a.id);
-    select(null);
+    // Empty map: the last robot clicked stays selected (it keeps its glow)
+    // but its details go away, out of the way of the map.
+    state.detail = false;
     selectArea(null);
     selectMark(null);
     selectTarget(null);

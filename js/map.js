@@ -302,7 +302,9 @@
     // A filtered list dims what it leaves out (see GCS.ui.mapFocus).
     const focus = GCS.ui?.mapFocus?.();
     for (const r of W.robots) {
-      const sel = r.id === s.selected || r.id === s.possessed;
+      // Its route, mission and footprint stand out only while its details
+      // are showing (see state.detail in app.js).
+      const sel = (r.id === s.selected && s.detail !== false) || r.id === s.possessed;
       const dim = focus && !sel && !focus.robots.has(r.id) ? 0.2 : 1;
       const col = (c) => rgba(s.theme === "day" ? darken(c) : c, dim);
       // The footprint's edge is a darker shade of its fill, so a drone's
@@ -720,7 +722,7 @@
     // route uses are faint. The selected robot's route is labelled per hop.
     function drawMesh(ctx, items, s) {
       const at = new Map(items.map((it) => [it.r.id, it.top]));
-      const sel = W.robot(s.selected);
+      const sel = s.detail !== false ? W.robot(s.selected) : null;
       const route = sel?.mesh;
       const onRoute = new Set(route ? route.hops : []);
       const qc = (q, a) => (q >= 0.65 ? `rgba(70,210,120,${a})` : q >= 0.4 ? `rgba(255,181,71,${a})` : `rgba(255,93,93,${a})`);
@@ -924,7 +926,7 @@
       }
       // Labels off (Layers): just the arrow; its outline already says if
       // something's wrong. The selected robot keeps its card.
-      if (!s.layers.labels && !sel) return;
+      if (!s.layers.labels && !(sel && (s.detail !== false || r.id === s.possessed))) return;
       const other = r.controller && r.controller !== s.me;
       const t1 = r.area ? `${r.name}  ${r.area}` : r.name;
       const t2 =

@@ -185,7 +185,11 @@ One page, two modes, about a minute of scripted activity.
   straight against the fill, inside that line. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a soft
-  white glow behind its icon, the one colour that means nothing else here. The mode colours were moved further apart (the
+  white glow behind its icon, the one colour that means nothing else here.
+  Clicking a robot shows its details on the map (label, route, mesh route);
+  a click on empty map puts those away but leaves it selected, glow and
+  all, so commands still go to it; a click on the selected robot lets go
+  of it. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five
