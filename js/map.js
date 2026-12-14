@@ -797,6 +797,18 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      // Numbered scheme: a disc behind the icon in the colour of what's
+      // flying or aiming it (the mode colours used in the list and labels:
+      // pink is someone by hand, green a patrol or survey, and so on).
+      if (numbered && !landed && MODE_COLOR[r.mode]) {
+        ctx.beginPath();
+        ctx.arc(top.x, top.y, size + 4, 0, Math.PI * 2);
+        ctx.fillStyle = rgb(hex(MODE_COLOR[r.mode]), 0.4);
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = MODE_COLOR[r.mode];
+        ctx.stroke();
+      }
       ctx.save();
       ctx.translate(top.x, top.y);
       ctx.rotate(ang);
@@ -981,6 +993,9 @@
     TAKEOFF: "#8fb3ff",
     LANDED: "#8b96a1",
     MANUAL: "#ff7ad9",
+    // Fixed cameras.
+    TRACK: "#4cc3ff",
+    SCAN: "#8b96a1",
     PATROL: "#5bd68a",
     SURVEY: "#5bd68a",
     FOLLOW: "#4cc3ff",
