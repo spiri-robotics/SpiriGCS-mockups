@@ -496,24 +496,38 @@
         const p = P(car.x, car.y);
         ringSel(car.id, p);
         const s2 = mini ? 0.7 : 1;
-        // A convoy: a little truck, side on (it was a box with a cross
-        // through it, which read as a missing picture).
-        const u = s2 * 1.15;
+        // A convoy: a truck, side on (it was a box with a cross through
+        // it, which read as a missing picture). A white halo keeps it clear
+        // of whatever's under it.
+        const u = s2 * 1.7;
+        const body = () => {
+          ctx.beginPath();
+          ctx.roundRect(p.x - 10 * u, p.y - 6 * u, 13 * u, 9 * u, 1.5 * u); // load
+          ctx.roundRect(p.x + 3.6 * u, p.y - 3 * u, 6 * u, 6 * u, 1.5 * u); // cab
+        };
+        const wheels = (rad) => {
+          for (const wx of [-6, 6]) {
+            ctx.beginPath();
+            ctx.arc(p.x + wx * u, p.y + 3.6 * u, rad * u, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        };
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#ffffff";
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 4;
+        body();
+        ctx.stroke();
+        wheels(3.1);
         ctx.fillStyle = GCS.colors.tak;
+        body();
+        ctx.fill();
         ctx.strokeStyle = "rgba(11,20,24,0.6)";
         ctx.lineWidth = 0.9;
-        ctx.beginPath();
-        ctx.roundRect(p.x - 10 * u, p.y - 6 * u, 13 * u, 9 * u, 1.5 * u); // load
-        ctx.roundRect(p.x + 3.6 * u, p.y - 3 * u, 6 * u, 6 * u, 1.5 * u); // cab
-        ctx.fill();
         ctx.stroke();
         ctx.fillStyle = "#10242b";
-        for (const wx of [-6, 6]) {
-          ctx.beginPath();
-          ctx.arc(p.x + wx * u, p.y + 3.6 * u, 2.1 * u, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (!mini) label(ctx, "CONVOY", p.x + 14, p.y - 8, { size: 10, color: GCS.colors.tak });
+        wheels(2.1);
+        if (!mini) label(ctx, "CONVOY", p.x + 20, p.y - 10, { size: 11, weight: 700, color: "#ffffff" });
       }
 
       // Alert pulses where they happened.
