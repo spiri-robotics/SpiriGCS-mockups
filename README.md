@@ -158,8 +158,9 @@ One page, two modes, about a minute of scripted activity.
   Dev): a colour per robot, as it began, or **one colour, numbered**: every
   robot the friendly light blue, with its number from the Robots list
   written on its arrow (a little bigger, to hold it), so colour only ever means status (white outline
-  fine, orange warning, red critical). Routes, trails, footprints and list
-  badges follow. Remembered between visits.
+  fine, orange warning, red critical). Routes, trails and footprints
+  follow, and the number box in the Robots list matches the arrow: same
+  fill, same status outline. Remembered between visits.
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people

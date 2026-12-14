@@ -372,6 +372,7 @@
   const FRIEND = "#80e0ff";
   W.setColorScheme = function (scheme) {
     W.colorScheme = scheme === "one" ? "one" : "each";
+    document.body.dataset.robotColours = W.colorScheme;
     W.robots.forEach((r, i) => {
       r.idColor ??= r.color;
       r.num = i + 1;

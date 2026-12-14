@@ -447,6 +447,7 @@
       c.classList.toggle("selected", s.selected === r.id);
       c.classList.toggle("grouped", s.group.has(r.id));
       c.dataset.status = st;
+      c.classList.toggle("landed", r.kind === "mu" && r.alt < 0.2);
       const mode = c.querySelector(".mode");
       mode.textContent = r.mode;
       mode.style.color = GCS.map.MODE_COLOR[r.mode] ?? "#ccc";
