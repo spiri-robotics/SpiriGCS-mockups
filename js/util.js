@@ -123,7 +123,7 @@ GCS.PALETTES = {
     detection: "#f9dc5c",
     marker: "#a35c93",
     tak: "#1f8a8a",
-    selected: "#ffd23f",
+    selected: "#c9f23a",
   },
   // What the mockup had before the palette work.
   Before: {
@@ -147,7 +147,8 @@ GCS.colors = { ...GCS.PALETTES["MCM retro"] };
 try {
   const saved = JSON.parse(localStorage.getItem("gcs-colours") ?? "{}");
   // The selection was a cream circle before it was a yellow glow.
-  if (saved.selected === "#fff8e7") delete saved.selected;
+  // (then a yellow one, too close to the detections' yellow; now chartreuse).
+  if (saved.selected === "#fff8e7" || saved.selected === "#ffd23f") delete saved.selected;
   // Returning was mustard, too close to the burnt-orange warning dot.
   if (saved.home === "#d6951a") delete saved.home;
   Object.assign(GCS.colors, saved);
