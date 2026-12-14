@@ -171,8 +171,9 @@ One page, two modes, about a minute of scripted activity.
   task, robot or place it's about.
 - **The cursor** shows what a click would do on the map: a pointer over a
   robot or task, a crosshair while picking a point, line or area.
-- **Things a first-time user misread**, fixed: the hint bar now shows **V**
-  (flat / tilted map), the only way back to 3D once the map is flat; the
+- **Things a first-time user misread**, fixed: the map's compass button
+  (under zoom in and out) now switches between flat and tilted, where
+  before it only went flat and there was no button back to 3D; the
   infrared view carries an "INFRARED CAMERA" label (it was taken for a
   black-and-white picture); a fixed camera's MAST gauge is now "HEIGHT ·
   FIXED MAST" (it read as a control beside ZOOM); and beyond the edge of the

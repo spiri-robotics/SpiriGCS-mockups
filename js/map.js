@@ -413,6 +413,23 @@
     });
     if (!opts.mini) {
       map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+      // MapLibre's compass button only ever resets to north-up and flat, so
+      // once the map is flat there's no button back to 3D. Make it a toggle:
+      // already flat and north-up, a click tilts the map again.
+      const compass = container.querySelector(".maplibregl-ctrl-compass");
+      if (compass) {
+        compass.title = "Flat map (2D) / tilted map (3D)";
+        compass.setAttribute("aria-label", compass.title);
+        compass.addEventListener(
+          "click",
+          (e) => {
+            if (map.getPitch() > 5 || Math.abs(map.getBearing()) > 1) return;
+            e.stopImmediatePropagation();
+            map.easeTo({ pitch: 55, duration: 600 });
+          },
+          true,
+        );
+      }
       map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
     }
     const overlay = document.createElement("canvas");
