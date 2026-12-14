@@ -208,7 +208,7 @@
           source: "footprints",
           // Every footprint has an edge (a drone's as much as a fixed
           // camera's), stronger for the selected robot.
-          paint: { "line-color": ["get", "color"], "line-opacity": ["case", ["get", "selected"], 0.9, 0.55], "line-width": ["case", ["get", "selected"], 1.5, 1] },
+          paint: { "line-color": ["get", "edge"], "line-opacity": ["case", ["get", "selected"], 1, 0.85], "line-width": ["case", ["get", "selected"], 1.8, 1.2] },
         },
         {
           id: "trails",
@@ -305,7 +305,9 @@
       const sel = r.id === s.selected || r.id === s.possessed;
       const dim = focus && !sel && !focus.robots.has(r.id) ? 0.2 : 1;
       const col = (c) => rgba(s.theme === "day" ? darken(c) : c, dim);
-      if (r.alt > 1) foot.push(polygon(GCS.fpv.footprint(r), { color: col(r.color), opacity: sel ? 0.2 : 0.08, selected: sel }));
+      // The footprint's edge is a darker shade of its fill, so a drone's
+      // (a light colour) is outlined as clearly as a fixed camera's.
+      if (r.alt > 1) foot.push(polygon(GCS.fpv.footprint(r), { color: col(r.color), edge: rgba(darken(r.color, s.theme === "day" ? 0.45 : 0.8), dim), opacity: sel ? 0.2 : 0.08, selected: sel }));
       // Solid and fading with age (routes ahead are dashed), in four pieces.
       if (r.trail.length > 1) {
         const pts = r.trail.concat([[r.x, r.y]]);
@@ -494,19 +496,24 @@
         const p = P(car.x, car.y);
         ringSel(car.id, p);
         const s2 = mini ? 0.7 : 1;
-        ctx.fillStyle = "#80b8ff";
-        ctx.strokeStyle = "#000";
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(p.x - 8 * s2, p.y - 5 * s2, 16 * s2, 10 * s2);
-        ctx.strokeRect(p.x - 8 * s2, p.y - 5 * s2, 16 * s2, 10 * s2);
-        ctx.strokeStyle = "#0a2a55";
+        // A convoy: a little truck, side on (it was a box with a cross
+        // through it, which read as a missing picture).
+        const u = s2 * 1.15;
+        ctx.fillStyle = GCS.colors.tak;
+        ctx.strokeStyle = "rgba(11,20,24,0.6)";
+        ctx.lineWidth = 0.9;
         ctx.beginPath();
-        ctx.moveTo(p.x - 8 * s2, p.y - 5 * s2);
-        ctx.lineTo(p.x + 8 * s2, p.y + 5 * s2);
-        ctx.moveTo(p.x + 8 * s2, p.y - 5 * s2);
-        ctx.lineTo(p.x - 8 * s2, p.y + 5 * s2);
+        ctx.roundRect(p.x - 10 * u, p.y - 6 * u, 13 * u, 9 * u, 1.5 * u); // load
+        ctx.roundRect(p.x + 3.6 * u, p.y - 3 * u, 6 * u, 6 * u, 1.5 * u); // cab
+        ctx.fill();
         ctx.stroke();
-        if (!mini) label(ctx, "CONVOY", p.x + 11, p.y - 6, { size: 10, color: "#80b8ff" });
+        ctx.fillStyle = "#10242b";
+        for (const wx of [-6, 6]) {
+          ctx.beginPath();
+          ctx.arc(p.x + wx * u, p.y + 3.6 * u, 2.1 * u, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (!mini) label(ctx, "CONVOY", p.x + 14, p.y - 8, { size: 10, color: GCS.colors.tak });
       }
 
       // Alert pulses where they happened.

@@ -103,7 +103,7 @@ GCS.COLOR_ROLES = [
   ["crit", "Dot: critical", "Battery under 15%"],
   ["detection", "Detections", "People and vehicles found"],
   ["marker", "Markers", "Points you dropped"],
-  ["tak", "TAK ground team", ""],
+  ["tak", "TAK ground team, convoy", ""],
   ["selected", "Selected robot's glow", ""],
 ];
 GCS.PALETTES = {

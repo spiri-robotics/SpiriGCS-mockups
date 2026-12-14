@@ -165,6 +165,10 @@ One page, two modes, about a minute of scripted activity.
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
+- **The convoy** is a little truck (it was a box with a cross through it,
+  which read as a missing picture), in the TAK colour. **Camera footprints**
+  all have an edge in a darker shade of their fill, a drone's as clearly as
+  a fixed camera's.
 - **What an icon says** (either scheme): its **outline** is for what an
   operator may need to act on: flown by hand, returning, or free (holding
   with no task). A robot doing a task has none; the task's shape on the map
