@@ -567,13 +567,13 @@ body[data-robot-colours="one"][data-look="openbridge"] .card .num {
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   /* The mode colour straight against the fill, one black line outside. */
   border: 0;
-  box-shadow: 0 0 0 var(--mw, 0px) var(--m, transparent), 0 0 0 calc(var(--mw, 0px) + 1px) #0b1418;
+  box-shadow: 0 0 0 var(--mw, 0px) var(--m, transparent), 0 0 0 calc(var(--mw, 0px) + 1px) rgba(11, 20, 24, 0.45);
   outline: none;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
   color: var(--ink-landed, #fff);
   background: var(--landed, #69717a);
-  box-shadow: 0 0 0 1px #0b1418;
+  box-shadow: 0 0 0 1px rgba(11, 20, 24, 0.45);
 }
 body[data-look="openbridge"] .ob-icon {
   width: 20px;

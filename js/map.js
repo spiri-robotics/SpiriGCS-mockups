@@ -814,8 +814,8 @@
         ctx.closePath();
         ctx.fillStyle = rgb(hex(r.color), 0.5);
         ctx.fill();
-        ctx.lineWidth = 0.8;
-        ctx.strokeStyle = "#0b1418";
+        ctx.lineWidth = 0.75;
+        ctx.strokeStyle = "rgba(11,20,24,0.4)";
         ctx.stroke();
         ctx.beginPath();
         ctx.arc(0, 0, size * 0.8, 0, Math.PI * 2);
@@ -833,10 +833,10 @@
       // halves show and nothing black sits between colour and fill.
       const oc = !landed && outlineOf(r);
       const band = oc ? 2.75 : 0; // the coloured outline's width
-      const edge = 0.9; // the black line's width
+      const edge = 0.75; // the dark line's width; soft, not solid black
       ctx.lineJoin = "round";
       ctx.lineWidth = 2 * (band + edge);
-      ctx.strokeStyle = "#0b1418";
+      ctx.strokeStyle = "rgba(11,20,24,0.5)";
       ctx.stroke();
       if (oc) {
         ctx.lineWidth = 2 * band;
