@@ -451,6 +451,7 @@
       const mode = c.querySelector(".mode");
       mode.textContent = r.mode;
       mode.style.color = GCS.map.MODE_COLOR[r.mode] ?? "#ccc";
+      c.style.setProperty("--m", GCS.map.MODE_COLOR[r.mode] ?? "transparent");
       c.querySelector(".task").textContent = r.task;
       const bat = c.querySelector(".bat i");
       if (r.kind === "ptz") {

@@ -558,23 +558,19 @@ body[data-look="openbridge"] .card .num {
 }
 /* One colour, numbered ("Dev: robot colours"): the number box in the list
    looks like the robot's arrow on the map: the same fill, and the same
-   outline for its status (fine, warning, critical). */
+   outline in the colour of its mode (--m, set per card in ui.js). */
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   min-width: 22px;
   color: #04222e;
   font-weight: 800;
-  outline: 1.5px solid #e9eef2;
-  box-shadow: 0 0 0 2.5px rgba(0, 0, 0, 0.35);
 }
-body[data-robot-colours="one"][data-look="openbridge"] .card[data-status="warn"] .num {
-  outline: 2.5px solid #ffb547;
-}
-body[data-robot-colours="one"][data-look="openbridge"] .card[data-status="crit"] .num {
-  outline: 2.5px solid #ff5d5d;
+body[data-robot-colours="one"][data-look="openbridge"] .card .num {
+  outline: 2.5px solid var(--m, transparent);
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
   color: #fff;
   background: #69717a;
+  outline: none;
 }
 body[data-look="openbridge"] .ob-icon {
   width: 20px;

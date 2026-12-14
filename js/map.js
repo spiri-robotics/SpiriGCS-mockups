@@ -824,25 +824,26 @@
       }
       ctx.fillStyle = landed ? "#69717a" : r.color;
       ctx.fill();
-      ctx.lineWidth = st === "ok" ? 1.5 : 2.5;
-      ctx.strokeStyle = STATUS[st];
-      ctx.stroke();
-      // A little dot tucked behind the icon, turning with it, in the colour
-      // of its mode (pink flown by hand, green patrol or survey, blue
-      // follow, orbit or track, orange returning). Problems (a low battery,
-      // say) are the outline's job, so they get no dot.
+      // The outline is who or what is flying or aiming it: the colour of
+      // its mode (pink by hand, green patrol or survey, blue follow, orbit
+      // or track, orange returning, pale grey holding). None when landed.
+      if (!landed && MODE_COLOR[r.mode]) {
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = MODE_COLOR[r.mode];
+        ctx.stroke();
+      }
+      // A little dot tucked behind the icon, turning with it, only when
+      // something's wrong: orange for a warning, red for critical (a low
+      // battery, a weak link, an alert nobody has acknowledged).
       if (!mini) {
         const dots = [];
-        if (!landed && MODE_COLOR[r.mode]) dots.push(MODE_COLOR[r.mode]);
+        if (st !== "ok") dots.push(STATUS[st]);
         const back = (r.kind === "ptz" ? size * 0.75 * (numbered ? 0.9 : 0.8) : size * 0.75) + 6;
         dots.forEach((c, i) => {
           ctx.beginPath();
           ctx.arc((i - (dots.length - 1) / 2) * 9, back, 3.5, 0, Math.PI * 2);
           ctx.fillStyle = c;
           ctx.fill();
-          ctx.lineWidth = 1;
-          ctx.strokeStyle = "rgba(0,0,0,0.7)";
-          ctx.stroke();
         });
       }
       ctx.restore();
@@ -994,22 +995,29 @@
 
   // ---- Shared bits -----------------------------------------------------------
 
+  // Mode colours, picked to stay apart from each other, from the friendly
+  // light blue of the icons, and from warning orange and critical red where
+  // they can: a strong green, a deep blue, pink, and a pale grey for
+  // "holding".
+  const M_TASK = "#3fd13f"; // on a task by itself: patrol, survey, auto
+  const M_DIRECTED = "#6b8cff"; // told where to look or go: follow, orbit, go-to, track
+  const M_HOLD = "#d0d6dc"; // waiting: loiter, take-off, a scanning camera
+  const M_HOME = "#ffb547"; // coming back: returning, landing
   const MODE_COLOR = {
-    AUTO: "#5bd68a",
-    LOITER: "#8fb3ff",
-    GUIDED: "#4cc3ff",
-    ORBIT: "#4cc3ff",
-    RTL: "#ffb547",
-    LAND: "#ffb547",
-    TAKEOFF: "#8fb3ff",
+    AUTO: M_TASK,
+    PATROL: M_TASK,
+    SURVEY: M_TASK,
+    GUIDED: M_DIRECTED,
+    ORBIT: M_DIRECTED,
+    FOLLOW: M_DIRECTED,
+    TRACK: M_DIRECTED,
+    LOITER: M_HOLD,
+    TAKEOFF: M_HOLD,
+    SCAN: M_HOLD,
+    RTL: M_HOME,
+    LAND: M_HOME,
     LANDED: "#8b96a1",
     MANUAL: "#ff7ad9",
-    // Fixed cameras.
-    TRACK: "#4cc3ff",
-    SCAN: "#8b96a1",
-    PATROL: "#5bd68a",
-    SURVEY: "#5bd68a",
-    FOLLOW: "#4cc3ff",
   };
   const STATUS = { ok: "#e9eef2", warn: "#ffb547", crit: "#ff5d5d" };
   const KIND_ICON = { watch: "◎", patrol: "⇋", survey: "▦", follow: "↝" };

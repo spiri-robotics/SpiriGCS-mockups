@@ -157,14 +157,17 @@ One page, two modes, about a minute of scripted activity.
 - **Two robot colour schemes** to compare (palette, "robot colours", group
   Dev): a colour per robot, as it began, or **one colour, numbered**: every
   robot the friendly light blue, with its number from the Robots list
-  written on its arrow (a little bigger, to hold it), so colour only ever means status (white outline
-  fine, orange warning, red critical). Routes, trails and footprints
-  follow, and the number box in the Robots list matches the arrow: same
-  fill, same status outline. Tucked behind each icon (in either scheme) is
-  a little dot that turns with it, in the colour of its mode (pink flown by
-  hand, green patrol or survey, blue follow, orbit or a tracking camera,
-  orange returning); problems are the outline's job. The selected robot has
-  a steady white circle round its icon. Remembered between visits.
+  written on its arrow (a little bigger, to hold it). Routes, trails and
+  footprints follow, and the number box in the Robots list matches the
+  arrow. Remembered between visits.
+- **What an icon says** (either scheme): its **outline** is the colour of
+  its mode, who or what is flying it (pink by hand, green patrol or survey,
+  blue follow, orbit or a tracking camera, orange returning, pale grey
+  holding; none when landed). A **small dot** tucked behind it, turning
+  with it, appears only when something's wrong (orange warning, red
+  critical: a low battery, say). The **selected** robot has a steady white
+  circle round its icon. The mode colours were moved further apart (the
+  green and blue were close).
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people
@@ -339,9 +342,8 @@ green tasks (most visible in night). The YAML colours stay as they are.
   "warning"; mu-6 is pink, so is "flown by hand"), and a pink or red-edged
   friendly drone may read wrongly to people used to military map colours.
   "Dev: robot colours" tries one answer. With one colour, every route and
-  trail is the same colour too: is that a loss? And is a mode dot behind
-  every icon too much (returning is orange, and so is a warning), or
-  should only "flown by hand" get one?
+  trail is the same colour too: is that a loss? Returning is orange and so is a warning dot: is
+  that a clash, now that one is an outline and the other a dot?
 
 - Should a direct command on a robot that's on a task detach it (the current
   behaviour), be refused, or ask first?
