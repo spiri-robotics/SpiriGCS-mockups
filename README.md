@@ -168,7 +168,12 @@ One page, two modes, about a minute of scripted activity.
 - **The convoy** is a little truck (it was a box with a cross through it,
   which read as a missing picture), in the TAK colour. **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
-  a fixed camera's.
+  a fixed camera's. A **fixed camera's footprint** is what it can see of
+  the ground: a fan across its field of view, cut short where the hill or a
+  building as tall as the camera is in the way, so a pole camera among
+  buildings gets a ragged fan down the streets (it was a clean wedge
+  through the walls). Building heights need the roof grid that comes with
+  flying over buildings; without it only the hill blocks.
 - **What an icon says** (either scheme): its **outline** is for what an
   operator may need to act on: flown by hand, returning, or free (holding
   with no task). A robot doing a task has none; the task's shape on the map

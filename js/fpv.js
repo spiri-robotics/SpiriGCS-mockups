@@ -107,9 +107,57 @@
     return tFlat <= maxRange ? at(tFlat) : null;
   }
 
+  // What a fixed camera can actually see of the ground: a fan across its
+  // field of view, from where the bottom of the picture meets the ground out
+  // to `far`, each ray cut short where the hill or a building as tall as the
+  // camera gets in the way (it sees over lower roofs). So a camera on a pole
+  // among buildings gets a ragged fan down the streets, not a clean wedge
+  // through the walls. Building heights come from W.roofZ when the world
+  // has it (the roof grid added with flying over buildings); without it only
+  // the hill blocks.
+  function viewshed(r, far) {
+    const half = hfovOf(r) / 2;
+    const vhalf = Math.atan(Math.tan(half) * 0.75);
+    const down = -clamp(r.gimbal, -89, 30) * D2R; // radians below level
+    const gz = r.gz ?? W.groundZ(r.x, r.y);
+    const camZ = gz + r.alt;
+    const lower = down + vhalf;
+    const upper = down - vhalf;
+    const near = lower > 0.02 ? Math.min(far, r.alt / Math.tan(lower)) : far;
+    const reach = upper > 0.02 ? Math.min(far, r.alt / Math.tan(upper)) : far;
+    const N = 28;
+    const STEP = 4;
+    const nearPts = [];
+    const farPts = [];
+    for (let i = 0; i <= N; i++) {
+      const az = r.hdg - half + (2 * half * i) / N;
+      const sx = Math.sin(az);
+      const sy = Math.cos(az);
+      let end = near;
+      let maxSlope = -Infinity;
+      for (let d = Math.max(STEP, near); d <= reach; d += STEP) {
+        const x = r.x + sx * d;
+        const y = r.y + sy * d;
+        const g = W.groundZ(x, y);
+        const roof = W.roofZ ? W.roofZ(x, y) : 0;
+        // A wall as tall as the camera stops the ray.
+        if (roof > g && roof >= camZ - 1) break;
+        // The ground here is seen only if nothing nearer rises above the
+        // line to it (the hill's own slopes, mostly).
+        const slope = (g - camZ) / d;
+        if (slope >= maxSlope - 0.01) end = d;
+        maxSlope = Math.max(maxSlope, (Math.max(g, roof) - camZ) / d);
+      }
+      nearPts.push([r.x + sx * near, r.y + sy * near]);
+      farPts.push([r.x + sx * Math.max(end, near), r.y + sy * Math.max(end, near)]);
+    }
+    return nearPts.concat(farPts.reverse());
+  }
+
   // The camera's footprint on the ground, as four points, with rays that
   // miss clamped `far` metres out.
   function footprint(r, far = r.kind === "ptz" ? 120 * (r.zoom ?? 1) : 260) {
+    if (r.kind === "ptz") return viewshed(r, far);
     const c = makeCam(r, 4, 3);
     const k = Math.tan(hfovOf(r) / 2);
     return [
