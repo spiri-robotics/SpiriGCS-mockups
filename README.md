@@ -155,7 +155,8 @@ One page, two modes, about a minute of scripted activity.
   and clear of the HUD, edge chevrons with range and bearing) and the
   **classic** brackets and arrows. Instruments are the same in both.
 - **Two robot colour schemes** to compare (palette, "robot colours", group
-  Dev): a colour per robot, as it began, or **one colour, numbered**: every
+  Dev): **one colour, numbered** (the default now) or a colour per robot, as it
+  began. One colour, numbered: every
   robot the friendly light blue, with its number from the Robots list
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the

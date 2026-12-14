@@ -1116,9 +1116,17 @@
         ? "Now: every robot the friendly colour, told apart by number, colour kept for status. Back to a colour per robot. Reloads the page."
         : "Every robot the same friendly colour, told apart by its number; colour then only ever means status. Reloads the page.",
     run: () => {
-      localStorage.setItem("gcs-robot-colours", W.colorScheme === "one" ? "each" : "one");
-      // The lists and chips take their colour when they're built.
-      location.reload();
+      const next = W.colorScheme === "one" ? "each" : "one";
+      let saved = false;
+      try {
+        localStorage.setItem("gcs-robot-colours", next);
+        saved = localStorage.getItem("gcs-robot-colours") === next;
+      } catch {}
+      // The lists and chips take their colour when they're built, so reload;
+      // where the browser won't remember the choice, a reload would only
+      // undo it, so switch what can be switched in place.
+      if (saved) location.reload();
+      else W.setColorScheme(next);
     },
   });
   define({

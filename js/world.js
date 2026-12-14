@@ -371,7 +371,7 @@
   //           status alone.
   const FRIEND = "#80e0ff";
   W.setColorScheme = function (scheme) {
-    W.colorScheme = scheme === "one" ? "one" : "each";
+    W.colorScheme = scheme === "each" ? "each" : "one";
     document.body.dataset.robotColours = W.colorScheme;
     W.robots.forEach((r, i) => {
       r.idColor ??= r.color;
@@ -379,7 +379,13 @@
       r.color = W.colorScheme === "one" ? FRIEND : r.idColor;
     });
   };
-  W.setColorScheme(localStorage.getItem("gcs-robot-colours") ?? "each");
+  // "one" unless the other was chosen: a browser that forgets the choice
+  // shouldn't fall back to the colour-per-robot scheme.
+  let savedScheme = null;
+  try {
+    savedScheme = localStorage.getItem("gcs-robot-colours");
+  } catch {}
+  W.setColorScheme(savedScheme ?? "one");
 
   // A two-person ground team, sharing positions over TAK, walking up and
   // down Ahern Avenue on the west side of the hill.
