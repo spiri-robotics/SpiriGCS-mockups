@@ -1025,25 +1025,27 @@
   };
   const KIND_ICON = { watch: "◎", patrol: "⇋", survey: "▦", follow: "↝" };
 
-  // Map layers an operator can turn on and off. `ml` are the MapLibre layers
+  // Map layers an operator can turn on and off. `on` marks the ones showing
+  // to begin with: a quiet map (tasks, robots, what's been found, buildings),
+  // with routes, labels, thumbnails and the rest a toggle away. `ml` are the MapLibre layers
   // behind it; the rest are drawn on the overlay and check state.layers.
   const LAYERS = [
-    { id: "tasks", label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
+    { id: "tasks", on: true, label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
     { id: "routes", label: "Where robots are going", desc: "Route ahead, go-to targets, orbits", ml: ["paths", "intents"] },
     { id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
     { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
     { id: "mesh", label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
-    { id: "drones", label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
-    { id: "cameras", label: "Fixed cameras", desc: "The PTZ cameras themselves" },
+    { id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
+    { id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
     { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
     { id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
     { id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
     { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
-    { id: "people", label: "People detected", desc: "Person detections from the cameras" },
-    { id: "vehicles", label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
+    { id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
+    { id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
     { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
-    { id: "buildings", label: "3D buildings & trees", ml: ["buildings", "trees"] },
+    { id: "buildings", on: true, label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.
   // The layers that put words and pictures on the map; "Hide all map
