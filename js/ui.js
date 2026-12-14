@@ -455,6 +455,7 @@
       c.style.setProperty("--m", oc ?? "transparent");
       c.style.setProperty("--mw", oc ? "2.5px" : "0px");
       c.style.setProperty("--c", r.color);
+      c.style.setProperty("--ink", GCS.util.inkOn(r.color));
       c.querySelector(".task").textContent = r.task;
       const bat = c.querySelector(".bat i");
       if (r.kind === "ptz") {

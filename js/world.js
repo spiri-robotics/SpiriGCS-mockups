@@ -375,7 +375,7 @@
     W.robots.forEach((r, i) => {
       r.idColor ??= r.color;
       r.num = i + 1;
-      r.color = W.colorScheme === "one" ? GCS.colors.friend : r.idColor;
+      r.color = W.colorScheme === "one" ? (r.kind === "ptz" ? GCS.colors.camera : GCS.colors.friend) : r.idColor;
     });
   };
   // "one" unless the other was chosen: a browser that forgets the choice

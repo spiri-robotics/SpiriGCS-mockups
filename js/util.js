@@ -91,7 +91,8 @@ GCS.on = (name, fn) => GCS.bus.addEventListener(name, (e) => fn(e.detail));
 // can be tried as a whole ("Dev: colours…" opens a panel of pickers; see
 // js/colors.js). GCS.colors holds the palette in use.
 GCS.COLOR_ROLES = [
-  ["friend", "Robot icon", "Every drone and camera"],
+  ["friend", "Drone icon", "Every drone"],
+  ["camera", "Fixed camera icon", "Every fixed camera"],
   ["landed", "Landed drone", ""],
   ["task", "Mode: patrol, survey", "Text; outline too with 'every mode' outlines"],
   ["directed", "Mode: follow, orbit, track", "Text; outline too with 'every mode' outlines"],
@@ -110,6 +111,7 @@ GCS.PALETTES = {
   // flamingo, burnt orange, vermilion, cream. Saturated enough for sunlight.
   "MCM retro": {
     friend: "#3fc1c9",
+    camera: "#1e4f8a",
     landed: "#8c8577",
     task: "#9aab23",
     directed: "#3f6fb5",
@@ -126,6 +128,7 @@ GCS.PALETTES = {
   // What the mockup had before the palette work.
   Before: {
     friend: "#80e0ff",
+    camera: "#80e0ff",
     landed: "#69717a",
     task: "#3fd13f",
     directed: "#6b8cff",

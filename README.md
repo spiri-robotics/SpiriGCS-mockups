@@ -160,7 +160,8 @@ One page, two modes, about a minute of scripted activity.
 - **Two robot colour schemes** to compare (palette, "robot colours", group
   Dev): **one colour, numbered** (the default now) or a colour per robot, as it
   began. One colour, numbered: every
-  robot the friendly light blue, with its number from the Robots list
+  drone one colour and every fixed camera another (a dark blue), with its
+  number from the Robots list
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
