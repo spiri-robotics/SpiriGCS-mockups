@@ -361,6 +361,25 @@
   };
   if (localStorage.getItem("gcs-traffic") === "1") W.setTraffic(true);
 
+  // Robot colours, two schemes to compare (palette: "Dev: robot colours").
+  //   "each": a colour per robot, as the mockup began. It tells them apart at
+  //           a glance, but the colours collide with status (orange is also
+  //           "warning", pink is also "flown by hand") and with what red and
+  //           blue mean on a military map.
+  //   "one":  every robot the friendly colour; a number tells them apart
+  //           (the same number as in the Robots list) and colour is kept for
+  //           status alone.
+  const FRIEND = "#80e0ff";
+  W.setColorScheme = function (scheme) {
+    W.colorScheme = scheme === "one" ? "one" : "each";
+    W.robots.forEach((r, i) => {
+      r.idColor ??= r.color;
+      r.num = i + 1;
+      r.color = W.colorScheme === "one" ? FRIEND : r.idColor;
+    });
+  };
+  W.setColorScheme(localStorage.getItem("gcs-robot-colours") ?? "each");
+
   // A two-person ground team, sharing positions over TAK, walking up and
   // down Ahern Avenue on the west side of the hill.
   {

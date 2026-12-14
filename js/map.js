@@ -821,6 +821,17 @@
       ctx.restore();
       if (mini) return;
 
+      // One colour for all: its number (as in the Robots list) says which.
+      if (W.colorScheme === "one") {
+        const nx = top.x - 13;
+        const ny = top.y + 12;
+        ctx.fillStyle = "rgba(10,14,18,0.9)";
+        ctx.beginPath();
+        ctx.arc(nx, ny, 8, 0, Math.PI * 2);
+        ctx.fill();
+        label(ctx, String(r.num), nx, ny + 4, { size: 11, weight: 700, align: "center", font: "system-ui, sans-serif", outline: false });
+      }
+
       // Label card, with the camera thumbnail above it.
       const lx = top.x + 16;
       let ly = top.y - 14;

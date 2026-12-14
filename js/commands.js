@@ -1107,6 +1107,21 @@
   });
 
   define({
+    id: "dev.robotColours",
+    group: "Dev",
+    icon: "⚙",
+    title: () => `Dev: robot colours → ${W.colorScheme === "one" ? "a colour per robot" : "one colour, numbered"}`,
+    desc: () =>
+      W.colorScheme === "one"
+        ? "Now: every robot the friendly colour, told apart by number, colour kept for status. Back to a colour per robot. Reloads the page."
+        : "Every robot the same friendly colour, told apart by its number; colour then only ever means status. Reloads the page.",
+    run: () => {
+      localStorage.setItem("gcs-robot-colours", W.colorScheme === "one" ? "each" : "one");
+      // The lists and chips take their colour when they're built.
+      location.reload();
+    },
+  });
+  define({
     id: "dev.traffic",
     group: "Dev",
     icon: "⚙",

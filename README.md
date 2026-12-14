@@ -154,6 +154,12 @@ One page, two modes, about a minute of scripted activity.
   MIL-STD-2525 symbols via milsymbol, same-side merging, labels kept apart
   and clear of the HUD, edge chevrons with range and bearing) and the
   **classic** brackets and arrows. Instruments are the same in both.
+- **Two robot colour schemes** to compare (palette, "robot colours", group
+  Dev): a colour per robot, as it began, or **one colour, numbered**: every
+  robot the friendly light blue, with its number from the Robots list in a
+  small badge by its arrow, so colour only ever means status (white outline
+  fine, orange warning, red critical). Routes, trails, footprints and list
+  badges follow. Remembered between visits.
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people
@@ -323,7 +329,12 @@ green tasks (most visible in night). The YAML colours stay as they are.
 - OpenBridge puts alerts behind a top-bar button and menu; the mockup kept
   them in an always-visible panel. Which suits supervising many robots?
 - Robot colours fight OpenBridge's palettes, worst in night. What tells
-  robots apart instead: numbers, symbols, its categorical colours?
+  robots apart instead: numbers, symbols, its categorical colours? The
+  per-robot colours also collide with status (mu-3 is orange, so is
+  "warning"; mu-6 is pink, so is "flown by hand"), and a pink or red-edged
+  friendly drone may read wrongly to people used to military map colours.
+  "Dev: robot colours" tries one answer. With one colour, every route and
+  trail is the same colour too: is that a loss?
 
 - Should a direct command on a robot that's on a task detach it (the current
   behaviour), be refused, or ask first?
