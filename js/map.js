@@ -54,13 +54,17 @@
     grass: "#2f4228",
     gravel: "#4a463c",
     path: "#3f4042",
+    // The mapped area itself, under everything else.
+    land: "#20271f",
   };
   // Day: a light map like a printed topo sheet, for reading in sunlight.
   // The overlay (robot labels on dark plates, haloed text) works on both.
+  // Beyond the edge of the map data there's nothing: black, not more land.
+  const UNMAPPED = "#07090b";
   const THEMES = {
     dark: {
       ground: GROUND_COLORS,
-      background: "#20271f",
+      background: UNMAPPED,
       trees: "#2c4f27",
       buildings: ["#6f6a62", "#636870", "#74695a", "#5d5752"],
       shade: "#000000",
@@ -79,14 +83,17 @@
         grass: "#bcd6a2",
         gravel: "#e3d9bf",
         path: "#ecebe6",
+        land: "#e9ecdf",
       },
-      background: "#e9ecdf",
+      background: UNMAPPED,
       trees: "#7fae6a",
       buildings: ["#b9b2a6", "#aeb3ba", "#bfb3a0", "#a9a39a"],
       shade: "#5c5a4a",
     },
   };
-  const ground = fc(W.ground.map((g) => polygon(g.pts, { kind: g.kind })));
+  const B = W.bounds;
+  const land = polygon([[B.x0, B.y0], [B.x1, B.y0], [B.x1, B.y1], [B.x0, B.y1]], { kind: "land" });
+  const ground = fc([land, ...W.ground.map((g) => polygon(g.pts, { kind: g.kind }))]);
   // The hill's surfaces, one multipolygon of triangles per kind; MapLibre
   // drapes them on the terrain.
   const hill = fc(
@@ -173,7 +180,7 @@
       },
       terrain: { source: "dem", exaggeration: 1 },
       layers: [
-        { id: "background", type: "background", paint: { "background-color": "#20271f" } },
+        { id: "background", type: "background", paint: { "background-color": UNMAPPED } },
         { id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
         { id: "ground", type: "fill", source: "ground", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
         { id: "hill", type: "fill", source: "hill", paint: { "fill-color": ex("kind"), "fill-antialias": false } },

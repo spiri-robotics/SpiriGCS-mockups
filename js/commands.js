@@ -1201,6 +1201,9 @@
     icon: "◢",
     title: () => (GCS.app.isTilted() ? "Flat map (2D)" : "Tilted map (3D)"),
     modes: ["overview"],
+    // In the hint bar: once the map is flat, nothing else says how to get
+    // the 3D view back.
+    hint: { overview: 14 },
     keys: ["V"],
     run: () => app().toggleTilt(),
   });

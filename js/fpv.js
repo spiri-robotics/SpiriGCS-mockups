@@ -563,7 +563,9 @@
 
     if (r.kind === "ptz") {
       instrument(ctx, cx - 250, cy, "ZOOM", `${r.zoom.toFixed(1)}×`, "", r.zoom, 1);
-      instrument(ctx, cx + 250, cy, "MAST", r.alt.toFixed(0), "m", r.alt, 5);
+      // A fixed camera's height is a fact about its mast, not something to
+      // fly: say so, or it reads as a control next to ZOOM.
+      instrument(ctx, cx + 250, cy, "HEIGHT", r.alt.toFixed(0), "m", r.alt, 5, "FIXED MAST");
     } else {
       const gs = Math.hypot(r.vx, r.vy);
       instrument(ctx, cx - 250, cy, "GS", gs.toFixed(1), "m/s", gs, 2);
@@ -609,6 +611,19 @@
       text(ctx, lk, 20, bl - 18, { color: !m ? "#ff5d5d" : r.link < 45 ? "#ffb547" : HUD });
     }
     text(ctx, `${o.ir ? "IR" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
+    // Infrared looks like a black-and-white picture: label it plainly.
+    if (o.ir) {
+      const s2 = "INFRARED CAMERA";
+      ctx.font = `700 13px ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, monospace`;
+      const tw = ctx.measureText(s2).width;
+      const by = bl - 82; // above the three status lines
+      ctx.fillStyle = HUD;
+      ctx.fillRect(20, by, tw + 16, 22);
+      ctx.fillStyle = "#000";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(s2, 28, by + 16);
+    }
     ctx.restore();
   }
 
