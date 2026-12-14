@@ -491,8 +491,27 @@
       for (const t of s.layers.tak ? W.tak : []) {
         const p = P(t.x, t.y);
         ringSel(t.id, p);
-        dot(ctx, p.x, p.y, mini ? 3.5 : 5, GCS.colors.tak);
-        if (!mini) label(ctx, t.id, p.x + 8, p.y - 6, { size: 10, color: GCS.colors.tak });
+        if (mini) {
+          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
+        } else {
+          // Someone on foot: a small figure (head and shoulders), with the
+          // convoy's white halo and label, not an anonymous dot.
+          const figure = (grow) => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
+            ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
+          };
+          ctx.fillStyle = "#ffffff";
+          figure(1.5);
+          ctx.fill();
+          ctx.fillStyle = GCS.colors.tak;
+          figure(0);
+          ctx.fill();
+          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = "rgba(11,20,24,0.6)";
+          ctx.stroke();
+          label(ctx, t.id, p.x + 11, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
+        }
       }
       for (const car of s.layers.tak ? W.cars : []) {
         const p = P(car.x, car.y);
