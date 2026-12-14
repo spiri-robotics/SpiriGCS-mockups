@@ -206,8 +206,9 @@
           id: "footprint-edges",
           type: "line",
           source: "footprints",
-          filter: ["==", ["get", "selected"], true],
-          paint: { "line-color": ["get", "color"], "line-opacity": 0.7, "line-width": 1 },
+          // Every footprint has an edge (a drone's as much as a fixed
+          // camera's), stronger for the selected robot.
+          paint: { "line-color": ["get", "color"], "line-opacity": ["case", ["get", "selected"], 0.9, 0.55], "line-width": ["case", ["get", "selected"], 1.5, 1] },
         },
         {
           id: "trails",
