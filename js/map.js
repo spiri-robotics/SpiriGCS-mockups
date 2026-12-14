@@ -1035,7 +1035,7 @@
     { id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
     { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
-    { id: "mesh", label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
+    { id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
     { id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
     { id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
     { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
