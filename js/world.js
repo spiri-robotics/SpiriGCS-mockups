@@ -369,14 +369,13 @@
   //   "one":  every robot the friendly colour; a number tells them apart
   //           (the same number as in the Robots list) and colour is kept for
   //           status alone.
-  const FRIEND = "#80e0ff";
   W.setColorScheme = function (scheme) {
     W.colorScheme = scheme === "each" ? "each" : "one";
     document.body.dataset.robotColours = W.colorScheme;
     W.robots.forEach((r, i) => {
       r.idColor ??= r.color;
       r.num = i + 1;
-      r.color = W.colorScheme === "one" ? FRIEND : r.idColor;
+      r.color = W.colorScheme === "one" ? GCS.colors.friend : r.idColor;
     });
   };
   // "one" unless the other was chosen: a browser that forgets the choice

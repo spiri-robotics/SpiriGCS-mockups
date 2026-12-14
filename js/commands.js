@@ -1107,6 +1107,14 @@
   });
 
   define({
+    id: "dev.colours",
+    group: "Dev",
+    icon: "⚙",
+    title: () => (GCS.colorsPanel.isOpen() ? "Dev: close colours" : "Dev: colours…"),
+    desc: "A picker for every colour on the map that carries a meaning, with palettes to start from",
+    run: () => GCS.colorsPanel.toggle(),
+  });
+  define({
     id: "dev.robotColours",
     group: "Dev",
     icon: "⚙",

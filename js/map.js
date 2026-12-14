@@ -486,8 +486,8 @@
       for (const t of s.layers.tak ? W.tak : []) {
         const p = P(t.x, t.y);
         ringSel(t.id, p);
-        dot(ctx, p.x, p.y, mini ? 3.5 : 5, t.color);
-        if (!mini) label(ctx, t.id, p.x + 8, p.y - 6, { size: 10, color: t.color });
+        dot(ctx, p.x, p.y, mini ? 3.5 : 5, GCS.colors.tak);
+        if (!mini) label(ctx, t.id, p.x + 8, p.y - 6, { size: 10, color: GCS.colors.tak });
       }
       for (const car of s.layers.tak ? W.cars : []) {
         const p = P(car.x, car.y);
@@ -632,7 +632,7 @@
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
         const stale = W.t - d.t > 20;
         const k = mini ? 6 : 8;
-        ctx.fillStyle = stale ? "#8b8b8b" : "#ffe14d";
+        ctx.fillStyle = stale ? "#8b8b8b" : GCS.colors.detection;
         ctx.strokeStyle = "#000";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -645,14 +645,14 @@
         ctx.stroke();
         if (!mini) {
           label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
-          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : "#ffe14d" });
+          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : GCS.colors.detection });
           // The snapshot, when it's the one selected.
           if (d.id === s.selectedMark && d.snapImg?.complete) {
             const S = 96;
             const x = p.x + 12;
             const y = p.y - S - 16;
             ctx.drawImage(d.snapImg, x, y, S, S);
-            ctx.strokeStyle = "#ffe14d";
+            ctx.strokeStyle = GCS.colors.detection;
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, S, S);
           }
@@ -661,7 +661,7 @@
       for (const m of s.layers.markers ? W.markers : []) {
         const p = P(m.x, m.y);
         marksOnScreen.push({ m, x: p.x, y: p.y - 8 });
-        ctx.fillStyle = "#ff7ad9";
+        ctx.fillStyle = GCS.colors.marker;
         ctx.strokeStyle = "#000";
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
@@ -670,7 +670,7 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: "#ff7ad9" });
+        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: GCS.colors.marker });
       }
 
       // Hidden robots are still out there: say so on the map.
@@ -790,7 +790,7 @@
         ctx.strokeStyle = "rgba(0,0,0,0.55)";
         ctx.stroke();
         ctx.lineWidth = 2.5;
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = GCS.colors.selected;
         ctx.stroke();
       }
       if (!mini && s.group.has(r.id)) {
@@ -822,7 +822,7 @@
         ctx.lineTo(-size * 0.72, size * 0.75);
         ctx.closePath();
       }
-      ctx.fillStyle = landed ? "#69717a" : r.color;
+      ctx.fillStyle = landed ? GCS.colors.landed : r.color;
       ctx.fill();
       // The outline is who or what is flying or aiming it: the colour of
       // its mode (pink by hand, green patrol or survey, blue follow, orbit
@@ -859,7 +859,7 @@
           weight: 800,
           align: "center",
           font: "system-ui, sans-serif",
-          color: landed ? "#ffffff" : "#04222e",
+          color: GCS.util.inkOn(landed ? GCS.colors.landed : r.color),
           outline: false,
         });
       }
@@ -899,7 +899,7 @@
       ctx.fillStyle = r.color;
       ctx.fillRect(lx, ly, 3, 30);
       label(ctx, t1, lx + 8, ly + 13, { size: 12, weight: 600, font: "system-ui, sans-serif", outline: false });
-      label(ctx, t2, lx + 8, ly + 25, { size: 10, color: other ? "#ff7ad9" : MODE_COLOR[r.mode] ?? "#ccc", outline: false });
+      label(ctx, t2, lx + 8, ly + 25, { size: 10, color: other ? GCS.colors.manual : MODE_COLOR[r.mode] ?? "#ccc", outline: false });
       if (st !== "ok") dot(ctx, lx + bw - 6, ly + 6, 3.5, STATUS[st], false);
     }
 
@@ -995,31 +995,34 @@
 
   // ---- Shared bits -----------------------------------------------------------
 
-  // Mode colours, picked to stay apart from each other, from the friendly
-  // light blue of the icons, and from warning orange and critical red where
-  // they can: a strong green, a deep blue, pink, and a pale grey for
-  // "holding".
-  const M_TASK = "#3fd13f"; // on a task by itself: patrol, survey, auto
-  const M_DIRECTED = "#6b8cff"; // told where to look or go: follow, orbit, go-to, track
-  const M_HOLD = "#d0d6dc"; // waiting: loiter, take-off, a scanning camera
-  const M_HOME = "#ffb547"; // coming back: returning, landing
-  const MODE_COLOR = {
-    AUTO: M_TASK,
-    PATROL: M_TASK,
-    SURVEY: M_TASK,
-    GUIDED: M_DIRECTED,
-    ORBIT: M_DIRECTED,
-    FOLLOW: M_DIRECTED,
-    TRACK: M_DIRECTED,
-    LOITER: M_HOLD,
-    TAKEOFF: M_HOLD,
-    SCAN: M_HOLD,
-    RTL: M_HOME,
-    LAND: M_HOME,
-    LANDED: "#8b96a1",
-    MANUAL: "#ff7ad9",
+  // Mode colours come from the palette in use (GCS.colors, util.js), by what
+  // kind of flying or aiming the mode is.
+  const MODE_ROLE = {
+    AUTO: "task",
+    PATROL: "task",
+    SURVEY: "task",
+    GUIDED: "directed",
+    ORBIT: "directed",
+    FOLLOW: "directed",
+    TRACK: "directed",
+    LOITER: "hold",
+    TAKEOFF: "hold",
+    SCAN: "hold",
+    RTL: "home",
+    LAND: "home",
+    LANDED: "landed",
+    MANUAL: "manual",
   };
-  const STATUS = { ok: "#e9eef2", warn: "#ffb547", crit: "#ff5d5d" };
+  const MODE_COLOR = new Proxy({}, { get: (_, mode) => GCS.colors[MODE_ROLE[mode]] });
+  const STATUS = {
+    ok: "#e9eef2",
+    get warn() {
+      return GCS.colors.warn;
+    },
+    get crit() {
+      return GCS.colors.crit;
+    },
+  };
   const KIND_ICON = { watch: "◎", patrol: "⇋", survey: "▦", follow: "↝" };
 
   // Map layers an operator can turn on and off. `ml` are the MapLibre layers

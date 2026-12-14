@@ -84,3 +84,69 @@ GCS.util = {
 GCS.bus = new EventTarget();
 GCS.emit = (name, detail) => GCS.bus.dispatchEvent(new CustomEvent(name, { detail }));
 GCS.on = (name, fn) => GCS.bus.addEventListener(name, (e) => fn(e.detail));
+
+// ---- Map colours by role ---------------------------------------------------
+//
+// Every colour on the map that carries a meaning, in one place, so a palette
+// can be tried as a whole ("Dev: colours…" opens a panel of pickers; see
+// js/colors.js). GCS.colors holds the palette in use.
+GCS.COLOR_ROLES = [
+  ["friend", "Robot icon", "Every drone and camera"],
+  ["landed", "Landed drone", ""],
+  ["task", "Outline: patrol, survey", "On a task by itself"],
+  ["directed", "Outline: follow, orbit, track", "Told where to look or go"],
+  ["hold", "Outline: holding", "Loiter, take-off, a scanning camera"],
+  ["home", "Outline: returning", "Returning, landing"],
+  ["manual", "Outline: flown by hand", "Also another operator's name"],
+  ["warn", "Dot: warning", "Battery under 25%, weak link"],
+  ["crit", "Dot: critical", "Battery under 15%"],
+  ["detection", "Detections", "People and vehicles found"],
+  ["marker", "Markers", "Points you dropped"],
+  ["tak", "TAK ground team", ""],
+  ["selected", "Selected robot's circle", ""],
+];
+GCS.PALETTES = {
+  // Mid-century modern, retro-futurist: turquoise, avocado, mustard,
+  // flamingo, vermilion, cream. Saturated enough for sunlight.
+  "MCM retro": {
+    friend: "#3fc1c9",
+    landed: "#8c8577",
+    task: "#9aab23",
+    directed: "#3f6fb5",
+    hold: "#f2e6c9",
+    home: "#d6951a",
+    manual: "#f08ca3",
+    warn: "#e8742b",
+    crit: "#d9432f",
+    detection: "#f9dc5c",
+    marker: "#a35c93",
+    tak: "#1f8a8a",
+    selected: "#fff8e7",
+  },
+  // What the mockup had before the palette work.
+  Before: {
+    friend: "#80e0ff",
+    landed: "#69717a",
+    task: "#3fd13f",
+    directed: "#6b8cff",
+    hold: "#d0d6dc",
+    home: "#ffb547",
+    manual: "#ff7ad9",
+    warn: "#ffb547",
+    crit: "#ff5d5d",
+    detection: "#ffe14d",
+    marker: "#ff7ad9",
+    tak: "#3ee0e0",
+    selected: "#ffffff",
+  },
+};
+GCS.colors = { ...GCS.PALETTES["MCM retro"] };
+try {
+  Object.assign(GCS.colors, JSON.parse(localStorage.getItem("gcs-colours") ?? "{}"));
+} catch {}
+// Dark or light text, whichever reads on a fill.
+GCS.util.inkOn = (hex) => {
+  const [r, g, b] = GCS.util.hex(hex);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#10242b" : "#ffffff";
+};
+

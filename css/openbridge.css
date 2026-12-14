@@ -561,15 +561,15 @@ body[data-look="openbridge"] .card .num {
    outline in the colour of its mode (--m, set per card in ui.js). */
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   min-width: 22px;
-  color: #04222e;
+  color: var(--ink, #04222e);
   font-weight: 800;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   outline: 2.5px solid var(--m, transparent);
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
-  color: #fff;
-  background: #69717a;
+  color: var(--ink-landed, #fff);
+  background: var(--landed, #69717a);
   outline: none;
 }
 body[data-look="openbridge"] .ob-icon {

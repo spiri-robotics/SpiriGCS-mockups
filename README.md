@@ -169,6 +169,15 @@ One page, two modes, about a minute of scripted activity.
   critical: a low battery, say). The **selected** robot has a steady white
   circle round its icon. The mode colours were moved further apart (the
   green and blue were close).
+- **Map colours by role** (palette, "colours", group Dev): one palette holds
+  every colour on the map that carries a meaning (icon, landed, the five
+  mode outlines, the two problem dots, detections, markers, TAK, the
+  selection circle; `GCS.colors` in [js/util.js](js/util.js)). The panel
+  has a picker for each, changes show at once, and the values can be copied
+  out. Two palettes to start from: **MCM retro** (the default: turquoise,
+  avocado, mustard, flamingo, vermilion, cream) and **Before**. In MCM retro
+  "returning" (mustard) and "warning" (burnt orange) no longer share a
+  colour, nor do markers (plum) and "flown by hand" (flamingo).
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people
