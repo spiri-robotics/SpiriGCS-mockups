@@ -169,7 +169,9 @@ One page, two modes, about a minute of scripted activity.
   with no task). A robot doing a task has none; the task's shape on the map
   already says which. "Dev: outlines" switches to the other way to compare:
   a colour for every mode (patrol or survey, follow, orbit or track too).
-  None when landed. Every icon has a thin black edge, and a coloured
+  None when landed. A fixed camera is a disc with a view cone towards
+  where it's looking (it was a box that read as a tilted square). Every
+  icon has a thin black edge, and a coloured
   outline sits on a wider black one, so shapes and pale colours hold on
   the light map. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red

@@ -807,13 +807,18 @@
       ctx.rotate(ang);
       ctx.beginPath();
       if (r.kind === "ptz") {
-        // A camera: a box with its lens towards where it looks.
-        const k = size * 0.75;
-        ctx.rect(-k, -k * 0.6, 2 * k, (numbered ? 1.5 : 1.4) * k);
-        ctx.moveTo(-k * 0.5, -k * 0.6);
-        ctx.lineTo(-k * 0.8, -k * 1.4);
-        ctx.lineTo(k * 0.8, -k * 1.4);
-        ctx.lineTo(k * 0.5, -k * 0.6);
+        // A camera: a disc with a view cone towards where it looks, as on
+        // a security plan, so it can't be taken for a drone's arrow.
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, size * 2.1, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+        ctx.closePath();
+        ctx.fillStyle = rgb(hex(r.color), 0.5);
+        ctx.fill();
+        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = "#0b1418";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.8, 0, Math.PI * 2);
       } else {
         ctx.moveTo(0, -size);
         ctx.lineTo(size * 0.72, size * 0.75);
@@ -846,7 +851,7 @@
       if (!mini) {
         const dots = [];
         if (st !== "ok") dots.push(STATUS[st]);
-        const back = (r.kind === "ptz" ? size * 0.75 * (numbered ? 0.9 : 0.8) : size * 0.75) + 6;
+        const back = (r.kind === "ptz" ? size * 0.8 : size * 0.75) + 6;
         dots.forEach((c, i) => {
           ctx.beginPath();
           ctx.arc((i - (dots.length - 1) / 2) * 9, back, 3.5, 0, Math.PI * 2);
