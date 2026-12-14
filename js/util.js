@@ -106,15 +106,15 @@ GCS.COLOR_ROLES = [
   ["selected", "Selected robot's glow", ""],
 ];
 GCS.PALETTES = {
-  // Mid-century modern, retro-futurist: turquoise, avocado, mustard,
-  // flamingo, vermilion, cream. Saturated enough for sunlight.
+  // Mid-century modern, retro-futurist: turquoise, avocado, lavender,
+  // flamingo, burnt orange, vermilion, cream. Saturated enough for sunlight.
   "MCM retro": {
     friend: "#3fc1c9",
     landed: "#8c8577",
     task: "#9aab23",
     directed: "#3f6fb5",
     hold: "#f2e6c9",
-    home: "#d6951a",
+    home: "#a685e2",
     manual: "#f08ca3",
     warn: "#e8742b",
     crit: "#d9432f",
@@ -145,6 +145,8 @@ try {
   const saved = JSON.parse(localStorage.getItem("gcs-colours") ?? "{}");
   // The selection was a cream circle before it was a yellow glow.
   if (saved.selected === "#fff8e7") delete saved.selected;
+  // Returning was mustard, too close to the burnt-orange warning dot.
+  if (saved.home === "#d6951a") delete saved.home;
   Object.assign(GCS.colors, saved);
 } catch {}
 // Dark or light text, whichever reads on a fill.
