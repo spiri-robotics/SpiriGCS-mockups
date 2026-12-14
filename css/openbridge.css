@@ -565,14 +565,15 @@ body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   font-weight: 800;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
-  border: 1px solid #0b1418;
-  outline: 2.5px solid var(--m, transparent);
-  outline-offset: 0;
+  /* The mode colour straight against the fill, one black line outside. */
+  border: 0;
+  box-shadow: 0 0 0 var(--mw, 0px) var(--m, transparent), 0 0 0 calc(var(--mw, 0px) + 1px) #0b1418;
+  outline: none;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
   color: var(--ink-landed, #fff);
   background: var(--landed, #69717a);
-  outline-color: transparent;
+  box-shadow: 0 0 0 1px #0b1418;
 }
 body[data-look="openbridge"] .ob-icon {
   width: 20px;

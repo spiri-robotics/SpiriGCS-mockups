@@ -827,24 +827,24 @@
         ctx.lineTo(-size * 0.72, size * 0.75);
         ctx.closePath();
       }
-      ctx.fillStyle = landed ? GCS.colors.landed : r.color;
-      ctx.fill();
-      // The outline is who or what is flying or aiming it: the colour of
-      // its mode (pink by hand, green patrol or survey, blue follow, orbit
-      // or track, orange returning, pale grey holding). None when landed.
-      // Always a thin black edge, so the shape holds on a light map or a
-      // dark one; a coloured outline sits on a wider black one, which keeps
-      // even a pale colour visible.
+      // Outside in: one thin black line round the whole thing, then the
+      // coloured outline (if it has one) straight against the fill. The
+      // strokes go down first and the fill over them, so only their outer
+      // halves show and nothing black sits between colour and fill.
       const oc = !landed && outlineOf(r);
+      const band = oc ? 2.75 : 0; // the coloured outline's width
+      const edge = 0.9; // the black line's width
       ctx.lineJoin = "round";
-      ctx.lineWidth = oc ? 3.75 : 0.9;
+      ctx.lineWidth = 2 * (band + edge);
       ctx.strokeStyle = "#0b1418";
       ctx.stroke();
       if (oc) {
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2 * band;
         ctx.strokeStyle = oc;
         ctx.stroke();
       }
+      ctx.fillStyle = landed ? GCS.colors.landed : r.color;
+      ctx.fill();
       // A little dot tucked behind the icon, turning with it, only when
       // something's wrong: orange for a warning, red for critical (a low
       // battery, a weak link, an alert nobody has acknowledged).

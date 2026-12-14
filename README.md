@@ -171,9 +171,8 @@ One page, two modes, about a minute of scripted activity.
   a colour for every mode (patrol or survey, follow, orbit or track too).
   None when landed. A fixed camera is a disc with a view cone towards
   where it's looking (it was a box that read as a tilted square). Every
-  icon has a thin black edge, and a coloured
-  outline sits on a wider black one, so shapes and pale colours hold on
-  the light map. A **small dot** tucked behind it, turning
+  icon has one thin black line round the outside; a coloured outline sits
+  straight against the fill, inside that line. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a steady white
   circle round its icon. The mode colours were moved further apart (the
