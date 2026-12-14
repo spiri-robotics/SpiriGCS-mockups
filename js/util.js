@@ -109,7 +109,7 @@ GCS.COLOR_ROLES = [
 GCS.PALETTES = {
   // Mid-century modern, retro-futurist: turquoise, avocado, lavender,
   // flamingo, burnt orange, vermilion, cream. Saturated enough for sunlight.
-  "MCM retro": {
+  "Atomic": {
     friend: "#3fc1c9",
     camera: "#1e4f8a",
     landed: "#8c8577",
@@ -143,7 +143,7 @@ GCS.PALETTES = {
     selected: "#ffffff",
   },
 };
-GCS.colors = { ...GCS.PALETTES["MCM retro"] };
+GCS.colors = { ...GCS.PALETTES["Atomic"] };
 try {
   const saved = JSON.parse(localStorage.getItem("gcs-colours") ?? "{}");
   // The selection was a cream circle before it was a yellow glow.

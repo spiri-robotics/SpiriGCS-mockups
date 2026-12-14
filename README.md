@@ -198,9 +198,9 @@ One page, two modes, about a minute of scripted activity.
   mode outlines, the two problem dots, detections, markers, TAK, the
   selection glow; `GCS.colors` in [js/util.js](js/util.js)). The panel
   has a picker for each, changes show at once, and the values can be copied
-  out. Two palettes to start from: **MCM retro** (the default: turquoise,
+  out. Two palettes to start from: **Atomic** (the default: turquoise,
   avocado, lavender, flamingo, burnt orange, vermilion, cream) and
-  **Before**. In MCM retro "returning" (lavender) and "warning" (burnt
+  **Before**. In Atomic "returning" (lavender) and "warning" (burnt
   orange) are well apart, as are markers (plum) and "flown by hand"
   (flamingo).
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
