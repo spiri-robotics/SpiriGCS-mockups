@@ -565,12 +565,14 @@ body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   font-weight: 800;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card .num {
+  border: 1.5px solid #0b1418;
   outline: 2.5px solid var(--m, transparent);
+  outline-offset: 0;
 }
 body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
   color: var(--ink-landed, #fff);
   background: var(--landed, #69717a);
-  outline: none;
+  outline-color: transparent;
 }
 body[data-look="openbridge"] .ob-icon {
   width: 20px;

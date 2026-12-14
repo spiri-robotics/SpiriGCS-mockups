@@ -827,7 +827,14 @@
       // The outline is who or what is flying or aiming it: the colour of
       // its mode (pink by hand, green patrol or survey, blue follow, orbit
       // or track, orange returning, pale grey holding). None when landed.
+      // Always a thin black edge, so the shape holds on a light map or a
+      // dark one; a coloured outline sits on a wider black one, which keeps
+      // even a pale colour visible.
       const oc = !landed && outlineOf(r);
+      ctx.lineJoin = "round";
+      ctx.lineWidth = oc ? 5 : 1.5;
+      ctx.strokeStyle = "#0b1418";
+      ctx.stroke();
       if (oc) {
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = oc;

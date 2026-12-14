@@ -169,7 +169,9 @@ One page, two modes, about a minute of scripted activity.
   with no task). A robot doing a task has none; the task's shape on the map
   already says which. "Dev: outlines" switches to the other way to compare:
   a colour for every mode (patrol or survey, follow, orbit or track too).
-  None when landed. A **small dot** tucked behind it, turning
+  None when landed. Every icon has a thin black edge, and a coloured
+  outline sits on a wider black one, so shapes and pale colours hold on
+  the light map. A **small dot** tucked behind it, turning
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a steady white
   circle round its icon. The mode colours were moved further apart (the
