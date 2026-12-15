@@ -168,7 +168,11 @@ One page, two modes, about a minute of scripted activity.
 - **The hint bar fits the window.** It used to cut hints off mid-word in a
   narrow window. The hints are in order of importance, so the ones that
   don't fit are dropped from the end and the bar says how many ("? 3
-  more"), with the key that shows them all.
+  more"), with the key that shows them all. Its wording is short and
+  leaves out names ("Peek camera", "Remote in", "Pause task"): what's
+  selected is in view on the map, and the names were what made the hints
+  not fit. The palette and menus keep the full titles (`SHORT` in
+  [js/commands.js](js/commands.js)).
 - **The convoy** is a little truck (it was a box with a cross through it,
   which read as a missing picture), turned so the cab leads the way it's
   driving and mirrored when it heads left so the wheels stay underneath, in

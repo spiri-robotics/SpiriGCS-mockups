@@ -679,7 +679,7 @@
         }
         if (c.check && c.check(s, args) !== true && c.id !== "alert.next") continue;
         if (c.id === "alert.next" && !W.alerts.some((a) => !a.acked)) continue;
-        items.push([g, C.title(c, args)]);
+        items.push([g, C.hintTitle(c, args)]);
       }
     }
     // The bar's width is part of the key, so a resized window fits again.
