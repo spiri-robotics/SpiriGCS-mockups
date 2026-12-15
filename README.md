@@ -205,6 +205,13 @@ into [js/citadel-data.js](js/citadel-data.js) (generated; don't edit):
   grid (tiles generated in the browser), with hillshade; the camera view
   draws the hill's triangles. Radio links are blocked by the hill and by
   buildings taller than the line between the radios.
+- **Drones fly over buildings, not through them.** A drone climbs to pass
+  10 m over any roof under it or on its track, starting early enough to get
+  there at 6 m/s, and comes back down to its set height once past (so its
+  height above ground reads higher while it's over a tower). It doesn't
+  route round anything. This assumes a drone knows building heights; the
+  mockup uses the map's (constants by `W.clearZ` in
+  [js/world.js](js/world.js)).
 - Home (the pad) is on the parade square, where the Gazebo sim spawns
   robots.
 
@@ -337,6 +344,11 @@ green tasks (most visible in night). The YAML colours stay as they are.
 - The hill gives height a real meaning: a drone at "40 m" is 40 m above the
   glacis but 60 m above the street. Should robots show height above ground,
   above home, or above sea level, and should the map say which?
+- Drones climb over buildings in their way, from the map's building
+  heights. Will a real Mu know them (map data, its own sensing), and should
+  it go over or round? Following the convoy downtown takes a drone from
+  35 m up to 80 m over the towers and back. Should the operator be told why
+  it climbed?
 - Task YAML: `where` uses short forms (`point`, `line`, `perimeter`, `area`,
   `follow`) rather than GeoJSON. Is that right for the GIS package, or should
   shapes be GeoJSON so they move between tools unchanged?
