@@ -123,7 +123,9 @@ One page, two modes, about a minute of scripted activity.
   camera that saw it, turned and zoomed onto the person's bounding box (not
   the robot's view at the time). It shows in the alert, on the Points card,
   and on the map when the detection is selected, and goes with it if it's
-  published to TAK.
+  published to TAK. When something is in the way (trees, a building, the
+  hill) the picture would be one flat colour, so it's replaced by a grey
+  outline of what was detected, captioned "No clear view".
 - **Points**: markers you drop (published to TAK) and detections are
   selectable, in a roster tab and on the map: remove or move a marker,
   dismiss a detection or publish it to TAK, Delete removes whatever is

@@ -258,6 +258,13 @@ body[data-look="openbridge"] :is(.card.selected, .op-card.selected, .pal-row.sel
   border-color: var(--selected-enabled-border-color);
   box-shadow: none;
 }
+/* Key and button labels on a selected row: white text needs a see-through
+   key cap, or in day it's white on white. */
+body[data-look="openbridge"] :is(.card.selected, .op-card.selected, .pal-row.sel, .roster-tab.on, .pal-tabs .tab.on) :is(kbd, .glyph.mouse, .pad) {
+  color: var(--on-selected-active-color);
+  background: color-mix(in srgb, var(--on-selected-active-color) 20%, transparent);
+  border-color: color-mix(in srgb, var(--on-selected-active-color) 55%, transparent);
+}
 body[data-look="openbridge"] .card,
 body[data-look="openbridge"] .op-card {
   border: 1px solid var(--normal-enabled-border-color);
