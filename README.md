@@ -203,6 +203,11 @@ into [js/citadel-data.js](js/citadel-data.js) (generated; don't edit):
   grid (tiles generated in the browser), with hillshade; the camera view
   draws the hill's triangles. Radio links are blocked by the hill and by
   buildings taller than the line between the radios.
+- **A camera only detects what it can see.** A detection needs a clear
+  line from the camera to the person or vehicle, past the buildings and
+  trees (`W.clearView` in [js/world.js](js/world.js)); being within range
+  isn't enough. It used to go by distance alone, so a drone would "detect"
+  someone on the far side of a building and the snapshot showed the wall.
 - **Drones fly over buildings, not through them.** A drone climbs to pass
   10 m over any roof under it or on its track, starting early enough to get
   there at 6 m/s, and comes back down to its set height once past (so its
@@ -347,6 +352,11 @@ green tasks (most visible in night). The YAML colours stay as they are.
   it go over or round? Following the convoy downtown takes a drone from
   35 m up to 80 m over the towers and back. Should the operator be told why
   it climbed?
+- Detections need a clear line of sight now. In the simulator two of the
+  three people are found at the same moment as before; the third stands
+  behind a 21 m building and no drone finds them in 15 minutes. Should a
+  drone that is near someone it can't see change height or position to
+  look, and should the map show where the cameras can't see?
 - Task YAML: `where` uses short forms (`point`, `line`, `perimeter`, `area`,
   `follow`) rather than GeoJSON. Is that right for the GIS package, or should
   shapes be GeoJSON so they move between tools unchanged?
