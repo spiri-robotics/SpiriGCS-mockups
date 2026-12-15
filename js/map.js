@@ -476,89 +476,6 @@
         label(ctx, "H", p.x, p.y + 4, { align: "center", size: mini ? 9 : 12, weight: 700 });
       }
 
-      // Contacts you can click: TAK team members and the convoy.
-      if (!mini) contactsOnScreen = [];
-      const ringSel = (ref, p) => {
-        if (mini) return;
-        contactsOnScreen.push({ ref, x: p.x, y: p.y });
-        if (s.selectedTarget !== ref) return;
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
-        ctx.stroke();
-      };
-      for (const t of s.layers.tak ? W.tak : []) {
-        const p = P(t.x, t.y);
-        ringSel(t.id, p);
-        if (mini) {
-          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
-        } else {
-          // Someone on foot: a small figure (head and shoulders), with the
-          // convoy's white halo and label, not an anonymous dot.
-          const figure = (grow) => {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
-            ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
-          };
-          ctx.fillStyle = "#ffffff";
-          figure(1.5);
-          ctx.fill();
-          ctx.fillStyle = GCS.colors.tak;
-          figure(0);
-          ctx.fill();
-          ctx.lineWidth = 0.9;
-          ctx.strokeStyle = "rgba(11,20,24,0.6)";
-          ctx.stroke();
-          label(ctx, t.id, p.x + 11, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
-        }
-      }
-      for (const car of s.layers.tak ? W.cars : []) {
-        const p = P(car.x, car.y);
-        ringSel(car.id, p);
-        const s2 = mini ? 0.7 : 1;
-        // A convoy: a truck, side on, turned so the cab leads the way it's
-        // driving (it was a box with a cross through it, which read as a
-        // missing picture). Heading left, it's mirrored so the wheels stay
-        // underneath. A white halo keeps it clear of whatever's under it.
-        const u = s2 * 1.25;
-        const ahead = P(car.x + Math.sin(car.hdg) * 5, car.y + Math.cos(car.hdg) * 5);
-        const face = Math.atan2(ahead.y - p.y, ahead.x - p.x);
-        const body = () => {
-          ctx.beginPath();
-          ctx.roundRect(-10 * u, -6 * u, 13 * u, 9 * u, 1.5 * u); // load
-          ctx.roundRect(3.6 * u, -3 * u, 6 * u, 6 * u, 1.5 * u); // cab
-        };
-        const wheels = (rad) => {
-          for (const wx of [-6, 6]) {
-            ctx.beginPath();
-            ctx.arc(wx * u, 3.6 * u, rad * u, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        };
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(face);
-        if (Math.cos(face) < 0) ctx.scale(1, -1);
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = "#ffffff";
-        ctx.fillStyle = "#ffffff";
-        ctx.lineWidth = 3;
-        body();
-        ctx.stroke();
-        wheels(3.1);
-        ctx.fillStyle = GCS.colors.tak;
-        body();
-        ctx.fill();
-        ctx.strokeStyle = "rgba(11,20,24,0.6)";
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-        ctx.fillStyle = "#10242b";
-        wheels(2.1);
-        ctx.restore();
-        if (!mini) label(ctx, "CONVOY", p.x + 15, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
-      }
-
       // Alert pulses where they happened.
       for (const a of W.alerts) {
         if (a.acked || !a.where || W.t - a.t > 8) continue;
@@ -578,6 +495,7 @@
       for (const a of s.layers.tasks ? W.areas : []) {
         const at = badgeAt(a);
         const p = P(at.x, at.y);
+        p.y += badgeDrop(a);
         const sel = a.id === s.selectedArea;
         ctx.globalAlpha = focus && !sel && !focus.areas.has(a.id) ? 0.25 : 1;
         if (mini) {
@@ -662,6 +580,91 @@
       }
       ctx.globalAlpha = 1;
       robotsOnScreen = items;
+
+      // Contacts you can click: TAK team members and the convoy. Drawn over
+      // the robots, so an escort overhead doesn't hide what it's escorting.
+      if (!mini) contactsOnScreen = [];
+      const ringSel = (ref, p) => {
+        if (mini) return;
+        contactsOnScreen.push({ ref, x: p.x, y: p.y });
+        if (s.selectedTarget !== ref) return;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      };
+      for (const t of s.layers.tak ? W.tak : []) {
+        const p = P(t.x, t.y);
+        ringSel(t.id, p);
+        if (mini) {
+          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
+        } else {
+          // Someone on foot: a small figure (head and shoulders), with the
+          // convoy's white halo and label, not an anonymous dot.
+          const figure = (grow) => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
+            ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
+          };
+          ctx.fillStyle = "#ffffff";
+          figure(1.5);
+          ctx.fill();
+          ctx.fillStyle = GCS.colors.tak;
+          figure(0);
+          ctx.fill();
+          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = "rgba(11,20,24,0.6)";
+          ctx.stroke();
+          label(ctx, t.id, p.x + 11, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
+        }
+      }
+      for (const car of s.layers.tak ? W.cars : []) {
+        const p = P(car.x, car.y);
+        ringSel(car.id, p);
+        const s2 = mini ? 0.7 : 1;
+        // A convoy: a truck, side on, turned so the cab leads the way it's
+        // driving (it was a box with a cross through it, which read as a
+        // missing picture). Heading left, it's mirrored so the wheels stay
+        // underneath. A white halo keeps it clear of whatever's under it.
+        const u = s2 * 1.25;
+        const ahead = P(car.x + Math.sin(car.hdg) * 5, car.y + Math.cos(car.hdg) * 5);
+        const face = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+        const body = () => {
+          ctx.beginPath();
+          ctx.roundRect(-10 * u, -6 * u, 13 * u, 9 * u, 1.5 * u); // load
+          ctx.roundRect(3.6 * u, -3 * u, 6 * u, 6 * u, 1.5 * u); // cab
+        };
+        const wheels = (rad) => {
+          for (const wx of [-6, 6]) {
+            ctx.beginPath();
+            ctx.arc(wx * u, 3.6 * u, rad * u, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        };
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(face);
+        if (Math.cos(face) < 0) ctx.scale(1, -1);
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#ffffff";
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        body();
+        ctx.stroke();
+        wheels(3.1);
+        ctx.fillStyle = GCS.colors.tak;
+        body();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(11,20,24,0.6)";
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+        ctx.fillStyle = "#10242b";
+        wheels(2.1);
+        ctx.restore();
+        if (!mini) label(ctx, "CONVOY", p.x + 15, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
+      }
+
 
       // Detections and markers go on last, over the robots and their
       // thumbnails: they're what the operator is looking for.
@@ -1175,6 +1178,8 @@
 
   // Where a task's badge sits: the point, a line's middle vertex, an
   // area's centroid.
+  const BADGE_DROP = 14;
+  const badgeDrop = (a) => (a.geom.type === "object" ? BADGE_DROP : 0);
   function badgeAt(a) {
     const g = a.geom;
     if (g.type === "line") {
@@ -1182,9 +1187,10 @@
       const n = g.pts[Math.ceil((g.pts.length - 1) / 2)];
       return { x: (m[0] + n[0]) / 2, y: (m[1] + n[1]) / 2 };
     }
-    const p = W.areaAnchor(a);
-    // Beside a moving object, not on top of its own icon.
-    return g.type === "object" ? { x: p.x + 40, y: p.y + 25 } : p;
+    // A moving object: at the object itself. Its badge is dropped below
+    // the object's icon on screen (BADGE_DROP), whichever way the map is
+    // turned; an offset in metres could land right on it.
+    return W.areaAnchor(a);
   }
 
   function statusOf(r) {

@@ -168,7 +168,8 @@ One page, two modes, about a minute of scripted activity.
 - **The convoy** is a little truck (it was a box with a cross through it,
   which read as a missing picture), turned so the cab leads the way it's
   driving and mirrored when it heads left so the wheels stay underneath, in
-  the TAK colour,
+  the TAK colour, drawn over the robots so its escort overhead doesn't hide
+  it (a follow task's badge sits just below whatever it follows),
   and the **TAK ground
   team** are small figures (they were dots); both have a white halo and a
   bold white label. **Camera footprints**
