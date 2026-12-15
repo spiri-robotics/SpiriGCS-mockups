@@ -14,7 +14,6 @@
   const MERGE_PX = 56;
   const LH = 44; // a label's height
   const TEAM = "#00ffff";
-  const TEAM_SIDC = "SFGPU-----";
   // Without a team: the affiliation's colour, as ATAK colours its frames.
   const AFF = { f: "#80e0ff", h: "#ff8080", u: "#ffff80", n: "#aaffaa", m: "#ff7ad9" };
   const AFF_NAME = { f: "friendly", h: "hostile", u: "unknown", n: "neutral", m: "markers" };
@@ -34,7 +33,10 @@
     // The TAK team carries the friendly ground unit symbol, the same one
     // as on the map (GCS.MIL), on its team-coloured ring and pole. It was a
     // plain disc, the one contact in the picture without a symbol.
-    for (const p of W.tak) out.push({ name: p.id, kind: "ground", x: p.x, y: p.y, agl: 0, vouched: false, ce: 5, team: true, sidc: TEAM_SIDC });
+    // The TAK team: a disc in the team colour with the member's role letter
+    // in it, the way ATAK draws other TAK users (TL team lead, FO forward
+    // observer, + medic and so on; a plain team member has none).
+    for (const p of W.tak) out.push({ name: p.id, kind: "ground", x: p.x, y: p.y, agl: 0, vouched: false, ce: 5, team: true, role: p.role });
     for (const car of W.cars) out.push({ name: "CONVOY", kind: "ground", x: car.x, y: car.y, agl: 0, vouched: true, ce: 4, aff: "f", sidc: "SFGPEVA---" });
     for (const r of W.robots) {
       if (r === self) continue;
@@ -168,22 +170,45 @@
         }
         return;
       }
+      const rad = c.team || c.count ? 16 : 13;
       g.beginPath();
-      g.arc(x, y, c.count ? 16 : 13, 0, 2 * Math.PI);
+      g.arc(x, y, rad, 0, 2 * Math.PI);
       g.fillStyle = colourOf(c);
       g.fill();
       g.lineWidth = 2.5;
       g.strokeStyle = "black";
       g.stroke();
-      if (c.count) {
+      const middle = (t, size) => {
         g.fillStyle = "black";
-        g.font = `600 15px ${MONO}`;
+        g.font = `700 ${size}px ${MONO}`;
         g.textAlign = "center";
         g.textBaseline = "middle";
-        g.fillText(String(c.count), x, y + 1);
+        g.fillText(t, x, y + 1);
         g.textAlign = "start";
         g.textBaseline = "alphabetic";
-      }
+      };
+      // A teammate's disc carries their role letter; several of them merged
+      // carry the count in a badge on the corner instead, so a letter in the
+      // middle always means the role.
+      if (c.team && c.role) middle(c.role, c.role.length > 2 ? 12 : 16);
+      if (c.count && c.team) {
+        const bx = x + rad - 3;
+        const by = y - rad + 3;
+        g.beginPath();
+        g.arc(bx, by, 10, 0, 2 * Math.PI);
+        g.fillStyle = "white";
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = "black";
+        g.stroke();
+        g.fillStyle = "black";
+        g.font = `600 13px ${MONO}`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(String(c.count), bx, by + 1);
+        g.textAlign = "start";
+        g.textBaseline = "alphabetic";
+      } else if (c.count) middle(String(c.count), 15);
     }
     function labelWidth(c, line2) {
       g.font = `600 16px ${MONO}`;
@@ -346,7 +371,7 @@
         return {
           c:
             kind === "team"
-              ? { name: `${members.length} contacts`, team: true, sidc: TEAM_SIDC, count: members.length }
+              ? { name: `${members.length} contacts`, team: true, role: members[0].c.role, count: members.length }
               : { name: `${members.length} ${AFF_NAME[kind]}`, aff: kind, sidc: members[0].c.sidc, count: members.length, stale: members.every((m) => m.c.stale) },
           top,
           rng: Math.min(...ranges),
@@ -380,7 +405,7 @@
         const ranges = ms.map((m) => m.rng);
         return {
           ...near,
-          c: { ...(kind === "team" ? { team: true, sidc: TEAM_SIDC } : { aff: kind, sidc: near.c.sidc }), name: `${n} ${kind === "team" ? "contacts" : AFF_NAME[kind]}`, count: n, x: near.c.x, y: near.c.y },
+          c: { ...(kind === "team" ? { team: true, role: near.c.role } : { aff: kind, sidc: near.c.sidc }), name: `${n} ${kind === "team" ? "contacts" : AFF_NAME[kind]}`, count: n, x: near.c.x, y: near.c.y },
           lo: Math.round(Math.min(...ranges)),
           hi: Math.round(Math.max(...ranges)),
         };

@@ -669,30 +669,44 @@
         ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
         ctx.stroke();
       };
-      // The TAK team: the friendly ground unit symbol. People standing on
-      // the same spot share one symbol with a count on its corner, and their
-      // names stack beside it.
+      // The TAK team: a circle in the team's colour with the member's role
+      // letter in it, the way ATAK draws other TAK users (a 2525 unit frame
+      // would say what kind of unit they are, which we don't know). People
+      // standing on the same spot share one circle with a count on its
+      // corner, and their names stack beside it.
       const leads = [];
       for (const t of s.layers.tak ? W.tak : []) {
         const p = P(t.x, t.y);
         ringSel(t.id, p);
         if (mini) {
-          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
+          dot(ctx, p.x, p.y, 3.5, t.color ?? GCS.colors.tak);
           continue;
         }
         const lead = leads.find((l) => Math.hypot(l.p.x - p.x, l.p.y - p.y) < 10);
         if (lead) lead.n++;
-        else leads.push({ p, n: 1 });
+        else leads.push({ p, n: 1, t });
         const at = (lead ?? leads[leads.length - 1]).p;
-        contactLabels.push({ s: t.id, x: at.x + 17, y: at.y - 5 });
+        contactLabels.push({ s: t.role ? `${t.id} ${t.role}` : t.id, x: at.x + 15, y: at.y - 5 });
       }
-      for (const { p, n } of leads) {
-        const m = milSymbol(GCS.MIL.team);
-        drawMil(ctx, m, p.x, p.y);
+      for (const { p, n, t } of leads) {
+        const r = 10;
+        const c = t.color ?? GCS.colors.tak;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + 1.5, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = c;
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = "rgba(11,20,24,0.75)";
+        ctx.stroke();
+        if (t.role) label(ctx, t.role, p.x, p.y + 4, { size: t.role.length > 2 ? 9 : 11, weight: 800, align: "center", color: GCS.util.inkOn(c), outline: false });
         if (n > 1) {
           // On the far corner from the names.
-          const bx = p.x - m.w / 2 + 3;
-          const by = p.y - m.h / 2 + 2;
+          const bx = p.x - r + 1;
+          const by = p.y - r + 1;
           ctx.beginPath();
           ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
           ctx.fillStyle = "#ffffff";

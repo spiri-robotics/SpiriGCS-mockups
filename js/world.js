@@ -497,8 +497,15 @@
   {
     const ahern = W.roads.filter((r) => r.name === "Ahern Avenue").sort((a, b) => b.pts.length - a.pts.length)[0];
     const walk = measured(ahern ? ahern.pts : [[-250, -190], [-330, 140]]);
-    for (const [i, name] of ["VIPER-1", "VIPER-2"].entries()) {
-      W.tak.push({ id: name, walk, s: 40 + i * 6, x: 0, y: 0, hdg: 0, dir: 1, speed: 1.5, color: "#3ee0e0" });
+    // role: the letter ATAK puts inside a team member's circle (TL team
+    // lead, HQ, S sniper, + medic, FO forward observer, R radio operator,
+    // K9; a plain team member has none). roleName is for the panels.
+    const TEAM = [
+      ["VIPER-1", "TL", "Team Lead"],
+      ["VIPER-2", "FO", "Forward Observer"],
+    ];
+    for (const [i, [name, role, roleName]] of TEAM.entries()) {
+      W.tak.push({ id: name, role, roleName, walk, s: 40 + i * 6, x: 0, y: 0, hdg: 0, dir: 1, speed: 1.5, color: "#3ee0e0" });
     }
   }
   function stepTak(p, dt) {

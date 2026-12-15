@@ -159,10 +159,8 @@ One page, two modes, about a minute of scripted activity.
   MIL-STD-2525 symbols via milsymbol, same-side merging, labels kept apart
   and clear of the HUD, edge chevrons with range and bearing) and the
   **classic** brackets and arrows. Instruments are the same in both. In the
-  pins design the TAK team carries the friendly ground unit symbol on its
-  team-coloured ring and pole (it was a plain disc in the team colour, as
-  ATAK draws teammates). Open question: which do the people who use ATAK
-  expect to see over a teammate, the disc or the symbol?
+  pins design a teammate's disc carries their role letter, as on the map,
+  on its team-coloured ring and pole.
 - **Two robot colour schemes** to compare (palette, "robot colours", group
   Dev): **one colour, numbered** (the default now) or a colour per robot, as it
   began. One colour, numbered: every
@@ -185,8 +183,7 @@ One page, two modes, about a minute of scripted activity.
   the second repeated the "Actions…" hint.
 - **Contacts and detections are military map symbols** (MIL-STD-2525, drawn
   by milsymbol), the same on the map as in the camera view's contact pins,
-  so a thing looks the same in both and as it does in ATAK: the **TAK
-  team** a friendly ground unit, the **convoy** a friendly ground vehicle
+  so a thing looks the same in both and as it does in ATAK: the **convoy** a friendly ground vehicle
   with the standard's direction-of-movement arrow for the way it's driving,
   a **detected person** unknown-on-the-ground and a **detected vehicle** an
   unknown civilian vehicle (faded once stale). The codes are `GCS.MIL` in
@@ -195,8 +192,17 @@ One page, two modes, about a minute of scripted activity.
   just below whatever it follows. Names are bold white and **stack** where
   two would land on each other; people on the same spot share one symbol
   with a **count** on its corner. (On the way here the convoy was a box
-  with a cross, then a little truck, and the team were dots, then figures.)
-  Robots keep their numbered arrows. **Camera footprints**
+  with a cross, then a little truck.) Robots keep their numbered arrows.
+- **The TAK team are circles in their team's colour carrying the member's
+  role letter**, on the map and in the camera view, which is how ATAK draws
+  other TAK users: the ATAK user manual says a TAK user shows as a circle
+  in their team colour with lettering inside for their role, TL for team
+  lead, HQ, S for sniper, + for medic, FO for forward observer, R for a
+  radio operator, K9, and nothing for a plain team member. A unit frame
+  from MIL-STD-2525 would instead say what kind of unit they are, which we
+  don't know. VIPER-1 is a team lead and VIPER-2 a forward observer in the
+  simulator, so there is something to read. (On the way here they were
+  dots, then figures, then the friendly ground unit symbol.) **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
   a fixed camera's. A **fixed camera's footprint** is what it can see of
   the ground: a fan across its field of view, cut short where the hill or a
@@ -473,6 +479,9 @@ green tasks (most visible in night). The YAML colours stay as they are.
   behind a 21 m building and no drone finds them in 15 minutes. Should a
   drone that is near someone it can't see change height or position to
   look, and should the map show where the cameras can't see?
+- ATAK marks a teammate's circle with a diagonal line when that device has
+  no GPS fix, which the mockup doesn't do: every contact's position is
+  always good here. Worth showing?
 - Task YAML: `where` uses short forms (`point`, `line`, `perimeter`, `area`,
   `follow`) rather than GeoJSON. Is that right for the GIS package, or should
   shapes be GeoJSON so they move between tools unchanged?
