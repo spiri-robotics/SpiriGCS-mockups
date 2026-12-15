@@ -165,6 +165,10 @@ One page, two modes, about a minute of scripted activity.
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
+- **The hint bar fits the window.** It used to cut hints off mid-word in a
+  narrow window. The hints are in order of importance, so the ones that
+  don't fit are dropped from the end and the bar says how many ("? 3
+  more"), with the key that shows them all.
 - **The convoy** is a little truck (it was a box with a cross through it,
   which read as a missing picture), turned so the cab leads the way it's
   driving and mirrored when it heads left so the wheels stay underneath, in
@@ -173,7 +177,8 @@ One page, two modes, about a minute of scripted activity.
   and the **TAK ground
   team** are small figures (they were dots); both have a white halo and a
   bold white label. Their **names stack** where two would land on each
-  other (two of the team standing together), one under the other. **Camera footprints**
+  other (two of the team standing together), one under the other, and
+  people on the same spot share one figure with a **count** on it. **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
   a fixed camera's. A **fixed camera's footprint** is what it can see of
   the ground: a fan across its field of view, cut short where the hill or a
@@ -195,8 +200,9 @@ One page, two modes, about a minute of scripted activity.
   white glow behind its icon, the one colour that means nothing else here.
   Clicking a robot shows its details on the map (label, route, mesh route);
   a click on empty map puts those away but leaves it selected, glow and
-  all, so commands still go to it; a click on the selected robot lets go
-  of it. The mode colours were moved further apart (the
+  all, so commands still go to it; a click on a robot that only has its
+  glow brings its details back, and a click on one showing its details
+  lets go of it. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five

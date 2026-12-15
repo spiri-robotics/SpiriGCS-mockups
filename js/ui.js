@@ -621,6 +621,7 @@
   const axesFor = (s) => (s.mode === "remote" && (s.camOnly || W.robot(s.possessed)?.kind === "ptz") ? AXES.ptz : AXES[s.mode]);
 
   let lastHints = "";
+  window.addEventListener("resize", () => hints());
   function hints() {
     const s = S();
     const root = $("hints");
@@ -681,7 +682,12 @@
         items.push([g, C.title(c, args)]);
       }
     }
-    const key = items.map(([g, t]) => g.outerHTML + t).join("|");
+    // The bar's width is part of the key, so a resized window fits again.
+    // What's visible of the bar: the page has a minimum width, so in a
+    // narrow window the bar runs on past the window's edge.
+    const left = root.getBoundingClientRect().left;
+    const avail = Math.min(root.clientWidth, window.innerWidth - left) - 14;
+    const key = items.map(([g, t]) => g.outerHTML + t).join("|") + "|" + avail;
     if (key === lastHints) return;
     lastHints = key;
     root.innerHTML = "";
@@ -689,6 +695,21 @@
       const h = el("span", "hint");
       h.append(g, el("span", "", t));
       root.append(h);
+    }
+    // Too many for the window: the bar used to cut them off mid-word. The
+    // list is in order of importance, so drop from the end and say how many
+    // went, with the key that shows them all.
+    let more = null;
+    let dropped = 0;
+    const over = () => root.lastElementChild.getBoundingClientRect().right - left > avail;
+    while (over() && root.children.length > (more ? 2 : 1)) {
+      if (!more) {
+        more = el("span", "hint more");
+        more.append(keyGlyph("?"), el("span", "", ""));
+        root.append(more);
+      }
+      more.previousElementSibling.remove();
+      more.lastChild.textContent = `${++dropped} more`;
     }
   }
 

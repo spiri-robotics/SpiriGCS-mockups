@@ -595,29 +595,52 @@
         ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
         ctx.stroke();
       };
+      // People standing on the same spot share one figure, with a count on
+      // it, and their names stack beside it: one figure with a "2" reads as
+      // two people, two figures printed on top of each other read as one.
+      const leads = [];
       for (const t of s.layers.tak ? W.tak : []) {
         const p = P(t.x, t.y);
         ringSel(t.id, p);
         if (mini) {
           dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
+          continue;
+        }
+        const lead = leads.find((l) => Math.hypot(l.p.x - p.x, l.p.y - p.y) < 10);
+        if (lead) {
+          lead.n++;
+          contactLabels.push({ s: t.id, x: lead.p.x + 11, y: lead.p.y - 8 });
         } else {
-          // Someone on foot: a small figure (head and shoulders), with the
-          // convoy's white halo and label, not an anonymous dot.
-          const figure = (grow) => {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
-            ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
-          };
-          ctx.fillStyle = "#ffffff";
-          figure(1.5);
-          ctx.fill();
-          ctx.fillStyle = GCS.colors.tak;
-          figure(0);
-          ctx.fill();
-          ctx.lineWidth = 0.9;
-          ctx.strokeStyle = "rgba(11,20,24,0.6)";
-          ctx.stroke();
+          leads.push({ p, n: 1 });
           contactLabels.push({ s: t.id, x: p.x + 11, y: p.y - 8 });
+        }
+      }
+      for (const { p, n } of leads) {
+        // Someone on foot: a small figure (head and shoulders), with the
+        // convoy's white halo and label, not an anonymous dot.
+        const figure = (grow) => {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
+          ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
+        };
+        ctx.fillStyle = "#ffffff";
+        figure(1.5);
+        ctx.fill();
+        ctx.fillStyle = GCS.colors.tak;
+        figure(0);
+        ctx.fill();
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = "rgba(11,20,24,0.6)";
+        ctx.stroke();
+        if (n > 1) {
+          ctx.beginPath();
+          ctx.arc(p.x - 8, p.y + 5, 6.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = "rgba(11,20,24,0.7)";
+          ctx.stroke();
+          label(ctx, String(n), p.x - 8, p.y + 8.5, { size: 10, weight: 700, align: "center", color: "#10242b", outline: false });
         }
       }
       for (const car of s.layers.tak ? W.cars : []) {
