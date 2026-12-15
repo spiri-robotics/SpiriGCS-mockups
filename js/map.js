@@ -584,6 +584,7 @@
       // Contacts you can click: TAK team members and the convoy. Drawn over
       // the robots, so an escort overhead doesn't hide what it's escorting.
       if (!mini) contactsOnScreen = [];
+      const contactLabels = [];
       const ringSel = (ref, p) => {
         if (mini) return;
         contactsOnScreen.push({ ref, x: p.x, y: p.y });
@@ -616,7 +617,7 @@
           ctx.lineWidth = 0.9;
           ctx.strokeStyle = "rgba(11,20,24,0.6)";
           ctx.stroke();
-          label(ctx, t.id, p.x + 11, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
+          contactLabels.push({ s: t.id, x: p.x + 11, y: p.y - 8 });
         }
       }
       for (const car of s.layers.tak ? W.cars : []) {
@@ -662,7 +663,21 @@
         ctx.fillStyle = "#10242b";
         wheels(2.1);
         ctx.restore();
-        if (!mini) label(ctx, "CONVOY", p.x + 15, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
+        if (!mini) contactLabels.push({ s: "CONVOY", x: p.x + 15, y: p.y - 8 });
+      }
+      // Names go on after all the icons, and stack: where one would land on
+      // another (two of a team standing together), it drops a line, so you
+      // read both instead of a smear.
+      ctx.font = "700 11px ui-monospace, monospace";
+      const placed = [];
+      for (const l of contactLabels) {
+        const w = ctx.measureText(l.s).width;
+        const hit = (y) => placed.find((q) => l.x < q.x + q.w + 4 && q.x < l.x + w + 4 && Math.abs(q.y - y) < 13);
+        let y = l.y;
+        // Straight under the one it would have landed on.
+        for (let i = 0, q; i < 6 && (q = hit(y)); i++) y = q.y + 13;
+        placed.push({ x: l.x, y, w });
+        label(ctx, l.s, l.x, y, { size: 11, weight: 700, color: "#ffffff" });
       }
 
 
