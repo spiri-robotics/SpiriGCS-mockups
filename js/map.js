@@ -508,62 +508,6 @@
         if (!mini) label(ctx, "CONVOY", p.x + 11, p.y - 6, { size: 10, color: "#80b8ff" });
       }
 
-      marksOnScreen = [];
-      const selMark = !mini && s.layers.points && W.mark(s.selectedMark);
-      if (selMark) {
-        const p = P(selMark.x, selMark.y - 0);
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y - (W.isDetection(selMark) ? 0 : 8), 15, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      for (const d of s.layers.points ? W.detections : []) {
-        const p = P(d.x, d.y);
-        marksOnScreen.push({ m: d, x: p.x, y: p.y });
-        const stale = W.t - d.t > 20;
-        const k = mini ? 6 : 8;
-        ctx.fillStyle = stale ? "#8b8b8b" : "#ffe14d";
-        ctx.strokeStyle = "#000";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y - k);
-        ctx.lineTo(p.x + k, p.y);
-        ctx.lineTo(p.x, p.y + k);
-        ctx.lineTo(p.x - k, p.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        if (!mini) {
-          label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
-          label(ctx, `${d.kind} · ${d.by}`, p.x + 11, p.y - 6, { size: 10, color: stale ? "#9aa" : "#ffe14d" });
-          // The snapshot, when it's the one selected.
-          if (d.id === s.selectedMark && d.snapImg?.complete) {
-            const S = 96;
-            const x = p.x + 12;
-            const y = p.y - S - 16;
-            ctx.drawImage(d.snapImg, x, y, S, S);
-            ctx.strokeStyle = "#ffe14d";
-            ctx.lineWidth = 2;
-            ctx.strokeRect(x, y, S, S);
-          }
-        }
-      }
-      for (const m of s.layers.points ? W.markers : []) {
-        const p = P(m.x, m.y);
-        marksOnScreen.push({ m, x: p.x, y: p.y - 8 });
-        ctx.fillStyle = "#ff7ad9";
-        ctx.strokeStyle = "#000";
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - 6, p.y - 14);
-        ctx.lineTo(p.x + 6, p.y - 14);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: "#ff7ad9" });
-      }
-
       // Alert pulses where they happened.
       for (const a of W.alerts) {
         if (a.acked || !a.where || W.t - a.t > 8) continue;
@@ -587,6 +531,18 @@
         ctx.globalAlpha = focus && !sel && !focus.areas.has(a.id) ? 0.25 : 1;
         if (mini) {
           dot(ctx, p.x, p.y, 4, a.covered ? AREA : "#ffb547");
+          continue;
+        }
+        // Task labels off (Layers): just its icon, still clickable. The
+        // selected task keeps its badge.
+        if (!s.layers.tasklabels && !sel) {
+          ctx.fillStyle = "rgba(8,22,18,0.8)";
+          ctx.strokeStyle = a.covered ? AREA : "#ffb547";
+          ctx.lineWidth = 1;
+          ctx.fillRect(p.x - 11, p.y + 12, 22, 22);
+          ctx.strokeRect(p.x - 11, p.y + 12, 22, 22);
+          label(ctx, KIND_ICON[a.kind], p.x, p.y + 28, { size: 13, align: "center", color: AREA, outline: false });
+          areasOnScreen.push({ a, x: p.x - 11, y: p.y + 12, w: 22, h: 22 });
           continue;
         }
         const t1 = `${a.id} · ${a.name}`;
@@ -635,7 +591,10 @@
       }
 
       // Robots, far to near so nearer labels sit on top; selected last.
-      const items = W.robots.map((r) => {
+      // Drones and fixed cameras can each be hidden (Layers); the one you've
+      // selected or are remoted into always shows.
+      const shown = (r) => r.id === s.selected || r.id === s.possessed || (r.kind === "ptz" ? s.layers.cameras : s.layers.drones);
+      const items = W.robots.filter(shown).map((r) => {
         const g = P(r.x, r.y);
         // Metres to pixels here, for the height stem.
         const e = P(r.x + 1, r.y);
@@ -652,6 +611,86 @@
       }
       ctx.globalAlpha = 1;
       robotsOnScreen = items;
+
+      // Detections and markers go on last, over the robots and their
+      // thumbnails: they're what the operator is looking for.
+      marksOnScreen = [];
+      // Markers, people and vehicles each have their own layer toggle.
+      const markShown = (m) => (W.isDetection(m) ? (m.kind === "Vehicle" ? s.layers.vehicles : s.layers.people) : s.layers.markers);
+      const selMark = !mini && W.mark(s.selectedMark);
+      if (selMark && markShown(selMark)) {
+        const p = P(selMark.x, selMark.y - 0);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - (W.isDetection(selMark) ? 0 : 8), 15, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (const d of W.detections) {
+        if (!markShown(d)) continue;
+        const p = P(d.x, d.y);
+        marksOnScreen.push({ m: d, x: p.x, y: p.y });
+        const stale = W.t - d.t > 20;
+        const k = mini ? 6 : 8;
+        ctx.fillStyle = stale ? "#8b8b8b" : "#ffe14d";
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - k);
+        ctx.lineTo(p.x + k, p.y);
+        ctx.lineTo(p.x, p.y + k);
+        ctx.lineTo(p.x - k, p.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        if (!mini) {
+          label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
+          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : "#ffe14d" });
+          // The snapshot, when it's the one selected.
+          if (d.id === s.selectedMark && d.snapImg?.complete) {
+            const S = 96;
+            const x = p.x + 12;
+            const y = p.y - S - 16;
+            ctx.drawImage(d.snapImg, x, y, S, S);
+            ctx.strokeStyle = "#ffe14d";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x, y, S, S);
+          }
+        }
+      }
+      for (const m of s.layers.markers ? W.markers : []) {
+        const p = P(m.x, m.y);
+        marksOnScreen.push({ m, x: p.x, y: p.y - 8 });
+        ctx.fillStyle = "#ff7ad9";
+        ctx.strokeStyle = "#000";
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - 6, p.y - 14);
+        ctx.lineTo(p.x + 6, p.y - 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: "#ff7ad9" });
+      }
+
+      // Hidden robots are still out there: say so on the map.
+      if (!mini) {
+        const nd = s.layers.drones ? 0 : W.robots.filter((r) => r.kind === "mu").length;
+        const nc = s.layers.cameras ? 0 : W.robots.filter((r) => r.kind === "ptz").length;
+        const note = [nd && `${nd} drones hidden`, nc && `${nc} cameras hidden`].filter(Boolean).join(" · ");
+        if (note) {
+          ctx.font = "600 13px ui-sans-serif, system-ui, sans-serif";
+          const tw = ctx.measureText(note).width;
+          const x = (w - tw) / 2;
+          ctx.fillStyle = "rgba(20,24,28,0.85)";
+          ctx.beginPath();
+          ctx.roundRect(x - 12, 10, tw + 24, 28, 6);
+          ctx.fill();
+          ctx.fillStyle = "#ffb547";
+          ctx.textAlign = "left";
+          ctx.fillText(note, x, 29);
+        }
+      }
     }
 
     // Mesh links between the radios (in the air, at the top of the stems).
@@ -798,6 +837,9 @@
         ctx.strokeRect(lx - 0.5, ty - 0.5, tw + 1, th + 1);
         ly = top.y - 4;
       }
+      // Labels off (Layers): just the arrow; its outline already says if
+      // something's wrong. The selected robot keeps its card.
+      if (!s.layers.labels && !sel) return;
       const other = r.controller && r.controller !== s.me;
       const t1 = r.area ? `${r.name}  ${r.area}` : r.name;
       const t2 =
@@ -936,11 +978,21 @@
     { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
     { id: "mesh", label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
-    { id: "points", label: "Markers & detections" },
+    { id: "drones", label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
+    { id: "cameras", label: "Fixed cameras", desc: "The PTZ cameras themselves" },
+    { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
+    { id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
+    { id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
+    { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
+    { id: "people", label: "People detected", desc: "Person detections from the cameras" },
+    { id: "vehicles", label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
     { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
     { id: "buildings", label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.
+  // The layers that put words and pictures on the map; "Hide all map
+  // labels" (J) switches these together.
+  const LABEL_LAYERS = ["labels", "thumbs", "tasklabels", "detlabels"];
   const BASES = [
     { id: "mock", label: "Mock world", desc: "Vector, drawn from the simulator" },
     { id: "satellite", label: "Satellite imagery", desc: "Esri World Imagery, online; the mock world lines up with it" },
@@ -1009,5 +1061,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, BASES };
+  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES };
 })();

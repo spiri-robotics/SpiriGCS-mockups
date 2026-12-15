@@ -1270,6 +1270,21 @@
       run: () => app().toggleLayer(ly.id),
     });
   }
+  // Every label at once, for looking at a busy map from far out.
+  define({
+    id: "view.labels",
+    group: "Layers",
+    icon: "◧",
+    title: () => (GCS.map.LABEL_LAYERS.some((id) => S().layers[id]) ? "Hide all map labels" : "Show all map labels"),
+    desc: "Robot labels, camera thumbnails, task labels and detection labels together; leaves the arrows, icons and diamonds",
+    modes: ["overview"],
+    keys: ["J"],
+    run: () => {
+      const on = !GCS.map.LABEL_LAYERS.some((id) => S().layers[id]);
+      for (const id of GCS.map.LABEL_LAYERS) app().toggleLayer(id, on);
+      return on ? "Map labels shown" : "Map labels hidden";
+    },
+  });
   for (const b of GCS.map.BASES) {
     define({
       id: `base.${b.id}`,

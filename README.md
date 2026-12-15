@@ -136,8 +136,17 @@ One page, two modes, about a minute of scripted activity.
   with an end-to-end Mb/s estimate (each relay costs airtime again). All
   numbers are made up.
 - **Layers** (Alt+L, top right): base map source plus toggles for tasks,
-  routes, trails, camera footprints and thumbnails, mesh links, points, TAK
-  and 3D buildings. Each toggle is a command too (palette Map tab).
+  routes, trails, camera footprints and thumbnails, mesh links, drones,
+  fixed cameras, robot labels (off leaves just the arrows), task labels
+  (off leaves the icon), detection labels (off leaves the diamonds), markers,
+  people detected, vehicles detected (three separate toggles, so you can
+  look at only people or only cars), TAK and 3D buildings. Each toggle is a
+  command too (palette Map tab). Detections and markers are drawn over the
+  robots and their thumbnails, so a drone overhead doesn't cover what it
+  found. Hiding drones or cameras puts a note on the map ("6 drones
+  hidden"); the selected robot always shows. **J** hides or shows every
+  label at once (robot labels, thumbnails, task labels, detection labels),
+  for a busy map seen from far out.
 - **Day and dark themes** (Shift+D, top bar). Day is dark-on-light for
   sunlight: near-black text, accents darkened to at least 4.5:1 on white,
   opaque panels, bolder type, a light map. Camera-view overlays stay dark.
