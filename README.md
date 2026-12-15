@@ -156,7 +156,11 @@ One page, two modes, about a minute of scripted activity.
   design: accuracy rings on the ground, poles up to each contact's height,
   MIL-STD-2525 symbols via milsymbol, same-side merging, labels kept apart
   and clear of the HUD, edge chevrons with range and bearing) and the
-  **classic** brackets and arrows. Instruments are the same in both.
+  **classic** brackets and arrows. Instruments are the same in both. In the
+  pins design the TAK team carries the friendly ground unit symbol on its
+  team-coloured ring and pole (it was a plain disc in the team colour, as
+  ATAK draws teammates). Open question: which do the people who use ATAK
+  expect to see over a teammate, the disc or the symbol?
 - **Two robot colour schemes** to compare (palette, "robot colours", group
   Dev): **one colour, numbered** (the default now) or a colour per robot, as it
   began. One colour, numbered: every
@@ -177,16 +181,20 @@ One page, two modes, about a minute of scripted activity.
   something selected. "Click select" and "Right-click
   actions" are on the controls sheet only: the first needs no telling and
   the second repeated the "Actions…" hint.
-- **The convoy** is a little truck (it was a box with a cross through it,
-  which read as a missing picture), turned so the cab leads the way it's
-  driving and mirrored when it heads left so the wheels stay underneath, in
-  the TAK colour, drawn over the robots so its escort overhead doesn't hide
-  it (a follow task's badge sits just below whatever it follows),
-  and the **TAK ground
-  team** are small figures (they were dots); both have a white halo and a
-  bold white label. Their **names stack** where two would land on each
-  other (two of the team standing together), one under the other, and
-  people on the same spot share one figure with a **count** on it. **Camera footprints**
+- **Contacts and detections are military map symbols** (MIL-STD-2525, drawn
+  by milsymbol), the same on the map as in the camera view's contact pins,
+  so a thing looks the same in both and as it does in ATAK: the **TAK
+  team** a friendly ground unit, the **convoy** a friendly ground vehicle
+  with the standard's direction-of-movement arrow for the way it's driving,
+  a **detected person** unknown-on-the-ground and a **detected vehicle** an
+  unknown civilian vehicle (faded once stale). The codes are `GCS.MIL` in
+  [js/map.js](js/map.js). They're drawn over the robots so an escort
+  overhead doesn't hide what it escorts, and a follow task's badge sits
+  just below whatever it follows. Names are bold white and **stack** where
+  two would land on each other; people on the same spot share one symbol
+  with a **count** on its corner. (On the way here the convoy was a box
+  with a cross, then a little truck, and the team were dots, then figures.)
+  Robots keep their numbered arrows. **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
   a fixed camera's. A **fixed camera's footprint** is what it can see of
   the ground: a fan across its field of view, cut short where the hill or a

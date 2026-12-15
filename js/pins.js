@@ -14,6 +14,7 @@
   const MERGE_PX = 56;
   const LH = 44; // a label's height
   const TEAM = "#00ffff";
+  const TEAM_SIDC = "SFGPU-----";
   // Without a team: the affiliation's colour, as ATAK colours its frames.
   const AFF = { f: "#80e0ff", h: "#ff8080", u: "#ffff80", n: "#aaffaa", m: "#ff7ad9" };
   const AFF_NAME = { f: "friendly", h: "hostile", u: "unknown", n: "neutral", m: "markers" };
@@ -30,7 +31,10 @@
 
   function contacts(self) {
     const out = [];
-    for (const p of W.tak) out.push({ name: p.id, kind: "ground", x: p.x, y: p.y, agl: 0, vouched: false, ce: 5, team: true });
+    // The TAK team carries the friendly ground unit symbol, the same one
+    // as on the map (GCS.MIL), on its team-coloured ring and pole. It was a
+    // plain disc, the one contact in the picture without a symbol.
+    for (const p of W.tak) out.push({ name: p.id, kind: "ground", x: p.x, y: p.y, agl: 0, vouched: false, ce: 5, team: true, sidc: TEAM_SIDC });
     for (const car of W.cars) out.push({ name: "CONVOY", kind: "ground", x: car.x, y: car.y, agl: 0, vouched: true, ce: 4, aff: "f", sidc: "SFGPEVA---" });
     for (const r of W.robots) {
       if (r === self) continue;
@@ -342,7 +346,7 @@
         return {
           c:
             kind === "team"
-              ? { name: `${members.length} contacts`, team: true, count: members.length }
+              ? { name: `${members.length} contacts`, team: true, sidc: TEAM_SIDC, count: members.length }
               : { name: `${members.length} ${AFF_NAME[kind]}`, aff: kind, sidc: members[0].c.sidc, count: members.length, stale: members.every((m) => m.c.stale) },
           top,
           rng: Math.min(...ranges),
@@ -376,7 +380,7 @@
         const ranges = ms.map((m) => m.rng);
         return {
           ...near,
-          c: { ...(kind === "team" ? { team: true } : { aff: kind, sidc: near.c.sidc }), name: `${n} ${kind === "team" ? "contacts" : AFF_NAME[kind]}`, count: n, x: near.c.x, y: near.c.y },
+          c: { ...(kind === "team" ? { team: true, sidc: TEAM_SIDC } : { aff: kind, sidc: near.c.sidc }), name: `${n} ${kind === "team" ? "contacts" : AFF_NAME[kind]}`, count: n, x: near.c.x, y: near.c.y },
           lo: Math.round(Math.min(...ranges)),
           hi: Math.round(Math.max(...ranges)),
         };
