@@ -206,8 +206,9 @@
           id: "footprint-edges",
           type: "line",
           source: "footprints",
-          filter: ["==", ["get", "selected"], true],
-          paint: { "line-color": ["get", "color"], "line-opacity": 0.7, "line-width": 1 },
+          // Every footprint has an edge (a drone's as much as a fixed
+          // camera's), stronger for the selected robot.
+          paint: { "line-color": ["get", "edge"], "line-opacity": ["case", ["get", "selected"], 1, 0.85], "line-width": ["case", ["get", "selected"], 1.8, 1.2] },
         },
         {
           id: "trails",
@@ -301,10 +302,14 @@
     // A filtered list dims what it leaves out (see GCS.ui.mapFocus).
     const focus = GCS.ui?.mapFocus?.();
     for (const r of W.robots) {
-      const sel = r.id === s.selected || r.id === s.possessed;
+      // Its route, mission and footprint stand out only while its details
+      // are showing (see state.detail in app.js).
+      const sel = (r.id === s.selected && s.detail !== false) || r.id === s.possessed;
       const dim = focus && !sel && !focus.robots.has(r.id) ? 0.2 : 1;
       const col = (c) => rgba(s.theme === "day" ? darken(c) : c, dim);
-      if (r.alt > 1) foot.push(polygon(GCS.fpv.footprint(r), { color: col(r.color), opacity: sel ? 0.2 : 0.08, selected: sel }));
+      // The footprint's edge is a darker shade of its fill, so a drone's
+      // (a light colour) is outlined as clearly as a fixed camera's.
+      if (r.alt > 1) foot.push(polygon(GCS.fpv.footprint(r), { color: col(r.color), edge: rgba(darken(r.color, s.theme === "day" ? 0.45 : 0.8), dim), opacity: sel ? 0.2 : 0.08, selected: sel }));
       // Solid and fading with age (routes ahead are dashed), in four pieces.
       if (r.trail.length > 1) {
         const pts = r.trail.concat([[r.x, r.y]]);
@@ -471,43 +476,6 @@
         label(ctx, "H", p.x, p.y + 4, { align: "center", size: mini ? 9 : 12, weight: 700 });
       }
 
-      // Contacts you can click: TAK team members and the convoy.
-      if (!mini) contactsOnScreen = [];
-      const ringSel = (ref, p) => {
-        if (mini) return;
-        contactsOnScreen.push({ ref, x: p.x, y: p.y });
-        if (s.selectedTarget !== ref) return;
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
-        ctx.stroke();
-      };
-      for (const t of s.layers.tak ? W.tak : []) {
-        const p = P(t.x, t.y);
-        ringSel(t.id, p);
-        dot(ctx, p.x, p.y, mini ? 3.5 : 5, t.color);
-        if (!mini) label(ctx, t.id, p.x + 8, p.y - 6, { size: 10, color: t.color });
-      }
-      for (const car of s.layers.tak ? W.cars : []) {
-        const p = P(car.x, car.y);
-        ringSel(car.id, p);
-        const s2 = mini ? 0.7 : 1;
-        ctx.fillStyle = "#80b8ff";
-        ctx.strokeStyle = "#000";
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(p.x - 8 * s2, p.y - 5 * s2, 16 * s2, 10 * s2);
-        ctx.strokeRect(p.x - 8 * s2, p.y - 5 * s2, 16 * s2, 10 * s2);
-        ctx.strokeStyle = "#0a2a55";
-        ctx.beginPath();
-        ctx.moveTo(p.x - 8 * s2, p.y - 5 * s2);
-        ctx.lineTo(p.x + 8 * s2, p.y + 5 * s2);
-        ctx.moveTo(p.x + 8 * s2, p.y - 5 * s2);
-        ctx.lineTo(p.x - 8 * s2, p.y + 5 * s2);
-        ctx.stroke();
-        if (!mini) label(ctx, "CONVOY", p.x + 11, p.y - 6, { size: 10, color: "#80b8ff" });
-      }
-
       // Alert pulses where they happened.
       for (const a of W.alerts) {
         if (a.acked || !a.where || W.t - a.t > 8) continue;
@@ -527,6 +495,7 @@
       for (const a of s.layers.tasks ? W.areas : []) {
         const at = badgeAt(a);
         const p = P(at.x, at.y);
+        p.y += badgeDrop(a);
         const sel = a.id === s.selectedArea;
         ctx.globalAlpha = focus && !sel && !focus.areas.has(a.id) ? 0.25 : 1;
         if (mini) {
@@ -612,6 +581,106 @@
       ctx.globalAlpha = 1;
       robotsOnScreen = items;
 
+      // Contacts you can click: TAK team members and the convoy. Drawn over
+      // the robots, so an escort overhead doesn't hide what it's escorting.
+      if (!mini) contactsOnScreen = [];
+      const contactLabels = [];
+      const ringSel = (ref, p) => {
+        if (mini) return;
+        contactsOnScreen.push({ ref, x: p.x, y: p.y });
+        if (s.selectedTarget !== ref) return;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
+        ctx.stroke();
+      };
+      for (const t of s.layers.tak ? W.tak : []) {
+        const p = P(t.x, t.y);
+        ringSel(t.id, p);
+        if (mini) {
+          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
+        } else {
+          // Someone on foot: a small figure (head and shoulders), with the
+          // convoy's white halo and label, not an anonymous dot.
+          const figure = (grow) => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
+            ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
+          };
+          ctx.fillStyle = "#ffffff";
+          figure(1.5);
+          ctx.fill();
+          ctx.fillStyle = GCS.colors.tak;
+          figure(0);
+          ctx.fill();
+          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = "rgba(11,20,24,0.6)";
+          ctx.stroke();
+          contactLabels.push({ s: t.id, x: p.x + 11, y: p.y - 8 });
+        }
+      }
+      for (const car of s.layers.tak ? W.cars : []) {
+        const p = P(car.x, car.y);
+        ringSel(car.id, p);
+        const s2 = mini ? 0.7 : 1;
+        // A convoy: a truck, side on, turned so the cab leads the way it's
+        // driving (it was a box with a cross through it, which read as a
+        // missing picture). Heading left, it's mirrored so the wheels stay
+        // underneath. A white halo keeps it clear of whatever's under it.
+        const u = s2 * 1.25;
+        const ahead = P(car.x + Math.sin(car.hdg) * 5, car.y + Math.cos(car.hdg) * 5);
+        const face = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+        const body = () => {
+          ctx.beginPath();
+          ctx.roundRect(-10 * u, -6 * u, 13 * u, 9 * u, 1.5 * u); // load
+          ctx.roundRect(3.6 * u, -3 * u, 6 * u, 6 * u, 1.5 * u); // cab
+        };
+        const wheels = (rad) => {
+          for (const wx of [-6, 6]) {
+            ctx.beginPath();
+            ctx.arc(wx * u, 3.6 * u, rad * u, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        };
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(face);
+        if (Math.cos(face) < 0) ctx.scale(1, -1);
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#ffffff";
+        ctx.fillStyle = "#ffffff";
+        ctx.lineWidth = 3;
+        body();
+        ctx.stroke();
+        wheels(3.1);
+        ctx.fillStyle = GCS.colors.tak;
+        body();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(11,20,24,0.6)";
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+        ctx.fillStyle = "#10242b";
+        wheels(2.1);
+        ctx.restore();
+        if (!mini) contactLabels.push({ s: "CONVOY", x: p.x + 15, y: p.y - 8 });
+      }
+      // Names go on after all the icons, and stack: where one would land on
+      // another (two of a team standing together), it drops a line, so you
+      // read both instead of a smear.
+      ctx.font = "700 11px ui-monospace, monospace";
+      const placed = [];
+      for (const l of contactLabels) {
+        const w = ctx.measureText(l.s).width;
+        const hit = (y) => placed.find((q) => l.x < q.x + q.w + 4 && q.x < l.x + w + 4 && Math.abs(q.y - y) < 13);
+        let y = l.y;
+        // Straight under the one it would have landed on.
+        for (let i = 0, q; i < 6 && (q = hit(y)); i++) y = q.y + 13;
+        placed.push({ x: l.x, y, w });
+        label(ctx, l.s, l.x, y, { size: 11, weight: 700, color: "#ffffff" });
+      }
+
+
       // Detections and markers go on last, over the robots and their
       // thumbnails: they're what the operator is looking for.
       marksOnScreen = [];
@@ -632,7 +701,7 @@
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
         const stale = W.t - d.t > 20;
         const k = mini ? 6 : 8;
-        ctx.fillStyle = stale ? "#8b8b8b" : "#ffe14d";
+        ctx.fillStyle = stale ? "#8b8b8b" : GCS.colors.detection;
         ctx.strokeStyle = "#000";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -645,14 +714,14 @@
         ctx.stroke();
         if (!mini) {
           label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
-          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : "#ffe14d" });
+          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : GCS.colors.detection });
           // The snapshot, when it's the one selected.
           if (d.id === s.selectedMark && d.snapImg?.complete) {
             const S = 96;
             const x = p.x + 12;
             const y = p.y - S - 16;
             ctx.drawImage(d.snapImg, x, y, S, S);
-            ctx.strokeStyle = "#ffe14d";
+            ctx.strokeStyle = GCS.colors.detection;
             ctx.lineWidth = 2;
             ctx.strokeRect(x, y, S, S);
           }
@@ -661,7 +730,7 @@
       for (const m of s.layers.markers ? W.markers : []) {
         const p = P(m.x, m.y);
         marksOnScreen.push({ m, x: p.x, y: p.y - 8 });
-        ctx.fillStyle = "#ff7ad9";
+        ctx.fillStyle = GCS.colors.marker;
         ctx.strokeStyle = "#000";
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
@@ -670,7 +739,7 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
-        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: "#ff7ad9" });
+        if (!mini) label(ctx, m.label, p.x + 8, p.y - 10, { size: 10, color: GCS.colors.marker });
       }
 
       // Hidden robots are still out there: say so on the map.
@@ -698,7 +767,7 @@
     // route uses are faint. The selected robot's route is labelled per hop.
     function drawMesh(ctx, items, s) {
       const at = new Map(items.map((it) => [it.r.id, it.top]));
-      const sel = W.robot(s.selected);
+      const sel = s.detail !== false ? W.robot(s.selected) : null;
       const route = sel?.mesh;
       const onRoute = new Set(route ? route.hops : []);
       const qc = (q, a) => (q >= 0.65 ? `rgba(70,210,120,${a})` : q >= 0.4 ? `rgba(255,181,71,${a})` : `rgba(255,93,93,${a})`);
@@ -776,14 +845,22 @@
       // Heading, as drawn on screen: towards a point 20 m ahead.
       const a = project(r.x + Math.sin(r.hdg) * 20, r.y + Math.cos(r.hdg) * 20);
       const ang = Math.atan2(a.x - g.x, -(a.y - g.y));
-      const size = mini ? 7 : 10;
+      // Numbered arrows are bigger, to hold the number.
+      const numbered = !mini && W.colorScheme === "one";
+      const landed = r.kind === "mu" && r.alt < 0.2;
+      const size = mini ? 7 : numbered ? 14 : 10;
+      // The selected robot: a soft glow behind its icon, dots and all.
       if (sel && !mini) {
-        const pulse = 0.5 + 0.5 * Math.sin(W.t * 4);
-        ctx.strokeStyle = rgb(hex(r.color), 0.5 + pulse * 0.4);
-        ctx.lineWidth = 2;
+        const c = hex(GCS.colors.selected);
+        const R = size + 20;
+        const glow = ctx.createRadialGradient(top.x, top.y, size * 0.5, top.x, top.y, R);
+        glow.addColorStop(0, rgb(c, 0.95));
+        glow.addColorStop(0.45, rgb(c, 0.7));
+        glow.addColorStop(1, rgb(c, 0));
+        ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(top.x, top.y, size + 7 + pulse * 2, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.arc(top.x, top.y, R, 0, Math.PI * 2);
+        ctx.fill();
       }
       if (!mini && s.group.has(r.id)) {
         ctx.strokeStyle = "#ffffff";
@@ -799,27 +876,82 @@
       ctx.rotate(ang);
       ctx.beginPath();
       if (r.kind === "ptz") {
-        // A camera: a box with its lens towards where it looks.
-        const k = size * 0.75;
-        ctx.rect(-k, -k * 0.6, 2 * k, 1.4 * k);
-        ctx.moveTo(-k * 0.5, -k * 0.6);
-        ctx.lineTo(-k * 0.8, -k * 1.4);
-        ctx.lineTo(k * 0.8, -k * 1.4);
-        ctx.lineTo(k * 0.5, -k * 0.6);
+        // A camera: a disc with a view cone towards where it looks, as on
+        // a security plan, so it can't be taken for a drone's arrow. With
+        // camera footprints showing, the footprint says where it looks, so
+        // the cone would be a second wedge inside it: just a small tick.
+        ctx.moveTo(0, 0);
+        if (s.layers.footprints && !mini) {
+          ctx.lineTo(-size * 0.28, -size * 1.25);
+          ctx.lineTo(size * 0.28, -size * 1.25);
+        } else {
+          ctx.arc(0, 0, size * 2.1, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5);
+        }
+        ctx.closePath();
+        ctx.fillStyle = rgb(hex(r.color), s.layers.footprints && !mini ? 1 : 0.5);
+        ctx.fill();
+        ctx.lineWidth = 0.75;
+        ctx.strokeStyle = "rgba(11,20,24,0.4)";
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, size * 0.8, 0, Math.PI * 2);
       } else {
         ctx.moveTo(0, -size);
         ctx.lineTo(size * 0.72, size * 0.75);
-        ctx.lineTo(0, size * 0.35);
+        // A shallower notch when numbered, to leave room for it.
+        ctx.lineTo(0, size * (numbered ? 0.58 : 0.35));
         ctx.lineTo(-size * 0.72, size * 0.75);
         ctx.closePath();
       }
-      ctx.fillStyle = r.kind === "mu" && r.alt < 0.2 ? "#69717a" : r.color;
-      ctx.fill();
-      ctx.lineWidth = st === "ok" ? 1.5 : 2.5;
-      ctx.strokeStyle = STATUS[st];
+      // Outside in: one thin black line round the whole thing, then the
+      // coloured outline (if it has one) straight against the fill. The
+      // strokes go down first and the fill over them, so only their outer
+      // halves show and nothing black sits between colour and fill.
+      const oc = !landed && outlineOf(r);
+      const band = oc ? 2.75 : 0; // the coloured outline's width
+      const edge = 0.75; // the dark line's width; soft, not solid black
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 2 * (band + edge);
+      ctx.strokeStyle = "rgba(11,20,24,0.5)";
       ctx.stroke();
+      if (oc) {
+        ctx.lineWidth = 2 * band;
+        ctx.strokeStyle = oc;
+        ctx.stroke();
+      }
+      ctx.fillStyle = landed ? GCS.colors.landed : r.color;
+      ctx.fill();
+      // A little dot tucked behind the icon, turning with it, only when
+      // something's wrong: orange for a warning, red for critical (a low
+      // battery, a weak link, an alert nobody has acknowledged).
+      if (!mini) {
+        const dots = [];
+        if (st !== "ok") dots.push(STATUS[st]);
+        const back = (r.kind === "ptz" ? size * 0.8 : size * 0.75) + 6;
+        dots.forEach((c, i) => {
+          ctx.beginPath();
+          ctx.arc((i - (dots.length - 1) / 2) * 9, back, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = c;
+          ctx.fill();
+        });
+      }
       ctx.restore();
       if (mini) return;
+
+      // One colour for all: its number (as in the Robots list) says which,
+      // written on the arrow itself, upright whichever way it points.
+      if (numbered) {
+        const d = r.kind === "ptz" ? 0 : size * 0.18;
+        const n = String(r.num);
+        label(ctx, n, top.x - Math.sin(ang) * d, top.y + Math.cos(ang) * d + 4, {
+          size: n.length > 1 ? 10 : 12,
+          weight: 800,
+          align: "center",
+          font: "system-ui, sans-serif",
+          color: GCS.util.inkOn(landed ? GCS.colors.landed : r.color),
+          outline: false,
+        });
+      }
 
       // Label card, with the camera thumbnail above it.
       const lx = top.x + 16;
@@ -839,7 +971,7 @@
       }
       // Labels off (Layers): just the arrow; its outline already says if
       // something's wrong. The selected robot keeps its card.
-      if (!s.layers.labels && !sel) return;
+      if (!s.layers.labels && !(sel && (s.detail !== false || r.id === s.possessed))) return;
       const other = r.controller && r.controller !== s.me;
       const t1 = r.area ? `${r.name}  ${r.area}` : r.name;
       const t2 =
@@ -856,7 +988,7 @@
       ctx.fillStyle = r.color;
       ctx.fillRect(lx, ly, 3, 30);
       label(ctx, t1, lx + 8, ly + 13, { size: 12, weight: 600, font: "system-ui, sans-serif", outline: false });
-      label(ctx, t2, lx + 8, ly + 25, { size: 10, color: other ? "#ff7ad9" : MODE_COLOR[r.mode] ?? "#ccc", outline: false });
+      label(ctx, t2, lx + 8, ly + 25, { size: 10, color: other ? GCS.colors.manual : MODE_COLOR[r.mode] ?? "#ccc", outline: false });
       if (st !== "ok") dot(ctx, lx + bw - 6, ly + 6, 3.5, STATUS[st], false);
     }
 
@@ -952,42 +1084,86 @@
 
   // ---- Shared bits -----------------------------------------------------------
 
-  const MODE_COLOR = {
-    AUTO: "#5bd68a",
-    LOITER: "#8fb3ff",
-    GUIDED: "#4cc3ff",
-    ORBIT: "#4cc3ff",
-    RTL: "#ffb547",
-    LAND: "#ffb547",
-    TAKEOFF: "#8fb3ff",
-    LANDED: "#8b96a1",
-    MANUAL: "#ff7ad9",
-    PATROL: "#5bd68a",
-    SURVEY: "#5bd68a",
-    FOLLOW: "#4cc3ff",
+  // Mode colours come from the palette in use (GCS.colors, util.js), by what
+  // kind of flying or aiming the mode is.
+  const MODE_ROLE = {
+    AUTO: "task",
+    PATROL: "task",
+    SURVEY: "task",
+    GUIDED: "directed",
+    ORBIT: "directed",
+    FOLLOW: "directed",
+    TRACK: "directed",
+    LOITER: "hold",
+    TAKEOFF: "hold",
+    SCAN: "hold",
+    RTL: "home",
+    LAND: "home",
+    LANDED: "landed",
+    MANUAL: "manual",
   };
-  const STATUS = { ok: "#e9eef2", warn: "#ffb547", crit: "#ff5d5d" };
+  const MODE_COLOR = new Proxy({}, { get: (_, mode) => GCS.colors[MODE_ROLE[mode]] });
+  // A robot's outline, two ways to compare ("Dev: outlines"):
+  //   "exception": nothing while it's doing a task (the task's shape on the
+  //                map already says which), and a colour only for what an
+  //                operator may need to act on: flown by hand, returning,
+  //                or free (holding with no task).
+  //   "all":       every mode has its colour.
+  let outlineMode = "exception";
+  try {
+    outlineMode = localStorage.getItem("gcs-outlines") === "all" ? "all" : "exception";
+  } catch {}
+  function outlineOf(r) {
+    const role = MODE_ROLE[r.mode];
+    if (!role || role === "landed") return null;
+    if (outlineMode === "all") return GCS.colors[role];
+    if (role === "manual" || role === "home") return GCS.colors[role];
+    if (role === "hold" && !r.area) return GCS.colors.hold;
+    return null;
+  }
+  const outlines = {
+    get mode() {
+      return outlineMode;
+    },
+    set mode(m) {
+      outlineMode = m === "all" ? "all" : "exception";
+      try {
+        localStorage.setItem("gcs-outlines", outlineMode);
+      } catch {}
+    },
+  };
+  const STATUS = {
+    ok: "#e9eef2",
+    get warn() {
+      return GCS.colors.warn;
+    },
+    get crit() {
+      return GCS.colors.crit;
+    },
+  };
   const KIND_ICON = { watch: "◎", patrol: "⇋", survey: "▦", follow: "↝" };
 
-  // Map layers an operator can turn on and off. `ml` are the MapLibre layers
+  // Map layers an operator can turn on and off. `on` marks the ones showing
+  // to begin with: a quiet map (tasks, robots, what's been found, buildings),
+  // with routes, labels, thumbnails and the rest a toggle away. `ml` are the MapLibre layers
   // behind it; the rest are drawn on the overlay and check state.layers.
   const LAYERS = [
-    { id: "tasks", label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
+    { id: "tasks", on: true, label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
     { id: "routes", label: "Where robots are going", desc: "Route ahead, go-to targets, orbits", ml: ["paths", "intents"] },
     { id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
     { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
-    { id: "mesh", label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
-    { id: "drones", label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
-    { id: "cameras", label: "Fixed cameras", desc: "The PTZ cameras themselves" },
+    { id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
+    { id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
+    { id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
     { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
     { id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
     { id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
     { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
-    { id: "people", label: "People detected", desc: "Person detections from the cameras" },
-    { id: "vehicles", label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
+    { id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
+    { id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
     { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
-    { id: "buildings", label: "3D buildings & trees", ml: ["buildings", "trees"] },
+    { id: "buildings", on: true, label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.
   // The layers that put words and pictures on the map; "Hide all map
@@ -1017,6 +1193,8 @@
 
   // Where a task's badge sits: the point, a line's middle vertex, an
   // area's centroid.
+  const BADGE_DROP = 14;
+  const badgeDrop = (a) => (a.geom.type === "object" ? BADGE_DROP : 0);
   function badgeAt(a) {
     const g = a.geom;
     if (g.type === "line") {
@@ -1024,9 +1202,10 @@
       const n = g.pts[Math.ceil((g.pts.length - 1) / 2)];
       return { x: (m[0] + n[0]) / 2, y: (m[1] + n[1]) / 2 };
     }
-    const p = W.areaAnchor(a);
-    // Beside a moving object, not on top of its own icon.
-    return g.type === "object" ? { x: p.x + 40, y: p.y + 25 } : p;
+    // A moving object: at the object itself. Its badge is dropped below
+    // the object's icon on screen (BADGE_DROP), whichever way the map is
+    // turned; an offset in metres could land right on it.
+    return W.areaAnchor(a);
   }
 
   function statusOf(r) {
@@ -1061,5 +1240,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES };
+  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
 })();

@@ -447,9 +447,15 @@
       c.classList.toggle("selected", s.selected === r.id);
       c.classList.toggle("grouped", s.group.has(r.id));
       c.dataset.status = st;
+      c.classList.toggle("landed", r.kind === "mu" && r.alt < 0.2);
       const mode = c.querySelector(".mode");
       mode.textContent = r.mode;
       mode.style.color = GCS.map.MODE_COLOR[r.mode] ?? "#ccc";
+      const oc = GCS.map.outlineOf(r);
+      c.style.setProperty("--m", oc ?? "transparent");
+      c.style.setProperty("--mw", oc ? "2.5px" : "0px");
+      c.style.setProperty("--c", r.color);
+      c.style.setProperty("--ink", GCS.util.inkOn(r.color));
       c.querySelector(".task").textContent = r.task;
       const bat = c.querySelector(".bat i");
       if (r.kind === "ptz") {

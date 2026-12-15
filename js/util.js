@@ -84,3 +84,80 @@ GCS.util = {
 GCS.bus = new EventTarget();
 GCS.emit = (name, detail) => GCS.bus.dispatchEvent(new CustomEvent(name, { detail }));
 GCS.on = (name, fn) => GCS.bus.addEventListener(name, (e) => fn(e.detail));
+
+// ---- Map colours by role ---------------------------------------------------
+//
+// Every colour on the map that carries a meaning, in one place, so a palette
+// can be tried as a whole ("Dev: colours…" opens a panel of pickers; see
+// js/colors.js). GCS.colors holds the palette in use.
+GCS.COLOR_ROLES = [
+  ["friend", "Drone icon", "Every drone"],
+  ["camera", "Fixed camera icon", "Every fixed camera"],
+  ["landed", "Landed drone", ""],
+  ["task", "Mode: patrol, survey", "Text; outline too with 'every mode' outlines"],
+  ["directed", "Mode: follow, orbit, track", "Text; outline too with 'every mode' outlines"],
+  ["hold", "Outline: free", "Holding with no task, a scanning camera"],
+  ["home", "Outline: returning", "Returning, landing"],
+  ["manual", "Outline: flown by hand", "Also another operator's name"],
+  ["warn", "Dot: warning", "Battery under 25%, weak link"],
+  ["crit", "Dot: critical", "Battery under 15%"],
+  ["detection", "Detections", "People and vehicles found"],
+  ["marker", "Markers", "Points you dropped"],
+  ["tak", "TAK ground team, convoy", ""],
+  ["selected", "Selected robot's glow", ""],
+];
+GCS.PALETTES = {
+  // Mid-century modern, retro-futurist: turquoise, avocado, lavender,
+  // flamingo, burnt orange, vermilion, cream. Saturated enough for sunlight.
+  "Atomic": {
+    friend: "#3fc1c9",
+    camera: "#1e4f8a",
+    landed: "#8c8577",
+    task: "#9aab23",
+    directed: "#3f6fb5",
+    hold: "#f2e6c9",
+    home: "#a685e2",
+    manual: "#f08ca3",
+    warn: "#e8742b",
+    crit: "#d9432f",
+    detection: "#f9dc5c",
+    marker: "#a35c93",
+    tak: "#4db5ff",
+    selected: "#ffffff",
+  },
+  // What the mockup had before the palette work.
+  Before: {
+    friend: "#80e0ff",
+    camera: "#80e0ff",
+    landed: "#69717a",
+    task: "#3fd13f",
+    directed: "#6b8cff",
+    hold: "#d0d6dc",
+    home: "#ffb547",
+    manual: "#ff7ad9",
+    warn: "#ffb547",
+    crit: "#ff5d5d",
+    detection: "#ffe14d",
+    marker: "#ff7ad9",
+    tak: "#3ee0e0",
+    selected: "#ffffff",
+  },
+};
+GCS.colors = { ...GCS.PALETTES["Atomic"] };
+try {
+  const saved = JSON.parse(localStorage.getItem("gcs-colours") ?? "{}");
+  // The selection was a cream circle before it was a yellow glow.
+  // (then yellow, too close to the detections; then chartreuse; now white).
+  if (["#fff8e7", "#ffd23f", "#c9f23a"].includes(saved.selected)) delete saved.selected;
+  // Returning was mustard, too close to the burnt-orange warning dot.
+  if (saved.home === "#d6951a") delete saved.home;
+  // The TAK team and convoy were a deep teal, too dull to find.
+  if (saved.tak === "#1f8a8a") delete saved.tak;
+  Object.assign(GCS.colors, saved);
+} catch {}
+// Dark or light text, whichever reads on a fill.
+GCS.util.inkOn = (hex) => {
+  const [r, g, b] = GCS.util.hex(hex);
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140 ? "#10242b" : "#ffffff";
+};
+

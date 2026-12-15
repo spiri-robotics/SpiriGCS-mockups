@@ -1107,6 +1107,51 @@
   });
 
   define({
+    id: "dev.outlines",
+    group: "Dev",
+    icon: "⚙",
+    title: () => `Dev: outlines → ${GCS.map.outlines.mode === "all" ? "only what needs attention" : "every mode"}`,
+    desc: () =>
+      GCS.map.outlines.mode === "all"
+        ? "Now: every mode has an outline colour. Switch to none while a robot is on a task, and a colour only for flown by hand, returning, or free."
+        : "Now: an outline only for flown by hand, returning, or free (holding with no task). Switch to a colour for every mode.",
+    run: () => {
+      GCS.map.outlines.mode = GCS.map.outlines.mode === "all" ? "exception" : "all";
+      return GCS.map.outlines.mode === "all" ? "Outlines: every mode" : "Outlines: only what needs attention";
+    },
+  });
+  define({
+    id: "dev.colours",
+    group: "Dev",
+    icon: "⚙",
+    title: () => (GCS.colorsPanel.isOpen() ? "Dev: close colours" : "Dev: colours…"),
+    desc: "A picker for every colour on the map that carries a meaning, with palettes to start from",
+    run: () => GCS.colorsPanel.toggle(),
+  });
+  define({
+    id: "dev.robotColours",
+    group: "Dev",
+    icon: "⚙",
+    title: () => `Dev: robot colours → ${W.colorScheme === "one" ? "a colour per robot" : "one colour, numbered"}`,
+    desc: () =>
+      W.colorScheme === "one"
+        ? "Now: every robot the friendly colour, told apart by number, colour kept for status. Back to a colour per robot. Reloads the page."
+        : "Every robot the same friendly colour, told apart by its number; colour then only ever means status. Reloads the page.",
+    run: () => {
+      const next = W.colorScheme === "one" ? "each" : "one";
+      let saved = false;
+      try {
+        localStorage.setItem("gcs-robot-colours", next);
+        saved = localStorage.getItem("gcs-robot-colours") === next;
+      } catch {}
+      // The lists and chips take their colour when they're built, so reload;
+      // where the browser won't remember the choice, a reload would only
+      // undo it, so switch what can be switched in place.
+      if (saved) location.reload();
+      else W.setColorScheme(next);
+    },
+  });
+  define({
     id: "dev.traffic",
     group: "Dev",
     icon: "⚙",
