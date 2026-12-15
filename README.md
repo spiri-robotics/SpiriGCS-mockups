@@ -310,7 +310,9 @@ components ([js/openbridge.js](js/openbridge.js)):
   OpenBridge's **alert menu** (Unacked / Active tabs, ACK per alert, ACK
   visible). The mockup's always-visible alert panel is hidden.
 - **Brilliance menu** from the dimming button: all four palettes (bright,
-  day, dusk, night) and a brightness slider. A page can't set screen
+  day, dusk, night) and a brightness slider you drag (the component's
+  default shows the slider for display only and steps it with buttons, which
+  read as a slider that didn't work). A page can't set screen
   brightness, so a black veil stands in. In night, the map and camera are
   dimmed and warmed (an approximation; they keep their own colours).
 - `?palette=night` and `?panel=nav|alerts|dim` in the URL set the palette
