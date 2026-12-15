@@ -206,6 +206,8 @@ One page, two modes, about a minute of scripted activity.
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a soft
   white glow behind its icon, the one colour that means nothing else here.
+  Its number box in the Robots list glows the same way, however it was
+  selected (a click, Tab).
   Clicking a robot shows its details on the map (label, route, mesh route);
   a click on empty map puts those away but leaves it selected, glow and
   all, so commands still go to it; a click on a robot that only has its
