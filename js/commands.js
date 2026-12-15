@@ -145,7 +145,7 @@
     id: "robot.next",
     group: "Fleet",
     icon: "→",
-    title: "Select next robot",
+    title: "Next robot",
     modes: ["overview"],
     keys: ["Tab"],
     pad: ["RB"],
@@ -156,7 +156,7 @@
     id: "robot.prev",
     group: "Fleet",
     icon: "←",
-    title: "Select previous robot",
+    title: "Previous robot",
     modes: ["overview"],
     keys: ["Shift+Tab"],
     pad: ["LB"],
@@ -437,7 +437,7 @@
     id: "robot.peek",
     group: "Robot",
     icon: "▣",
-    title: (a) => (S().peek ? "Close camera peek" : `Peek at ${name(a)}'s camera`),
+    title: (a) => (S().peek ? "Close camera peek" : `Peek ${name(a)}'s camera`),
     desc: "Watch its camera in a corner without taking control",
     modes: ["overview"],
     needs: ["robot"],
@@ -1460,6 +1460,52 @@
     return typeof cmd.title === "function" ? cmd.title(args) : cmd.title;
   }
 
+  // The hint bar's wording: the same commands, said in two or three words.
+  // The bar is one line and what's selected is in plain view on the map, so
+  // it leaves out the name of the robot, task or marker the full title
+  // carries ("Peek camera", not "Peek mu-3's camera"). The palette and the
+  // menus keep the full titles, where the name is what tells rows apart.
+  const SHORT = {
+    // The palette twice: everything, and only what applies to what's
+    // selected. Said so, since "Commands" and "Actions" didn't tell them
+    // apart; with nothing selected they're the same list, so the second
+    // isn't shown (null).
+    "palette.open": "All commands",
+    "palette.context": () => {
+      const s = S();
+      return (s.mode === "overview" && (s.selectedArea || s.selectedTarget)) || app().defaultRobot() ? "Actions for this" : null;
+    },
+    "robot.next": "Next robot",
+    "map.selectAtCursor": "Select",
+    "group.toggle": (a) => (a.robot && S().group.has(a.robot.id) ? "Ungroup" : "Group"),
+    "robot.remote": (a) => (a.robot?.controller && a.robot.controller !== me() ? "Observe" : S().mode === "remote" ? "Hop to it" : "Remote in"),
+    "robot.goto": "Fly to point…",
+    "robot.resume": (a) => (a.robot?.area ? "Hand back" : "Resume mission"),
+    "robot.peek": () => (S().peek ? "Close peek" : "Peek camera"),
+    "robot.requestControl": "Request control",
+    "remote.takeControls": "Take controls",
+    "remote.cameraAuto": "Hand camera back",
+    "remote.release": () => (S().observing ? "Stop observing" : "Release"),
+    "remote.hopNext": "Next robot",
+    "remote.mark": "Mark point",
+    "area.watch": "Point watch…",
+    "area.reshape": (a) => (a.op?.kind === "watch" ? "Move task…" : a.op?.kind === "follow" ? "Follow another…" : "Redraw task…"),
+    "area.data": "Task as YAML",
+    "area.pause": (a) => (a.op?.paused ? "Resume task" : "Pause task"),
+    "mark.move": "Move marker…",
+    "mark.publish": "Publish to TAK",
+    "selection.delete": () => {
+      const m = W.mark(S().selectedMark);
+      return m ? (isDet(m) ? "Dismiss" : "Remove marker") : "Remove task";
+    },
+    "alert.next": "Next alert",
+  };
+  function hintTitle(cmd, args = {}) {
+    if (!(cmd.id in SHORT)) return title(cmd, args);
+    const t = SHORT[cmd.id];
+    return typeof t === "function" ? t(args) : t;
+  }
+
   // The robot a command applies to with no explicit choice, if it may take it.
   function defaultRobot(cmd, s = S()) {
     if (cmd.askRobot) return null;
@@ -1576,7 +1622,7 @@
     list,
     get: (id) => byId.get(id),
     exists,
-    title,
+    title, hintTitle,
     defaultRobot,
     defaultRobots,
     execute,

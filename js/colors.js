@@ -17,6 +17,7 @@
     b.setProperty("--ink-landed", inkOn(c.landed));
     b.setProperty("--dot-warn", c.warn);
     b.setProperty("--dot-crit", c.crit);
+    b.setProperty("--sel", c.selected);
     W.setColorScheme(W.colorScheme);
     if (save) {
       try {

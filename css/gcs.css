@@ -980,6 +980,9 @@ kbd {
   color: var(--muted);
   font-size: 12px;
 }
+.hint {
+  flex: none;
+}
 .hint > span:last-child {
   color: var(--k-c3cbd2);
 }

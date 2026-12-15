@@ -570,6 +570,16 @@ body[data-robot-colours="one"][data-look="openbridge"] .card .num {
   box-shadow: 0 0 0 var(--mw, 0px) var(--m, transparent), 0 0 0 calc(var(--mw, 0px) + 1px) rgba(11, 20, 24, 0.45);
   outline: none;
 }
+/* The selected robot's number box glows like its arrow on the map does
+   (the same colour, GCS.colors.selected as --sel), so the eye finds the same
+   thing in both places. */
+body[data-robot-colours="one"][data-look="openbridge"] .card.selected .num {
+  box-shadow:
+    0 0 0 var(--mw, 0px) var(--m, transparent),
+    0 0 0 calc(var(--mw, 0px) + 1px) rgba(11, 20, 24, 0.45),
+    0 0 6px 4px var(--sel, #fff),
+    0 0 16px 9px color-mix(in srgb, var(--sel, #fff) 55%, transparent);
+}
 body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
   color: var(--ink-landed, #fff);
   background: var(--landed, #69717a);

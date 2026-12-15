@@ -581,8 +581,11 @@
         ["Q E", "rotate"],
         ["R F", "tilt"],
         ["Wheel", "zoom", "mouse"],
-        ["Click", "select", "mouse"],
-        ["Right-click", "actions", "mouse"],
+        // The fourth entry: only on the controls sheet (?), not the hint
+        // bar. Clicking to select needs no telling, and right-click repeats
+        // the "Actions…" hint beside it; the bar has no room for either.
+        ["Click", "select", "mouse", true],
+        ["Right-click", "actions", "mouse", true],
       ],
       pad: [
         ["LS", "pan"],
@@ -596,7 +599,7 @@
         ["Q E", "yaw"],
         ["R F", "climb"],
         ["↑ ↓ / drag", "camera"],
-        ["Right-click", "actions", "mouse"],
+        ["Right-click", "actions", "mouse", true],
       ],
       pad: [
         ["LS", "climb · yaw"],
@@ -621,6 +624,7 @@
   const axesFor = (s) => (s.mode === "remote" && (s.camOnly || W.robot(s.possessed)?.kind === "ptz") ? AXES.ptz : AXES[s.mode]);
 
   let lastHints = "";
+  window.addEventListener("resize", () => hints());
   function hints() {
     const s = S();
     const root = $("hints");
@@ -641,7 +645,7 @@
       items.push([mod === "pad" ? padGlyph("B") : keyGlyph("Escape"), "cancel"]);
     } else {
       if (!(s.mode === "remote" && s.observing)) {
-        for (const [g, t, kind] of axesFor(s)[mod]) items.push([rawGlyph(g, mod === "pad" ? "pad" : kind), t]);
+        for (const [g, t, kind, sheetOnly] of axesFor(s)[mod]) if (!sheetOnly) items.push([rawGlyph(g, mod === "pad" ? "pad" : kind), t]);
       } else {
         items.push([el("span", "locked", "Controls locked"), `${W.robot(s.possessed).controller} is flying`]);
       }
@@ -678,10 +682,17 @@
         }
         if (c.check && c.check(s, args) !== true && c.id !== "alert.next") continue;
         if (c.id === "alert.next" && !W.alerts.some((a) => !a.acked)) continue;
-        items.push([g, C.title(c, args)]);
+        const t = C.hintTitle(c, args);
+        // null: not worth its place on the bar right now.
+        if (t != null) items.push([g, t]);
       }
     }
-    const key = items.map(([g, t]) => g.outerHTML + t).join("|");
+    // The bar's width is part of the key, so a resized window fits again.
+    // What's visible of the bar: the page has a minimum width, so in a
+    // narrow window the bar runs on past the window's edge.
+    const left = root.getBoundingClientRect().left;
+    const avail = Math.min(root.clientWidth, window.innerWidth - left) - 14;
+    const key = items.map(([g, t]) => g.outerHTML + t).join("|") + "|" + avail;
     if (key === lastHints) return;
     lastHints = key;
     root.innerHTML = "";
@@ -689,6 +700,21 @@
       const h = el("span", "hint");
       h.append(g, el("span", "", t));
       root.append(h);
+    }
+    // Too many for the window: the bar used to cut them off mid-word. The
+    // list is in order of importance, so drop from the end and say how many
+    // went, with the key that shows them all.
+    let more = null;
+    let dropped = 0;
+    const over = () => root.lastElementChild.getBoundingClientRect().right - left > avail;
+    while (over() && root.children.length > (more ? 2 : 1)) {
+      if (!more) {
+        more = el("span", "hint more");
+        more.append(keyGlyph("?"), el("span", "", ""));
+        root.append(more);
+      }
+      more.previousElementSibling.remove();
+      more.lastChild.textContent = `${++dropped} more`;
     }
   }
 

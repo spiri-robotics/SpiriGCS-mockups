@@ -156,6 +156,10 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-com-message-google.js";
   alertMenu.addEventListener("alert-list-click", showList);
 
   const dim = h("obc-brilliance-menu", { class: "ob-flyout ob-dim" });
+  // A slider you can drag. The component's default ("buttons") shows the
+  // slider for display only and steps it with four buttons, which reads as
+  // a slider that doesn't work.
+  dim.brightnessInputVariant = "slider";
   dim.addEventListener("palette-changed", (e) => GCS.app.setPalette(e.detail.value));
   dim.addEventListener("brightness-changed", (e) => setBrightness(e.detail.value));
 

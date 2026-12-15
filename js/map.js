@@ -392,6 +392,38 @@
 
   // Creates a map in `container`, with a canvas over it for live things.
   // opts.mini: the remote view's minimap (no interaction, fewer labels).
+  // ---- Military map symbols -------------------------------------------------
+  //
+  // Contacts and detections are drawn as the MIL-STD-2525 symbols a TAK user
+  // sees for them (milsymbol draws them; window.ms), the same ones the
+  // camera view's contact pins use (js/pins.js), so a thing looks the same
+  // on the map, in the picture and in ATAK. The codes live in GCS.MIL.
+  GCS.MIL = {
+    team: "SFGPU-----", // friendly ground unit: the TAK team
+    convoy: "SFGPEVA---", // friendly ground vehicle
+    person: "SUGPU-----", // unknown, on the ground: a detected person
+    vehicle: "SUGPEVC---", // unknown ground vehicle: a detected vehicle
+  };
+  const milCache = new Map();
+  // direction: degrees clockwise from up, for the standard's
+  // direction-of-movement arrow. faded: a stale detection.
+  function milSymbol(sidc, { direction = null, faded = false } = {}) {
+    const key = `${sidc}|${direction ?? ""}|${faded ? 1 : 0}`;
+    let m = milCache.get(key);
+    if (!m) {
+      const o = { size: 17, outlineWidth: 3, outlineColor: "#ffffff" };
+      if (direction != null) o.direction = direction;
+      if (faded) o.fillOpacity = 0.4;
+      const sym = new window.ms.Symbol(sidc, o);
+      const { width, height } = sym.getSize();
+      const a = sym.getAnchor();
+      m = { canvas: sym.asCanvas(2), w: width, h: height, ax: a.x, ay: a.y };
+      milCache.set(key, m);
+    }
+    return m;
+  }
+  const drawMil = (ctx, m, x, y) => ctx.drawImage(m.canvas, x - m.ax, y - m.ay, m.w, m.h);
+
   function create(container, opts = {}) {
     const map = new maplibregl.Map({
       container,
@@ -595,75 +627,55 @@
         ctx.arc(p.x, p.y, 15, 0, Math.PI * 2);
         ctx.stroke();
       };
+      // The TAK team: the friendly ground unit symbol. People standing on
+      // the same spot share one symbol with a count on its corner, and their
+      // names stack beside it.
+      const leads = [];
       for (const t of s.layers.tak ? W.tak : []) {
         const p = P(t.x, t.y);
         ringSel(t.id, p);
         if (mini) {
           dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
-        } else {
-          // Someone on foot: a small figure (head and shoulders), with the
-          // convoy's white halo and label, not an anonymous dot.
-          const figure = (grow) => {
-            ctx.beginPath();
-            ctx.arc(p.x, p.y - 9, 3.6 + grow, 0, Math.PI * 2);
-            ctx.roundRect(p.x - 5.5 - grow, p.y - 4.5 - grow, 11 + 2 * grow, 10.5 + 2 * grow, [5.5 + grow, 5.5 + grow, 2, 2]);
-          };
+          continue;
+        }
+        const lead = leads.find((l) => Math.hypot(l.p.x - p.x, l.p.y - p.y) < 10);
+        if (lead) lead.n++;
+        else leads.push({ p, n: 1 });
+        const at = (lead ?? leads[leads.length - 1]).p;
+        contactLabels.push({ s: t.id, x: at.x + 17, y: at.y - 5 });
+      }
+      for (const { p, n } of leads) {
+        const m = milSymbol(GCS.MIL.team);
+        drawMil(ctx, m, p.x, p.y);
+        if (n > 1) {
+          // On the far corner from the names.
+          const bx = p.x - m.w / 2 + 3;
+          const by = p.y - m.h / 2 + 2;
+          ctx.beginPath();
+          ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
           ctx.fillStyle = "#ffffff";
-          figure(1.5);
           ctx.fill();
-          ctx.fillStyle = GCS.colors.tak;
-          figure(0);
-          ctx.fill();
-          ctx.lineWidth = 0.9;
-          ctx.strokeStyle = "rgba(11,20,24,0.6)";
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = "rgba(11,20,24,0.8)";
           ctx.stroke();
-          contactLabels.push({ s: t.id, x: p.x + 11, y: p.y - 8 });
+          label(ctx, String(n), bx, by + 3.5, { size: 10, weight: 700, align: "center", color: "#10242b", outline: false });
         }
       }
+      // The convoy: the friendly ground vehicle symbol, with the standard's
+      // direction-of-movement arrow for the way it's driving (in steps of
+      // 15 degrees, so the drawings can be kept).
       for (const car of s.layers.tak ? W.cars : []) {
         const p = P(car.x, car.y);
         ringSel(car.id, p);
-        const s2 = mini ? 0.7 : 1;
-        // A convoy: a truck, side on, turned so the cab leads the way it's
-        // driving (it was a box with a cross through it, which read as a
-        // missing picture). Heading left, it's mirrored so the wheels stay
-        // underneath. A white halo keeps it clear of whatever's under it.
-        const u = s2 * 1.25;
+        if (mini) {
+          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
+          continue;
+        }
         const ahead = P(car.x + Math.sin(car.hdg) * 5, car.y + Math.cos(car.hdg) * 5);
-        const face = Math.atan2(ahead.y - p.y, ahead.x - p.x);
-        const body = () => {
-          ctx.beginPath();
-          ctx.roundRect(-10 * u, -6 * u, 13 * u, 9 * u, 1.5 * u); // load
-          ctx.roundRect(3.6 * u, -3 * u, 6 * u, 6 * u, 1.5 * u); // cab
-        };
-        const wheels = (rad) => {
-          for (const wx of [-6, 6]) {
-            ctx.beginPath();
-            ctx.arc(wx * u, 3.6 * u, rad * u, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        };
-        ctx.save();
-        ctx.translate(p.x, p.y);
-        ctx.rotate(face);
-        if (Math.cos(face) < 0) ctx.scale(1, -1);
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = "#ffffff";
-        ctx.fillStyle = "#ffffff";
-        ctx.lineWidth = 3;
-        body();
-        ctx.stroke();
-        wheels(3.1);
-        ctx.fillStyle = GCS.colors.tak;
-        body();
-        ctx.fill();
-        ctx.strokeStyle = "rgba(11,20,24,0.6)";
-        ctx.lineWidth = 0.9;
-        ctx.stroke();
-        ctx.fillStyle = "#10242b";
-        wheels(2.1);
-        ctx.restore();
-        if (!mini) contactLabels.push({ s: "CONVOY", x: p.x + 15, y: p.y - 8 });
+        const deg = (Math.atan2(ahead.x - p.x, -(ahead.y - p.y)) * 180) / Math.PI;
+        const m = milSymbol(GCS.MIL.convoy, { direction: (((Math.round(deg / 15) * 15) % 360) + 360) % 360 });
+        drawMil(ctx, m, p.x, p.y);
+        contactLabels.push({ s: "CONVOY", x: p.x + 17, y: p.y - 5 });
       }
       // Names go on after all the icons, and stack: where one would land on
       // another (two of a team standing together), it drops a line, so you
@@ -700,21 +712,26 @@
         const p = P(d.x, d.y);
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
         const stale = W.t - d.t > 20;
-        const k = mini ? 6 : 8;
-        ctx.fillStyle = stale ? "#8b8b8b" : GCS.colors.detection;
-        ctx.strokeStyle = "#000";
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y - k);
-        ctx.lineTo(p.x + k, p.y);
-        ctx.lineTo(p.x, p.y + k);
-        ctx.lineTo(p.x - k, p.y);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (mini) {
+          const k = 6;
+          ctx.fillStyle = stale ? "#8b8b8b" : GCS.colors.detection;
+          ctx.strokeStyle = "#000";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - k);
+          ctx.lineTo(p.x + k, p.y);
+          ctx.lineTo(p.x, p.y + k);
+          ctx.lineTo(p.x - k, p.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Unknown, on the ground: a person, or a vehicle. Faded once
+          // it's stale. (It was a yellow diamond with a question mark.)
+          drawMil(ctx, milSymbol(d.kind === "Vehicle" ? GCS.MIL.vehicle : GCS.MIL.person, { faded: stale }), p.x, p.y);
+        }
         if (!mini) {
-          label(ctx, "?", p.x, p.y + 4, { align: "center", size: 10, weight: 800, color: "#000", outline: false });
-          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 11, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : GCS.colors.detection });
+          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 17, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : GCS.colors.detection });
           // The snapshot, when it's the one selected.
           if (d.id === s.selectedMark && d.snapImg?.complete) {
             const S = 96;
@@ -1162,7 +1179,7 @@
     { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
     { id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
     { id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
-    { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
+    { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles", on: true },
     { id: "buildings", on: true, label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.

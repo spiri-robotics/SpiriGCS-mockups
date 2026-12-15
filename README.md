@@ -134,8 +134,8 @@ One page, two modes, about a minute of scripted activity.
   with an end-to-end Mb/s estimate (each relay costs airtime again). All
   numbers are made up.
 - **Layers** (Alt+L, top right): a quiet map to begin with: only tasks,
-  mesh links, drones, fixed cameras, people detected, vehicles detected and
-  3D buildings and trees are on; everything else is a toggle away. Base map source plus
+  mesh links, drones, fixed cameras, TAK contacts, people detected, vehicles
+  detected and 3D buildings and trees are on; everything else is a toggle away. Base map source plus
   toggles for tasks,
   routes, trails, camera footprints and thumbnails, mesh links, drones,
   fixed cameras, robot labels (off leaves just the arrows), task labels
@@ -156,7 +156,11 @@ One page, two modes, about a minute of scripted activity.
   design: accuracy rings on the ground, poles up to each contact's height,
   MIL-STD-2525 symbols via milsymbol, same-side merging, labels kept apart
   and clear of the HUD, edge chevrons with range and bearing) and the
-  **classic** brackets and arrows. Instruments are the same in both.
+  **classic** brackets and arrows. Instruments are the same in both. In the
+  pins design the TAK team carries the friendly ground unit symbol on its
+  team-coloured ring and pole (it was a plain disc in the team colour, as
+  ATAK draws teammates). Open question: which do the people who use ATAK
+  expect to see over a teammate, the disc or the symbol?
 - **Two robot colour schemes** to compare (palette, "robot colours", group
   Dev): **one colour, numbered** (the default now) or a colour per robot, as it
   began. One colour, numbered: every
@@ -165,15 +169,32 @@ One page, two modes, about a minute of scripted activity.
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
-- **The convoy** is a little truck (it was a box with a cross through it,
-  which read as a missing picture), turned so the cab leads the way it's
-  driving and mirrored when it heads left so the wheels stay underneath, in
-  the TAK colour, drawn over the robots so its escort overhead doesn't hide
-  it (a follow task's badge sits just below whatever it follows),
-  and the **TAK ground
-  team** are small figures (they were dots); both have a white halo and a
-  bold white label. Their **names stack** where two would land on each
-  other (two of the team standing together), one under the other. **Camera footprints**
+- **The hint bar fits the window.** It used to cut hints off mid-word in a
+  narrow window. The hints are in order of importance, so the ones that
+  don't fit are dropped from the end and the bar says how many ("? 3
+  more"), with the key that shows them all. Its wording is short and
+  leaves out names ("Peek camera", "Remote in", "Pause task"): what's
+  selected is in view on the map, and the names were what made the hints
+  not fit. The palette and menus keep the full titles (`SHORT` in
+  [js/commands.js](js/commands.js)). The palette's two hints say what each
+  is, "All commands" and "Actions for this", and the second only shows with
+  something selected. "Click select" and "Right-click
+  actions" are on the controls sheet only: the first needs no telling and
+  the second repeated the "Actions…" hint.
+- **Contacts and detections are military map symbols** (MIL-STD-2525, drawn
+  by milsymbol), the same on the map as in the camera view's contact pins,
+  so a thing looks the same in both and as it does in ATAK: the **TAK
+  team** a friendly ground unit, the **convoy** a friendly ground vehicle
+  with the standard's direction-of-movement arrow for the way it's driving,
+  a **detected person** unknown-on-the-ground and a **detected vehicle** an
+  unknown civilian vehicle (faded once stale). The codes are `GCS.MIL` in
+  [js/map.js](js/map.js). They're drawn over the robots so an escort
+  overhead doesn't hide what it escorts, and a follow task's badge sits
+  just below whatever it follows. Names are bold white and **stack** where
+  two would land on each other; people on the same spot share one symbol
+  with a **count** on its corner. (On the way here the convoy was a box
+  with a cross, then a little truck, and the team were dots, then figures.)
+  Robots keep their numbered arrows. **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
   a fixed camera's. A **fixed camera's footprint** is what it can see of
   the ground: a fan across its field of view, cut short where the hill or a
@@ -193,10 +214,13 @@ One page, two modes, about a minute of scripted activity.
   with it, appears only when something's wrong (orange warning, red
   critical: a low battery, say). The **selected** robot has a soft
   white glow behind its icon, the one colour that means nothing else here.
+  Its number box in the Robots list glows the same way, however it was
+  selected (a click, Tab).
   Clicking a robot shows its details on the map (label, route, mesh route);
   a click on empty map puts those away but leaves it selected, glow and
-  all, so commands still go to it; a click on the selected robot lets go
-  of it. The mode colours were moved further apart (the
+  all, so commands still go to it; a click on a robot that only has its
+  glow brings its details back, and a click on one showing its details
+  lets go of it. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five
@@ -304,7 +328,9 @@ components ([js/openbridge.js](js/openbridge.js)):
   OpenBridge's **alert menu** (Unacked / Active tabs, ACK per alert, ACK
   visible). The mockup's always-visible alert panel is hidden.
 - **Brilliance menu** from the dimming button: all four palettes (bright,
-  day, dusk, night) and a brightness slider. A page can't set screen
+  day, dusk, night) and a brightness slider you drag (the component's
+  default shows the slider for display only and steps it with buttons, which
+  read as a slider that didn't work). A page can't set screen
   brightness, so a black veil stands in. In night, the map and camera are
   dimmed and warmed (an approximation; they keep their own colours).
 - `?palette=night` and `?panel=nav|alerts|dim` in the URL set the palette

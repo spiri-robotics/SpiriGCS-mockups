@@ -38,7 +38,7 @@
     // Map layers and base map, remembered between visits.
     layers: {
       ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, !!l.on])),
-      ...JSON.parse(localStorage.getItem("gcs-layers-2") ?? "{}"),
+      ...JSON.parse(localStorage.getItem("gcs-layers-3") ?? "{}"),
     },
     base: localStorage.getItem("gcs-base") ?? "mock",
     layersOpen: false,
@@ -231,7 +231,7 @@
   }
 
   function applyLayers() {
-    localStorage.setItem("gcs-layers-2", JSON.stringify(state.layers));
+    localStorage.setItem("gcs-layers-3", JSON.stringify(state.layers));
     localStorage.setItem("gcs-base", state.base);
     main.setLayers(state.layers, state.base);
     mini.setLayers(state.layers, state.base);
@@ -573,8 +573,9 @@
     if (dragged) return (dragged = false);
     const r = main.robotAt(e.point.x, e.point.y);
     // A click on the selected robot lets go of it; that's how to have
-    // nothing selected.
-    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(state.selected === r.id ? null : r.id);
+    // nothing selected. If it only has its glow left (its details were put
+    // away by a click on the map), the click brings the details back.
+    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(state.selected === r.id && state.detail ? null : r.id);
     const m = main.markAt(e.point.x, e.point.y);
     if (m) return selectMark(m.id);
     const t = main.contactAt(e.point.x, e.point.y);
