@@ -517,22 +517,29 @@
         const p = P(car.x, car.y);
         ringSel(car.id, p);
         const s2 = mini ? 0.7 : 1;
-        // A convoy: a truck, side on (it was a box with a cross through
-        // it, which read as a missing picture). A white halo keeps it clear
-        // of whatever's under it.
+        // A convoy: a truck, side on, turned so the cab leads the way it's
+        // driving (it was a box with a cross through it, which read as a
+        // missing picture). Heading left, it's mirrored so the wheels stay
+        // underneath. A white halo keeps it clear of whatever's under it.
         const u = s2 * 1.25;
+        const ahead = P(car.x + Math.sin(car.hdg) * 5, car.y + Math.cos(car.hdg) * 5);
+        const face = Math.atan2(ahead.y - p.y, ahead.x - p.x);
         const body = () => {
           ctx.beginPath();
-          ctx.roundRect(p.x - 10 * u, p.y - 6 * u, 13 * u, 9 * u, 1.5 * u); // load
-          ctx.roundRect(p.x + 3.6 * u, p.y - 3 * u, 6 * u, 6 * u, 1.5 * u); // cab
+          ctx.roundRect(-10 * u, -6 * u, 13 * u, 9 * u, 1.5 * u); // load
+          ctx.roundRect(3.6 * u, -3 * u, 6 * u, 6 * u, 1.5 * u); // cab
         };
         const wheels = (rad) => {
           for (const wx of [-6, 6]) {
             ctx.beginPath();
-            ctx.arc(p.x + wx * u, p.y + 3.6 * u, rad * u, 0, Math.PI * 2);
+            ctx.arc(wx * u, 3.6 * u, rad * u, 0, Math.PI * 2);
             ctx.fill();
           }
         };
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(face);
+        if (Math.cos(face) < 0) ctx.scale(1, -1);
         ctx.lineJoin = "round";
         ctx.strokeStyle = "#ffffff";
         ctx.fillStyle = "#ffffff";
@@ -548,6 +555,7 @@
         ctx.stroke();
         ctx.fillStyle = "#10242b";
         wheels(2.1);
+        ctx.restore();
         if (!mini) label(ctx, "CONVOY", p.x + 15, p.y - 8, { size: 11, weight: 700, color: "#ffffff" });
       }
 

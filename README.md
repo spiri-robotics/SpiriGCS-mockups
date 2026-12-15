@@ -166,7 +166,10 @@ One page, two modes, about a minute of scripted activity.
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
 - **The convoy** is a little truck (it was a box with a cross through it,
-  which read as a missing picture), in the TAK colour, and the **TAK ground
+  which read as a missing picture), turned so the cab leads the way it's
+  driving and mirrored when it heads left so the wheels stay underneath, in
+  the TAK colour,
+  and the **TAK ground
   team** are small figures (they were dots); both have a white halo and a
   bold white label. **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
