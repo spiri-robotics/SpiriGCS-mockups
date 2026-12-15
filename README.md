@@ -182,6 +182,13 @@ One page, two modes, about a minute of scripted activity.
   task, robot or place it's about.
 - **The cursor** shows what a click would do on the map: a pointer over a
   robot or task, a crosshair while picking a point, line or area.
+- **Things a first-time user misread**, fixed: the map's compass button
+  (under zoom in and out) now switches between flat and tilted, where
+  before it only went flat and there was no button back to 3D; the
+  infrared view carries an "INFRARED CAMERA" label (it was taken for a
+  black-and-white picture); a fixed camera's MAST gauge is now "HEIGHT ·
+  FIXED MAST" (it read as a control beside ZOOM); and a click outside the Layers box closes it; beyond the edge of the
+  map data is black, not more land-coloured ground.
 - **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*
   it with the controls locked; Enter/Y asks HAWK-2 to hand it over.
 - **TAK**: a ground team and a convoy show as friendly contacts. Detections

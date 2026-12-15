@@ -815,6 +815,17 @@
   // A view onto the layer.* and base.* commands.
 
   let layersKey = "";
+  // A click anywhere outside the Layers box closes it (the button that
+  // opens it, on the map or in the rail, toggles it as before).
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const s = S();
+      if (!s.layersOpen || e.target.closest?.("#layers, #ob-rail, #palette")) return;
+      s.layersOpen = false;
+    },
+    true,
+  );
   function layersPanel() {
     const s = S();
     const root = $("layers");
