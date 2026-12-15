@@ -38,7 +38,7 @@
     // Map layers and base map, remembered between visits.
     layers: {
       ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, !!l.on])),
-      ...JSON.parse(localStorage.getItem("gcs-layers-2") ?? "{}"),
+      ...JSON.parse(localStorage.getItem("gcs-layers-3") ?? "{}"),
     },
     base: localStorage.getItem("gcs-base") ?? "mock",
     layersOpen: false,
@@ -231,7 +231,7 @@
   }
 
   function applyLayers() {
-    localStorage.setItem("gcs-layers-2", JSON.stringify(state.layers));
+    localStorage.setItem("gcs-layers-3", JSON.stringify(state.layers));
     localStorage.setItem("gcs-base", state.base);
     main.setLayers(state.layers, state.base);
     mini.setLayers(state.layers, state.base);

@@ -134,8 +134,8 @@ One page, two modes, about a minute of scripted activity.
   with an end-to-end Mb/s estimate (each relay costs airtime again). All
   numbers are made up.
 - **Layers** (Alt+L, top right): a quiet map to begin with: only tasks,
-  mesh links, drones, fixed cameras, people detected, vehicles detected and
-  3D buildings and trees are on; everything else is a toggle away. Base map source plus
+  mesh links, drones, fixed cameras, TAK contacts, people detected, vehicles
+  detected and 3D buildings and trees are on; everything else is a toggle away. Base map source plus
   toggles for tasks,
   routes, trails, camera footprints and thumbnails, mesh links, drones,
   fixed cameras, robot labels (off leaves just the arrows), task labels

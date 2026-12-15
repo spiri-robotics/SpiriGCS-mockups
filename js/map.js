@@ -1185,7 +1185,7 @@
     { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
     { id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
     { id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
-    { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles" },
+    { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles", on: true },
     { id: "buildings", on: true, label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.
