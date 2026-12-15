@@ -482,6 +482,13 @@
   let alertSeq = 0;
   // One alert per owner per key until the key is cleared (hysteresis). The
   // owner is a robot or a task.
+  // Is the problem behind an alert still going on? Its owner's flag clears
+  // when the trouble does (battery back up, link back); the alert itself
+  // stays in the list until it's acknowledged.
+  W.alertActive = function (a) {
+    const owner = a.robot ? W.robot(a.robot) : a.area ? W.area(a.area) : null;
+    return !!owner?.flags?.[a.key];
+  };
   W.alert = function (owner, level, key, text, where) {
     if (owner && owner.flags[key]) return null;
     if (owner) owner.flags[key] = true;
@@ -491,6 +498,9 @@
       robot: isRobot ? owner.id : null,
       area: owner && !isRobot ? owner.id : null,
       level,
+      // What raised it: the owner's flag of this name stays set for as long
+      // as the problem lasts (see W.alertActive).
+      key,
       text,
       t: W.t,
       acked: false,
@@ -1314,6 +1324,8 @@
         if (r.battery < 15) W.alert(r, "crit", "bat15", `Battery critical (${Math.round(r.battery)}%)`);
       }
       if (r.battery > 40) r.flags.bat25 = r.flags.bat15 = false;
+      // A battery failsafe is over once it's back on the ground.
+      if (!flying) r.flags.autortl = false;
       if (r.battery < 8 && !["RTL", "LAND", "LANDED"].includes(r.mode) && r.controller == null) {
         r.mode = "RTL";
         W.alert(r, "crit", "autortl", "Battery failsafe: returning to launch");

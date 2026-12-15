@@ -178,6 +178,14 @@ One page, two modes, about a minute of scripted activity.
   concealed from the last frame and smearing with stale motion (sometimes
   green/pink), damage bleeding into neighbours, everything snapping clean on
   the next keyframe (2 s), stutters on a very bad link. The HUD stays clean.
+- **A robot's status follows its problems, not the alert list.** Its
+  warning or critical state (the outline on the map, the dot in the list)
+  used to last until someone acknowledged the alert, so after two minutes
+  five of the six drones were flagged for good. Now an unacknowledged alert
+  counts only while its problem is still going on (battery still low, link
+  still weak); the alert itself stays in the list until acknowledged. Over
+  fifteen simulated minutes that's between none and three drones flagged
+  at a time, each with a live problem.
 - **Right-click an alert** for its actions, as on the map: the detection,
   task, robot or place it's about.
 - **The cursor** shows what a click would do on the map: a pointer over a
@@ -347,6 +355,9 @@ green tasks (most visible in night). The YAML colours stay as they are.
   palette's tick list; a radial menu or hold-to-multiselect could be better.
 - Alerts that a task already handles (low battery while relief is
   on its way) are kept quiet. Is that too quiet?
+- A robot's status now clears when its problem does, without anyone
+  acknowledging the alert. Should something still mark "this one had a
+  problem you haven't looked at"?
 - Should Space (next alert) while remoting drop you back to the fleet view,
   as it does now, or hop you straight into the robot that raised it?
 - "Task" is a working name for any ongoing command (internally still
