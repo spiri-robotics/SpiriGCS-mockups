@@ -581,8 +581,11 @@
         ["Q E", "rotate"],
         ["R F", "tilt"],
         ["Wheel", "zoom", "mouse"],
-        ["Click", "select", "mouse"],
-        ["Right-click", "actions", "mouse"],
+        // The fourth entry: only on the controls sheet (?), not the hint
+        // bar. Clicking to select needs no telling, and right-click repeats
+        // the "Actions…" hint beside it; the bar has no room for either.
+        ["Click", "select", "mouse", true],
+        ["Right-click", "actions", "mouse", true],
       ],
       pad: [
         ["LS", "pan"],
@@ -596,7 +599,7 @@
         ["Q E", "yaw"],
         ["R F", "climb"],
         ["↑ ↓ / drag", "camera"],
-        ["Right-click", "actions", "mouse"],
+        ["Right-click", "actions", "mouse", true],
       ],
       pad: [
         ["LS", "climb · yaw"],
@@ -642,7 +645,7 @@
       items.push([mod === "pad" ? padGlyph("B") : keyGlyph("Escape"), "cancel"]);
     } else {
       if (!(s.mode === "remote" && s.observing)) {
-        for (const [g, t, kind] of axesFor(s)[mod]) items.push([rawGlyph(g, mod === "pad" ? "pad" : kind), t]);
+        for (const [g, t, kind, sheetOnly] of axesFor(s)[mod]) if (!sheetOnly) items.push([rawGlyph(g, mod === "pad" ? "pad" : kind), t]);
       } else {
         items.push([el("span", "locked", "Controls locked"), `${W.robot(s.possessed).controller} is flying`]);
       }
