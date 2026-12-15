@@ -1466,8 +1466,15 @@
   // carries ("Peek camera", not "Peek mu-3's camera"). The palette and the
   // menus keep the full titles, where the name is what tells rows apart.
   const SHORT = {
-    "palette.open": "Commands",
-    "palette.context": "Actions…",
+    // The palette twice: everything, and only what applies to what's
+    // selected. Said so, since "Commands" and "Actions" didn't tell them
+    // apart; with nothing selected they're the same list, so the second
+    // isn't shown (null).
+    "palette.open": "All commands",
+    "palette.context": () => {
+      const s = S();
+      return (s.mode === "overview" && (s.selectedArea || s.selectedTarget)) || app().defaultRobot() ? "Actions for this" : null;
+    },
     "robot.next": "Next robot",
     "map.selectAtCursor": "Select",
     "group.toggle": (a) => (a.robot && S().group.has(a.robot.id) ? "Ungroup" : "Group"),
@@ -1494,8 +1501,9 @@
     "alert.next": "Next alert",
   };
   function hintTitle(cmd, args = {}) {
+    if (!(cmd.id in SHORT)) return title(cmd, args);
     const t = SHORT[cmd.id];
-    return t == null ? title(cmd, args) : typeof t === "function" ? t(args) : t;
+    return typeof t === "function" ? t(args) : t;
   }
 
   // The robot a command applies to with no explicit choice, if it may take it.

@@ -172,7 +172,9 @@ One page, two modes, about a minute of scripted activity.
   leaves out names ("Peek camera", "Remote in", "Pause task"): what's
   selected is in view on the map, and the names were what made the hints
   not fit. The palette and menus keep the full titles (`SHORT` in
-  [js/commands.js](js/commands.js)). "Click select" and "Right-click
+  [js/commands.js](js/commands.js)). The palette's two hints say what each
+  is, "All commands" and "Actions for this", and the second only shows with
+  something selected. "Click select" and "Right-click
   actions" are on the controls sheet only: the first needs no telling and
   the second repeated the "Actions…" hint.
 - **The convoy** is a little truck (it was a box with a cross through it,
