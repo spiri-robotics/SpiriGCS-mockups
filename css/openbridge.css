@@ -563,6 +563,35 @@ body[data-look="openbridge"] .card .num {
   color: #000;
   background: var(--c);
 }
+/* One colour, numbered ("Dev: robot colours"): the number box in the list
+   looks like the robot's arrow on the map: the same fill, and the same
+   outline in the colour of its mode (--m, set per card in ui.js). */
+body[data-robot-colours="one"][data-look="openbridge"] .card .num {
+  min-width: 22px;
+  color: var(--ink, #04222e);
+  font-weight: 800;
+}
+body[data-robot-colours="one"][data-look="openbridge"] .card .num {
+  /* The mode colour straight against the fill, one black line outside. */
+  border: 0;
+  box-shadow: 0 0 0 var(--mw, 0px) var(--m, transparent), 0 0 0 calc(var(--mw, 0px) + 1px) rgba(11, 20, 24, 0.45);
+  outline: none;
+}
+/* The selected robot's number box glows like its arrow on the map does
+   (the same colour, GCS.colors.selected as --sel), so the eye finds the same
+   thing in both places. */
+body[data-robot-colours="one"][data-look="openbridge"] .card.selected .num {
+  box-shadow:
+    0 0 0 var(--mw, 0px) var(--m, transparent),
+    0 0 0 calc(var(--mw, 0px) + 1px) rgba(11, 20, 24, 0.45),
+    0 0 6px 4px var(--sel, #fff),
+    0 0 16px 9px color-mix(in srgb, var(--sel, #fff) 55%, transparent);
+}
+body[data-robot-colours="one"][data-look="openbridge"] .card.landed .num {
+  color: var(--ink-landed, #fff);
+  background: var(--landed, #69717a);
+  box-shadow: 0 0 0 1px rgba(11, 20, 24, 0.45);
+}
 body[data-look="openbridge"] .ob-icon {
   width: 20px;
   height: 20px;

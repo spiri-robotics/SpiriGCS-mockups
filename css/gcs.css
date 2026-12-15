@@ -464,10 +464,10 @@ body[data-mode="remote"] #roster {
   content: "●";
   margin-left: 5px;
   font-size: 10px;
-  color: var(--warn);
+  color: var(--dot-warn, var(--warn));
 }
 .card[data-status="crit"] .name::after {
-  color: var(--crit);
+  color: var(--dot-crit, var(--crit));
 }
 .card .thumb {
   width: 84px;
@@ -979,6 +979,9 @@ kbd {
   gap: 6px;
   color: var(--muted);
   font-size: 12px;
+}
+.hint {
+  flex: none;
 }
 .hint > span:last-child {
   color: var(--k-c3cbd2);

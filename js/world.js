@@ -187,6 +187,46 @@
   // Trees: parks, gardens, cemeteries and the Common's edges.
   W.trees = C.trees.map(([x, y, h, r]) => ({ x, y, h, r, z: W.groundZ(x, y) }));
 
+  // Can a camera at a see b? A straight line between them, stepped every
+  // 1.5 m, with nothing on it: no roof above the line (W.roofZ) and no tree
+  // canopy around it. The first 2 m and the last 1.5 m don't count, so a
+  // camera isn't blocked by its own mast or roof, nor a person by the wall
+  // they're standing beside. Detections use it: a camera only detects what
+  // it has a clear line to.
+  const TG = new Map();
+  const TCELL = 12;
+  for (const t of W.trees) {
+    const k = `${Math.floor(t.x / TCELL)},${Math.floor(t.y / TCELL)}`;
+    if (!TG.has(k)) TG.set(k, []);
+    TG.get(k).push(t);
+  }
+  const inCanopy = (x, y, z) => {
+    const ci = Math.floor(x / TCELL);
+    const cj = Math.floor(y / TCELL);
+    for (let j = cj - 1; j <= cj + 1; j++) {
+      for (let i = ci - 1; i <= ci + 1; i++) {
+        for (const t of TG.get(`${i},${j}`) ?? []) {
+          const dx = (x - t.x) / t.r;
+          const dy = (y - t.y) / t.r;
+          const dz = (z - (t.z + t.h * 0.62)) / (t.r * 1.2);
+          if (dx * dx + dy * dy + dz * dz < 1) return true;
+        }
+      }
+    }
+    return false;
+  };
+  W.clearView = function (ax, ay, az, bx, by, bz) {
+    const len = Math.hypot(bx - ax, by - ay, bz - az);
+    for (let d = 2; d < len - 1.5; d += 1.5) {
+      const f = d / len;
+      const x = ax + (bx - ax) * f;
+      const y = ay + (by - ay) * f;
+      const z = az + (bz - az) * f;
+      if (W.roofZ(x, y) > z || inCanopy(x, y, z)) return false;
+    }
+    return true;
+  };
+
   // Where a robot is in the world. Its ground follows the terrain smoothly
   // (r.gz), as a drone holding height above ground would, not stepping up
   // a rampart wall the instant it crosses it.
@@ -426,6 +466,31 @@
     return W.traffic.length;
   };
   if (localStorage.getItem("gcs-traffic") === "1") W.setTraffic(true);
+
+  // Robot colours, two schemes to compare (palette: "Dev: robot colours").
+  //   "each": a colour per robot, as the mockup began. It tells them apart at
+  //           a glance, but the colours collide with status (orange is also
+  //           "warning", pink is also "flown by hand") and with what red and
+  //           blue mean on a military map.
+  //   "one":  every robot the friendly colour; a number tells them apart
+  //           (the same number as in the Robots list) and colour is kept for
+  //           status alone.
+  W.setColorScheme = function (scheme) {
+    W.colorScheme = scheme === "each" ? "each" : "one";
+    document.body.dataset.robotColours = W.colorScheme;
+    W.robots.forEach((r, i) => {
+      r.idColor ??= r.color;
+      r.num = i + 1;
+      r.color = W.colorScheme === "one" ? (r.kind === "ptz" ? GCS.colors.camera : GCS.colors.friend) : r.idColor;
+    });
+  };
+  // "one" unless the other was chosen: a browser that forgets the choice
+  // shouldn't fall back to the colour-per-robot scheme.
+  let savedScheme = null;
+  try {
+    savedScheme = localStorage.getItem("gcs-robot-colours");
+  } catch {}
+  W.setColorScheme(savedScheme ?? "one");
 
   // A two-person ground team, sharing positions over TAK, walking up and
   // down Ahern Avenue on the west side of the hill.
@@ -1357,6 +1422,11 @@
     const d = Math.hypot(p.x - r.x, p.y - r.y);
     if (d > range) return;
     if (r.kind === "ptz" && Math.abs(angDiff(r.hdg, Math.atan2(p.x - r.x, p.y - r.y))) > 0.8 / r.zoom) return;
+    // Near enough isn't seen: there has to be a clear line from the camera
+    // to it, past the buildings and trees (it used to go by distance alone,
+    // and "detected" people on the far side of a building).
+    const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
+    if (!W.clearView(r.x, r.y, camZ, p.x, p.y, W.groundZ(p.x, p.y) + (kind === "Person" ? 0.9 : 0.7))) return;
     let det = detOf.get(p.id);
     if (!det && W.t - (dismissed.get(p.id) ?? -1e9) < 60) return;
     if (!det) {

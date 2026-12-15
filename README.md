@@ -135,7 +135,10 @@ One page, two modes, about a minute of scripted activity.
   when more routes use them; the selected drone's route is labelled per hop
   with an end-to-end Mb/s estimate (each relay costs airtime again). All
   numbers are made up.
-- **Layers** (Alt+L, top right): base map source plus toggles for tasks,
+- **Layers** (Alt+L, top right): a quiet map to begin with: only tasks,
+  mesh links, drones, fixed cameras, TAK contacts, people detected, vehicles
+  detected and 3D buildings and trees are on; everything else is a toggle away. Base map source plus
+  toggles for tasks,
   routes, trails, camera footprints and thumbnails, mesh links, drones,
   fixed cameras, robot labels (off leaves just the arrows), task labels
   (off leaves the icon), detection labels (off leaves the diamonds), markers,
@@ -155,7 +158,82 @@ One page, two modes, about a minute of scripted activity.
   design: accuracy rings on the ground, poles up to each contact's height,
   MIL-STD-2525 symbols via milsymbol, same-side merging, labels kept apart
   and clear of the HUD, edge chevrons with range and bearing) and the
-  **classic** brackets and arrows. Instruments are the same in both.
+  **classic** brackets and arrows. Instruments are the same in both. In the
+  pins design the TAK team carries the friendly ground unit symbol on its
+  team-coloured ring and pole (it was a plain disc in the team colour, as
+  ATAK draws teammates). Open question: which do the people who use ATAK
+  expect to see over a teammate, the disc or the symbol?
+- **Two robot colour schemes** to compare (palette, "robot colours", group
+  Dev): **one colour, numbered** (the default now) or a colour per robot, as it
+  began. One colour, numbered: every
+  drone one colour and every fixed camera another (a dark blue), with its
+  number from the Robots list
+  written on its arrow (a little bigger, to hold it). Routes, trails and
+  footprints follow, and the number box in the Robots list matches the
+  arrow. Remembered between visits.
+- **The hint bar fits the window.** It used to cut hints off mid-word in a
+  narrow window. The hints are in order of importance, so the ones that
+  don't fit are dropped from the end and the bar says how many ("? 3
+  more"), with the key that shows them all. Its wording is short and
+  leaves out names ("Peek camera", "Remote in", "Pause task"): what's
+  selected is in view on the map, and the names were what made the hints
+  not fit. The palette and menus keep the full titles (`SHORT` in
+  [js/commands.js](js/commands.js)). The palette's two hints say what each
+  is, "All commands" and "Actions for this", and the second only shows with
+  something selected. "Click select" and "Right-click
+  actions" are on the controls sheet only: the first needs no telling and
+  the second repeated the "Actions…" hint.
+- **Contacts and detections are military map symbols** (MIL-STD-2525, drawn
+  by milsymbol), the same on the map as in the camera view's contact pins,
+  so a thing looks the same in both and as it does in ATAK: the **TAK
+  team** a friendly ground unit, the **convoy** a friendly ground vehicle
+  with the standard's direction-of-movement arrow for the way it's driving,
+  a **detected person** unknown-on-the-ground and a **detected vehicle** an
+  unknown civilian vehicle (faded once stale). The codes are `GCS.MIL` in
+  [js/map.js](js/map.js). They're drawn over the robots so an escort
+  overhead doesn't hide what it escorts, and a follow task's badge sits
+  just below whatever it follows. Names are bold white and **stack** where
+  two would land on each other; people on the same spot share one symbol
+  with a **count** on its corner. (On the way here the convoy was a box
+  with a cross, then a little truck, and the team were dots, then figures.)
+  Robots keep their numbered arrows. **Camera footprints**
+  all have an edge in a darker shade of their fill, a drone's as clearly as
+  a fixed camera's. A **fixed camera's footprint** is what it can see of
+  the ground: a fan across its field of view, cut short where the hill or a
+  building as tall as the camera is in the way, so a pole camera among
+  buildings gets a ragged fan down the streets (it was a clean wedge
+  through the walls). Building heights need the roof grid that comes with
+  flying over buildings; without it only the hill blocks.
+- **What an icon says** (either scheme): its **outline** is for what an
+  operator may need to act on: flown by hand, returning, or free (holding
+  with no task). A robot doing a task has none; the task's shape on the map
+  already says which. "Dev: outlines" switches to the other way to compare:
+  a colour for every mode (patrol or survey, follow, orbit or track too).
+  None when landed. A fixed camera is a disc with a view cone towards
+  where it's looking (it was a box that read as a tilted square). Every
+  icon has one thin black line round the outside; a coloured outline sits
+  straight against the fill, inside that line. A **small dot** tucked behind it, turning
+  with it, appears only when something's wrong (orange warning, red
+  critical: a low battery, say). The **selected** robot has a soft
+  white glow behind its icon, the one colour that means nothing else here.
+  Its number box in the Robots list glows the same way, however it was
+  selected (a click, Tab).
+  Clicking a robot shows its details on the map (label, route, mesh route);
+  a click on empty map puts those away but leaves it selected, glow and
+  all, so commands still go to it; a click on a robot that only has its
+  glow brings its details back, and a click on one showing its details
+  lets go of it. The mode colours were moved further apart (the
+  green and blue were close).
+- **Map colours by role** (palette, "colours", group Dev): one palette holds
+  every colour on the map that carries a meaning (icon, landed, the five
+  mode outlines, the two problem dots, detections, markers, TAK, the
+  selection glow; `GCS.colors` in [js/util.js](js/util.js)). The panel
+  has a picker for each, changes show at once, and the values can be copied
+  out. Two palettes to start from: **Atomic** (the default: turquoise,
+  avocado, lavender, flamingo, burnt orange, vermilion, cream) and
+  **Before**. In Atomic "returning" (lavender) and "warning" (burnt
+  orange) are well apart, as are markers (plum) and "flown by hand"
+  (flamingo).
 - **Traffic flood** (palette, "traffic flood", group Dev): the worst case for
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people
@@ -229,6 +307,11 @@ into [js/citadel-data.js](js/citadel-data.js) (generated; don't edit):
   grid (tiles generated in the browser), with hillshade; the camera view
   draws the hill's triangles. Radio links are blocked by the hill and by
   buildings taller than the line between the radios.
+- **A camera only detects what it can see.** A detection needs a clear
+  line from the camera to the person or vehicle, past the buildings and
+  trees (`W.clearView` in [js/world.js](js/world.js)); being within range
+  isn't enough. It used to go by distance alone, so a drone would "detect"
+  someone on the far side of a building and the snapshot showed the wall.
 - **Drones fly over buildings, not through them.** A drone climbs to pass
   10 m over any roof under it or on its track, starting early enough to get
   there at 6 m/s, and comes back down to its set height once past (so its
@@ -274,7 +357,9 @@ components ([js/openbridge.js](js/openbridge.js)):
   OpenBridge's **alert menu** (Unacked / Active tabs, ACK per alert, ACK
   visible). The mockup's always-visible alert panel is hidden.
 - **Brilliance menu** from the dimming button: all four palettes (bright,
-  day, dusk, night) and a brightness slider. A page can't set screen
+  day, dusk, night) and a brightness slider you drag (the component's
+  default shows the slider for display only and steps it with buttons, which
+  read as a slider that didn't work). A page can't set screen
   brightness, so a black veil stands in. In night, the map and camera are
   dimmed and warmed (an approximation; they keep their own colours).
 - `?palette=night` and `?panel=nav|alerts|dim` in the URL set the palette
@@ -347,7 +432,14 @@ green tasks (most visible in night). The YAML colours stay as they are.
 - OpenBridge puts alerts behind a top-bar button and menu; the mockup kept
   them in an always-visible panel. Which suits supervising many robots?
 - Robot colours fight OpenBridge's palettes, worst in night. What tells
-  robots apart instead: numbers, symbols, its categorical colours?
+  robots apart instead: numbers, symbols, its categorical colours? The
+  per-robot colours also collide with status (mu-3 is orange, so is
+  "warning"; mu-6 is pink, so is "flown by hand"), and a pink or red-edged
+  friendly drone may read wrongly to people used to military map colours.
+  "Dev: robot colours" tries one answer. With one colour, every route and
+  trail is the same colour too: is that a loss? Does an operator need to see at a glance whether
+  a robot is patrolling, surveying, orbiting or tracking, or only the
+  exceptions (by hand, returning, free)? "Dev: outlines" shows both.
 
 - Should a direct command on a robot that's on a task detach it (the current
   behaviour), be refused, or ask first?
@@ -376,6 +468,11 @@ green tasks (most visible in night). The YAML colours stay as they are.
   it go over or round? Following the convoy downtown takes a drone from
   35 m up to 80 m over the towers and back. Should the operator be told why
   it climbed?
+- Detections need a clear line of sight now. In the simulator two of the
+  three people are found at the same moment as before; the third stands
+  behind a 21 m building and no drone finds them in 15 minutes. Should a
+  drone that is near someone it can't see change height or position to
+  look, and should the map show where the cameras can't see?
 - Task YAML: `where` uses short forms (`point`, `line`, `perimeter`, `area`,
   `follow`) rather than GeoJSON. Is that right for the GIS package, or should
   shapes be GeoJSON so they move between tools unchanged?

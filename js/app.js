@@ -37,8 +37,8 @@
     filter: { robots: "", areas: "" },
     // Map layers and base map, remembered between visits.
     layers: {
-      ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, true])),
-      ...JSON.parse(localStorage.getItem("gcs-layers") ?? "{}"),
+      ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, !!l.on])),
+      ...JSON.parse(localStorage.getItem("gcs-layers-3") ?? "{}"),
     },
     base: localStorage.getItem("gcs-base") ?? "mock",
     layersOpen: false,
@@ -102,6 +102,9 @@
 
   function select(id, { fly = false } = {}) {
     state.selected = id;
+    // Selecting shows its details (label, route, mesh route) on the map; a
+    // click on empty map puts those away again but keeps it selected.
+    state.detail = true;
     if (id) {
       state.selectedArea = null;
       state.selectedMark = null;
@@ -228,15 +231,19 @@
   }
 
   function applyLayers() {
-    localStorage.setItem("gcs-layers", JSON.stringify(state.layers));
+    localStorage.setItem("gcs-layers-3", JSON.stringify(state.layers));
     localStorage.setItem("gcs-base", state.base);
     main.setLayers(state.layers, state.base);
     mini.setLayers(state.layers, state.base);
     main.refresh();
     if (GCS.app) GCS.ui.update();
   }
+  // Labels belong to things: asking for labels shows what they label too,
+  // or the toggle would seem to do nothing.
+  const LABELS_OF = { tasklabels: ["tasks"], labels: ["drones", "cameras"], detlabels: ["people", "vehicles"] };
   function toggleLayer(id, on = !state.layers[id]) {
     state.layers[id] = on;
+    if (on) for (const dep of LABELS_OF[id] ?? []) state.layers[dep] = true;
     applyLayers();
   }
   function setBase(id) {
@@ -613,14 +620,19 @@
     if (state.pick) return state.pick.kind === "point" ? confirmPick(w) : addPickPoint(w);
     if (dragged) return (dragged = false);
     const r = main.robotAt(e.point.x, e.point.y);
-    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(r.id);
+    // A click on the selected robot lets go of it; that's how to have
+    // nothing selected. If it only has its glow left (its details were put
+    // away by a click on the map), the click brings the details back.
+    if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(state.selected === r.id && state.detail ? null : r.id);
     const m = main.markAt(e.point.x, e.point.y);
     if (m) return selectMark(m.id);
     const t = main.contactAt(e.point.x, e.point.y);
     if (t) return selectTarget(t);
     const a = main.areaAt(e.point.x, e.point.y);
     if (a) return selectArea(a.id);
-    select(null);
+    // Empty map: the last robot clicked stays selected (it keeps its glow)
+    // but its details go away, out of the way of the map.
+    state.detail = false;
     selectArea(null);
     selectMark(null);
     selectTarget(null);
