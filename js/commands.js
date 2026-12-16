@@ -59,6 +59,8 @@
   const names = (rs) => (rs.length > 3 ? `${rs.length} robots` : rs.map((r) => r.name).join(", "));
 
   // Shared checks.
+  // The robot whose camera you're watching: the one you're in, or the peek.
+  const watched = () => W.robot(S().possessed ?? S().peek);
   const canCommand = (r) => (!r.controller || r.controller === me() ? true : `${r.controller} has control of ${r.name}`);
   const mobile = (r) => (W.mobile(r) ? true : `${r.name} is a fixed camera`);
   const flying = (r) => (r.alt > 0.2 ? true : `${r.name} is on the ground`);
@@ -506,23 +508,27 @@
     id: "remote.circle",
     group: "Remote",
     icon: "↻",
+    // Whichever camera you're watching it from: the full view, or the peek
+    // window in the corner, which leaves you on the map. O is already orbit
+    // a point there, so it takes Shift+O on the map and O in the camera view.
     title: () => {
-      const r = W.robot(S().possessed);
+      const r = watched();
       const who = r?.track ? W.trackableName(r.track) : "it";
       return r?.circle ? `Stop circling ${who}` : `Circle ${who}`;
     },
     desc: "Fly round what you're watching, so the camera gets every side of it rather than one",
-    modes: ["remote"],
+    modes: ["remote", "overview"],
+    when: (s) => s.mode === "remote" || !!s.peek,
     check: () => {
-      const r = W.robot(S().possessed);
+      const r = watched();
       if (!r) return "Nothing to circle";
       if (r.mode !== "FOLLOW") return `${r.name} isn't following anything`;
       return true;
     },
-    keys: { remote: ["O"] },
+    keys: { remote: ["O"], overview: ["Shift+O"] },
     hint: { remote: 12 },
     run: () => {
-      const r = W.robot(S().possessed);
+      const r = watched();
       r.circle = !r.circle;
       W.sayCircling(r);
       return `${r.name}: ${r.circle ? "circling" : "trailing"} ${W.trackableName(r.track)}`;
