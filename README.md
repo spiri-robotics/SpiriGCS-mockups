@@ -181,6 +181,9 @@ One page, two modes, about a minute of scripted activity.
   and gold, chosen for the scheme rather than the two constants they
   inherited, which sat a hair off the robot turquoise and the battery
   orange). The
+  symbol for an area task sits on its northern edge rather than in the
+  middle of the ground it covers (stable however the map is turned, unlike
+  "whichever edge is at the top of the screen"). The
   shape on the ground takes the same two colours; on the light map it uses a
   dimmed version of each so it reads against the ground, rather than a second
   pair kept by hand.

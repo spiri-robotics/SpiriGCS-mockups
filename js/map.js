@@ -1367,6 +1367,19 @@
       const n = g.pts[Math.ceil((g.pts.length - 1) / 2)];
       return { x: (m[0] + n[0]) / 2, y: (m[1] + n[1]) / 2 };
     }
+    // An area: on its edge, not in the middle of the ground it covers. The
+    // northern edge's midpoint, which is stable however the map is turned,
+    // unlike "whichever edge is at the top of the screen".
+    if (g.type === "area" && g.pts?.length > 2) {
+      let best = null;
+      for (let i = 0; i < g.pts.length; i++) {
+        const [ax, ay] = g.pts[i];
+        const [bx, by] = g.pts[(i + 1) % g.pts.length];
+        const mid = { x: (ax + bx) / 2, y: (ay + by) / 2 };
+        if (!best || mid.y > best.y) best = mid;
+      }
+      return best;
+    }
     // A moving object: at the object itself. Its badge is dropped below
     // the object's icon on screen (BADGE_DROP), whichever way the map is
     // turned; an offset in metres could land right on it.
