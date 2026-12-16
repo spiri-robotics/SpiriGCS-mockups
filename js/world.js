@@ -513,6 +513,24 @@
       W.tak.push({ id: name, role, roleName, walk, s: 40 + i * 6, x: 0, y: 0, hdg: 0, dir: 1, speed: 1.5, color: "#3ee0e0" });
     }
   }
+  // A person on foot: along their street if they have one, otherwise the old
+  // drift on the spot.
+  function stepWalker(p, dt) {
+    if (!p.walk) {
+      p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
+      p.x += Math.sin(p.hdg) * p.wander * dt;
+      p.y += Math.cos(p.hdg) * p.wander * dt;
+      return;
+    }
+    const w = p.walk;
+    p.s += p.dir * p.speed * dt;
+    if (p.s > w.L - 5 || p.s < 5) p.dir *= -1;
+    const q = along(w.pts, w.cum, p.s);
+    p.x = q.x + q.uy * 4;
+    p.y = q.y - q.ux * 4;
+    p.hdg = Math.atan2(q.ux * p.dir, q.uy * p.dir);
+  }
+
   function stepTak(p, dt) {
     const w = p.walk;
     p.s += p.dir * p.speed * dt;
@@ -553,6 +571,35 @@
   W.people.push({ id: "p1", x: 800, y: -60, hdg: 0, wander: 0.6, clothes: [180, 60, 50] });
   W.people.push({ id: "p2", x: -610, y: 190, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
   W.people.push({ id: "p3", x: 60, y: 150, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
+
+  // They walk a street each rather than drifting on the spot: a follow task
+  // has nothing to follow if nobody goes anywhere, and a camera never gets a
+  // second look at someone who never moves. Each takes the road nearest
+  // where they stood and turns round at the ends, the way the TAK team do.
+  {
+    // Long enough to be a walk rather than a pace: a 40 m stretch of street
+    // would leave someone shuffling on the spot, which is what this fixes.
+    const streets = W.roads
+      .filter((r) => r.pts && r.pts.length > 3)
+      .map((r) => ({ r, w: measured(r.pts) }))
+      .filter(({ w }) => w.L > 150);
+    const PACE = { p1: 1.3, p2: 1.1, p3: 1.5 };
+    for (const p of W.people) {
+      let best = null;
+      for (const { r, w } of streets)
+        for (const [i, q] of r.pts.entries()) {
+          const d = Math.hypot(q[0] - p.x, q[1] - p.y);
+          if (!best || d < best.d) best = { d, r, w, i };
+        }
+      if (!best) continue;
+      p.walk = best.w;
+      p.s = Math.min(Math.max(p.walk.cum[best.i] ?? 0, 5), p.walk.L - 5);
+      p.dir = 1;
+      p.speed = PACE[p.id] ?? 1.2;
+      p.street = best.r.name ?? null;
+    }
+    for (const p of W.people) stepWalker(p, 0);
+  }
 
   // ---- Alerts -----------------------------------------------------------
 
@@ -1254,11 +1301,7 @@
     for (const car of W.cars) stepCar(car, dt);
     stepTraffic(dt);
     for (const p of W.tak) stepTak(p, dt);
-    for (const p of W.people) {
-      p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
-      p.x += Math.sin(p.hdg) * p.wander * dt;
-      p.y += Math.cos(p.hdg) * p.wander * dt;
-    }
+    for (const p of W.people) stepWalker(p, dt);
     for (const a of [...W.areas]) stepArea(a);
 
     // Touching the sticks takes the camera you have from its autopilot.

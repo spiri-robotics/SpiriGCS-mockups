@@ -501,10 +501,15 @@ green tasks (most visible in night). The YAML colours stay as they are.
   35 m up to 80 m over the towers and back. Should the operator be told why
   it climbed?
 - Detections need a clear line of sight now. In the simulator two of the
-  three people are found at the same moment as before; the third stands
-  behind a 21 m building and no drone finds them in 15 minutes. Should a
+  three people are found; the third walks a stretch no camera has a clear
+  line to and no drone finds them in 15 minutes. Should a
   drone that is near someone it can't see change height or position to
   look, and should the map show where the cameras can't see?
+- The three people walk a street each (the longest road near where each
+  one started, turning round at the ends, 1.1 to 1.5 m/s) rather than
+  drifting on the spot, so a follow task has something to follow and a
+  camera gets a second look at someone. Should any of them go indoors, or
+  cross between streets?
 - ATAK marks a teammate's circle with a diagonal line when that device has
   no GPS fix, which the mockup doesn't do: every contact's position is
   always good here. Worth showing?
