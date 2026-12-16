@@ -613,8 +613,12 @@
         // Task labels off (Layers): just its icon, still clickable. The
         // selected task keeps its badge.
         if (!s.layers.tasklabels && !sel) {
-          taskGlyph(ctx, a.kind, p.x, p.y + 23, taskColour(a));
-          areasOnScreen.push({ a, x: p.x - 11, y: p.y + 12, w: 22, h: 22 });
+          // A point or a line hangs its symbol below the spot; an area's
+          // symbol sits on the edge it was placed on, or the drop pushes it
+          // back towards the middle of the ground the task covers.
+          const dy = a.geom.type === "area" ? 0 : 23;
+          taskGlyph(ctx, a.kind, p.x, p.y + dy, taskColour(a));
+          areasOnScreen.push({ a, x: p.x - 11, y: p.y + dy - 11, w: 22, h: 22 });
           continue;
         }
         const t1 = `${a.id} · ${a.name}`;
