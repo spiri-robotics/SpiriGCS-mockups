@@ -40,6 +40,15 @@
     // shift doesn't bury the map in things that were true half an hour ago.
     DET_FADE: 60,
     DET_EXPIRE: 1800,
+    // Losing someone: once nobody has seen them for LOST_AFTER seconds,
+    // where they are is no longer a point. It is a circle around the last
+    // sighting that grows at walking pace, LOST_SPEED, until the search is
+    // hopeless at LOST_MAX. (A person follows streets rather than spreading
+    // out as a disc, so the truthful shape is smaller than this; the roads
+    // are in the data if we ever want to draw it properly.)
+    LOST_AFTER: 25,
+    LOST_SPEED: 1.4,
+    LOST_MAX: 400,
     markers: [],
     alerts: [],
     areas: [],
@@ -561,6 +570,13 @@
     ...W.detections.map((d) => ({ ref: d.id, kind: "Detection", name: `${d.kind} ${d.id}`, obj: d })),
     ...W.robots.filter((r) => r.kind === "mu").map((r) => ({ ref: r.id, kind: "Robot", name: r.name, obj: r })),
   ];
+  // How far a subject could have got since anyone last saw them. 0 while the
+  // track is live, so a second behind a tree doesn't start a search.
+  W.lostRadius = function (o) {
+    if (!o || !W.isDetection(o)) return 0;
+    const age = W.t - o.t;
+    return age < W.LOST_AFTER ? 0 : Math.min(age * W.LOST_SPEED, W.LOST_MAX);
+  };
   W.trackable = (ref) => W.trackables().find((t) => t.ref === ref)?.obj ?? null;
   W.trackableName = (ref) => W.trackables().find((t) => t.ref === ref)?.name ?? ref;
   W.trackableNear = (x, y, within = 60) =>
@@ -1368,6 +1384,20 @@
             r.hold = { x: r.x, y: r.y, alt: r.alt };
             break;
           }
+          // Lost them: fly the band of the uncertainty circle rather than
+          // hovering over the place they used to be, and look along the
+          // ground you are crossing rather than at the empty middle.
+          const lost = W.lostRadius(o);
+          if (lost > 0) {
+            const band = Math.max(30, lost * 0.75);
+            const ang = Math.atan2(r.x - o.x, r.y - o.y) + 0.5;
+            flyToward(r, o.x + Math.sin(ang) * band, o.y + Math.cos(ang) * band, Math.max(r.trackAlt ?? 35, 45), 15, dt);
+            aimAt(r, { x: r.x + (o.x - r.x) * 0.3, y: r.y + (o.y - r.y) * 0.3 }, dt, 2.5);
+            r.task = `lost · searching ${Math.round(lost)} m`;
+            W.alert(r, "warn", "lost", `lost ${W.trackableName(r.track)} · searching ${Math.round(lost)} m around the last sighting`, { x: o.x, y: o.y });
+            break;
+          }
+          r.flags.lost = false;
           const p = followSpot(o, r);
           flyToward(r, p.x, p.y, r.trackAlt ?? 35, 15, dt);
           aimAt(r, o, dt, 2.5);

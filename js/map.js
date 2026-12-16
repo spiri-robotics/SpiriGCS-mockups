@@ -817,6 +817,27 @@
         const p = P(d.x, d.y);
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
         const stale = W.t - d.t > W.DET_FADE;
+        // Nobody has seen them for a while and somebody is looking: where
+        // they are is a circle around the last sighting, growing at walking
+        // pace, not the point the mark is drawn at. Only for a subject being
+        // followed or selected, or every stale mark would wear one.
+        const hunted = W.robots.some((r) => r.track === d.id) || d.id === s.selectedMark;
+        const lost = hunted ? W.lostRadius(d) : 0;
+        if (!mini && lost > 0) {
+          ctx.save();
+          ctx.setLineDash([7, 6]);
+          ctx.strokeStyle = GCS.colors.detection;
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          circlePts(d.x, d.y, lost, 48).forEach(([cx, cy], i) => {
+            const q = P(cx, cy);
+            i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y);
+          });
+          ctx.closePath();
+          ctx.stroke();
+          ctx.restore();
+        }
         if (mini) {
           const k = 6;
           ctx.fillStyle = stale ? "#8b8b8b" : GCS.colors.detection;
@@ -836,7 +857,14 @@
           drawMil(ctx, milSymbol(d.kind === "Vehicle" ? GCS.MIL.vehicle : GCS.MIL.person, { faded: stale }), p.x, p.y);
         }
         if (!mini) {
-          if (s.layers.detlabels || d.id === s.selectedMark) label(ctx, `${d.kind}, seen by ${d.by}`, p.x + 17, p.y - 6, { size: 11, font: "system-ui, sans-serif", color: stale ? "#9aa" : GCS.colors.detection });
+          if (s.layers.detlabels || d.id === s.selectedMark) {
+            // A mark that stopped moving looks live unless it says otherwise.
+            const age = W.t - d.t;
+            const t = stale || lost > 0 ? `${d.kind}, last seen ${age < 90 ? `${Math.round(age)} s` : `${Math.round(age / 60)} min`} ago` : `${d.kind}, seen by ${d.by}`;
+            ctx.font = "11px system-ui, sans-serif";
+            const ly = bookSpace(p.x + 17, p.y - 15, ctx.measureText(t).width, 12) + 9;
+            label(ctx, t, p.x + 17, ly, { size: 11, font: "system-ui, sans-serif", color: stale || lost > 0 ? "#9aa" : GCS.colors.detection });
+          }
           // The snapshot, when it's the one selected.
           if (d.id === s.selectedMark && d.snapImg?.complete) {
             const S = 96;

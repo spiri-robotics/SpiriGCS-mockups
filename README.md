@@ -539,6 +539,18 @@ green tasks (most visible in night). The YAML colours stay as they are.
   window in the corner has no HUD of its own, so it gets the ring on its
   own, sized by how far off the subject is. The ring goes round the subject
   itself, not round the marker standing above it on its pole.
+- **A subject that nobody can see is a circle, not a point.** After
+  `LOST_AFTER` (25 s) with no sighting, a followed detection draws a dashed
+  circle around the last place it was seen, growing at walking pace
+  (`LOST_SPEED`, 1.4 m/s) up to `LOST_MAX` (400 m), and its label says how
+  long ago that was rather than who saw it. The drone stops hovering over
+  the spot the subject has left and flies the band of that circle, looking
+  along the ground it crosses, and raises one alert when it loses contact.
+  A camera picking the subject up again collapses the circle and the follow
+  resumes by itself, because the same detection is reused for the same
+  subject. A person follows streets rather than spreading out as a disc, so
+  the truthful search area is smaller than this circle: the road network is
+  in the data if that is worth drawing properly.
 - **Labels on the map book their space.** A robot's card, a contact's name,
   a task's badge and the mesh readouts each placed themselves and knew
   nothing of the others, so at close zoom they landed on the same few pixels
