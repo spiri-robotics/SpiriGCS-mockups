@@ -825,6 +825,11 @@ body[data-mode="remote"] #minimap {
   height: 100%;
   display: block;
 }
+#pip .pip-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 #pip .pip-title {
   position: absolute;
   top: 0;

@@ -905,6 +905,9 @@
       if (pr) {
         const { w, h } = sized(pipRenderer);
         GCS.fpv.renderView(pipRenderer, pr, w, h);
+        const ph = fit($("pip").querySelector(".pip-hud"));
+        ph.ctx.clearRect(0, 0, ph.w, ph.h);
+        GCS.fpv.followRing(ph.ctx, ph.w, ph.h, pr);
         $("pip").querySelector(".pip-title").textContent =
           pr.kind === "ptz" ? `${pr.name} · ${pr.mode} · ${pr.zoom.toFixed(1)}×` : `${pr.name} · ${pr.mode} · ${Math.round(pr.alt)} m`;
         $("pip").style.setProperty("--c", pr.color);

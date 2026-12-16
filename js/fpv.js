@@ -843,5 +843,19 @@
     }
   }
 
-  GCS.fpv = { renderView, hud, groundRay, footprint, HFOV };
+  // The peek window has no HUD, but it should still say what it is holding
+  // on to, so it gets the ring on its own.
+  function followRing(ctx, w, h, r) {
+    const ref = r?.track;
+    const o = ref && W.trackable(ref);
+    if (!o) return;
+    const c = makeCam(r, w, h);
+    const v = toCam(c, o.x, o.y, W.groundZ(o.x, o.y) + 1);
+    if (v[2] < NEAR) return;
+    const p = proj(c, v);
+    if (!p) return;
+    const rad = Math.max(10, Math.min(26, 1400 / Math.max(20, v[2])));
+    GCS.pins.followRing(ctx, p[0], p[1], rad);
+  }
+  GCS.fpv = { renderView, hud, followRing, groundRay, footprint, HFOV };
 })();

@@ -532,7 +532,9 @@ green tasks (most visible in night). The YAML colours stay as they are.
   white circle on the contact itself, so the picture says what it is
   holding on to rather than leaving you to work it out from whatever stays
   in the middle of the frame. It survives a merge: if the subject is in a
-  group of contacts drawn as one, the group carries the ring.
+  group of contacts drawn as one, the group carries the ring. The peek
+  window in the corner has no HUD of its own, so it gets the ring on its
+  own, sized by how far off the subject is.
 - **A robot that lands drops to the bottom of the Robots list**, with the
   spares, instead of leaving a grey card among the ones that are working.
   Safe to do now that the badge is the robot's own number: re-ordering the

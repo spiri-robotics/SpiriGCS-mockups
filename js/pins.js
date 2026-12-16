@@ -75,6 +75,21 @@
   // ---- Drawing ---------------------------------------------------------------
 
   // Called by the HUD with its camera (see fpv.js: toCam, proj, NEAR).
+  // A broken ring around what a camera is following: the picture should say
+  // what it is holding on to, not leave you working it out from which thing
+  // stays in the middle. Lent to the peek window, which has no HUD of its own.
+  function followRing(g, x, y, r = 26) {
+    for (const pass of [0, 1]) {
+      g.strokeStyle = pass ? "#ffffff" : "rgba(0,0,0,0.75)";
+      g.lineWidth = pass ? 2.4 : 5;
+      for (const a of [0, 1, 2, 3]) {
+        g.beginPath();
+        g.arc(x, y, r, a * (Math.PI / 2) + 0.28, (a + 1) * (Math.PI / 2) - 0.28);
+        g.stroke();
+      }
+    }
+  }
+
   function draw(g, w, h, self, cam, { toCam, proj, NEAR }) {
     const local = (x, y, z) => toCam(cam, x, y, z); // [right, up, forward]
     const P = (x, y, z) => {
@@ -155,21 +170,6 @@
     }
     // What this camera is following, so the view can say which one it is.
     const followedRef = () => self.track ?? null;
-    // A broken ring around it: the picture should say what it is holding on
-    // to, not leave you working it out from which thing stays in the middle.
-    function ringFollowed([x, y]) {
-      const r = 26;
-      for (const pass of [0, 1]) {
-        g.strokeStyle = pass ? "#ffffff" : "rgba(0,0,0,0.75)";
-        g.lineWidth = pass ? 2.4 : 5;
-        for (const a of [0, 1, 2, 3]) {
-          g.beginPath();
-          g.arc(x, y, r, a * (Math.PI / 2) + 0.28, (a + 1) * (Math.PI / 2) - 0.28);
-          g.stroke();
-        }
-      }
-    }
-
     function icon([x, y], c) {
       const img = c.sidc && symbolImage(c.sidc);
       if (img) {
@@ -445,7 +445,7 @@
       const taken = [...reserved, ...on.map((p) => ({ x: p.top[0] - 15, y: p.top[1] - 15, w: 30, h: 30 }))];
       for (const p of on) {
         icon(p.top, p.c);
-        if (p.c.ref && p.c.ref === followedRef()) ringFollowed(p.top);
+        if (p.c.ref && p.c.ref === followedRef()) followRing(g, p.top[0], p.top[1]);
       }
       let unknowns = 0;
       for (const p of [...on].sort((a, b) => rankOf(a.c) - rankOf(b.c) || a.rng - b.rng)) {
@@ -492,5 +492,5 @@
     g.restore();
   }
 
-  GCS.pins = { draw };
+  GCS.pins = { draw, followRing };
 })();
