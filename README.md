@@ -534,7 +534,14 @@ green tasks (most visible in night). The YAML colours stay as they are.
   in the middle of the frame. It survives a merge: if the subject is in a
   group of contacts drawn as one, the group carries the ring. The peek
   window in the corner has no HUD of its own, so it gets the ring on its
-  own, sized by how far off the subject is.
+  own, sized by how far off the subject is. The ring goes round the subject
+  itself, not round the marker standing above it on its pole.
+- **A marker stands clear of what it marks.** The pole puts it 44 px "up"
+  along the world's vertical as that projects on screen, but looking
+  straight down the vertical barely projects at all, and at the middle of
+  the frame it has no direction, so the marker could land on top of the
+  thing it was marking. It falls back to up the screen when the projected
+  vertical is under 1.5 px.
 - **A key that starts something stops it.** L points a camera at a spot
   and L takes it back (the way back had no key at all and lived in the
   command list); O stops an orbit as well as starting one, and a second

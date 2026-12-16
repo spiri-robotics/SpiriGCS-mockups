@@ -358,7 +358,12 @@
         const up = P(c.x, c.y, ground + 1);
         let dx = up ? up[0] - base[0] : 0;
         let dy = up ? up[1] - base[1] : -1;
-        const len = Math.hypot(dx, dy) || 1;
+        let len = Math.hypot(dx, dy);
+        // Looking straight down, the world's vertical barely projects, and at
+        // the middle of the frame it has no direction at all: the marker then
+        // went anywhere, including on top of the thing it marks. Fall back to
+        // up the screen, which always clears the subject.
+        if (len < 1.5) [dx, dy, len] = [0, -1, 1];
         dx /= len;
         dy /= len;
         const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
@@ -445,7 +450,11 @@
       const taken = [...reserved, ...on.map((p) => ({ x: p.top[0] - 15, y: p.top[1] - 15, w: 30, h: 30 }))];
       for (const p of on) {
         icon(p.top, p.c);
-        if (p.c.ref && p.c.ref === followedRef()) followRing(g, p.top[0], p.top[1]);
+        // Round the subject itself, not the marker on its pole.
+        if (p.c.ref && p.c.ref === followedRef()) {
+          const at = p.poleAt ? p.poleAt[0] : p.top;
+          followRing(g, at[0], at[1], 20);
+        }
       }
       let unknowns = 0;
       for (const p of [...on].sort((a, b) => rankOf(a.c) - rankOf(b.c) || a.rng - b.rng)) {
