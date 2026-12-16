@@ -520,15 +520,19 @@ green tasks (most visible in night). The YAML colours stay as they are.
   them go indoors, or cross between streets?
 - **A following drone can circle its subject** instead of trailing it. The
   control is in the camera view, where you are watching the subject, not on
-  the map, where the icon already says what is going on. **O**, in the full
-  camera view or the peek window in the corner. O otherwise still means
-  orbit a point, and only gives way to circling while you are watching the
-  camera of something that is following; Shift+O circles too: the camera then gets every
+  the map, where the icon already says what is going on. **Shift+O**, in
+  the full camera view or the peek window in the corner; plain O stays
+  orbit a point, since one key should mean one thing: the camera then gets every
   side of someone rather than the one the drone happens to sit on. It
   rides a 30 m circle, aiming at a point a little ahead of where it
   already is, the way the fixed-point orbit does. Round a walking person
   that is a circle; round the convoy it is a weave, because a drone that
   flies at 15 m/s has little margin over a vehicle doing 10.
+- **The camera view draws a ring around what it is following**, a broken
+  white circle on the contact itself, so the picture says what it is
+  holding on to rather than leaving you to work it out from whatever stays
+  in the middle of the frame. It survives a merge: if the subject is in a
+  group of contacts drawn as one, the group carries the ring.
 - **A robot that lands drops to the bottom of the Robots list**, with the
   spares, instead of leaving a grey card among the ones that are working.
   Safe to do now that the badge is the robot's own number: re-ordering the

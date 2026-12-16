@@ -313,8 +313,8 @@
     group: "Remote",
     icon: "↻",
     // Whichever camera you're watching it from: the full view, or the peek
-    // window in the corner, which leaves you on the map. O is already orbit
-    // a point there, so it takes Shift+O on the map and O in the camera view.
+    // window in the corner. Shift+O everywhere, because O already means
+    // orbit a point and one key should mean one thing.
     title: () => {
       const r = watched();
       const who = r?.track ? W.trackableName(r.track) : "it";
@@ -332,7 +332,7 @@
       if (r.mode !== "FOLLOW") return `${r.name} isn't following anything`;
       return true;
     },
-    keys: { remote: ["O"], overview: ["O", "Shift+O"] },
+    keys: { remote: ["Shift+O"], overview: ["Shift+O"] },
     hint: { remote: 12 },
     run: () => {
       const r = watched();

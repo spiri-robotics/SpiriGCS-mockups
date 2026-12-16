@@ -37,16 +37,16 @@
     // The TAK team: a disc in the team colour with the member's role letter
     // in it, the way ATAK draws other TAK users (TL team lead, FO forward
     // observer, + medic and so on; a plain team member has none).
-    for (const p of W.tak) out.push({ name: p.id, kind: "ground", x: p.x, y: p.y, agl: 0, vouched: false, ce: 5, team: true, role: p.role });
-    for (const car of W.cars) out.push({ name: "CONVOY", kind: "ground", x: car.x, y: car.y, agl: 0, vouched: true, ce: 4, aff: "f", sidc: "SFGPEVA---" });
+    for (const p of W.tak) out.push({ ref: p.id, name: p.id, kind: "ground", x: p.x, y: p.y, agl: 0, vouched: false, ce: 5, team: true, role: p.role });
+    for (const car of W.cars) out.push({ ref: car.id, name: "CONVOY", kind: "ground", x: car.x, y: car.y, agl: 0, vouched: true, ce: 4, aff: "f", sidc: "SFGPEVA---" });
     for (const r of W.robots) {
       if (r === self) continue;
-      if (r.kind === "ptz") out.push({ name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true, gz: r.gz });
-      else out.push({ name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz });
+      if (r.kind === "ptz") out.push({ ref: r.id, name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true, gz: r.gz });
+      else out.push({ ref: r.id, name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz });
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
-      out.push({ name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
+      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });
     return out;
@@ -153,6 +153,23 @@
       g.stroke();
       g.setLineDash([]);
     }
+    // What this camera is following, so the view can say which one it is.
+    const followedRef = () => self.track ?? null;
+    // A broken ring around it: the picture should say what it is holding on
+    // to, not leave you working it out from which thing stays in the middle.
+    function ringFollowed([x, y]) {
+      const r = 26;
+      for (const pass of [0, 1]) {
+        g.strokeStyle = pass ? "#ffffff" : "rgba(0,0,0,0.75)";
+        g.lineWidth = pass ? 2.4 : 5;
+        for (const a of [0, 1, 2, 3]) {
+          g.beginPath();
+          g.arc(x, y, r, a * (Math.PI / 2) + 0.28, (a + 1) * (Math.PI / 2) - 0.28);
+          g.stroke();
+        }
+      }
+    }
+
     function icon([x, y], c) {
       const img = c.sidc && symbolImage(c.sidc);
       if (img) {
@@ -378,8 +395,8 @@
         return {
           c:
             kind === "team"
-              ? { name: `${members.length} contacts`, team: true, role: members[0].c.role, count: members.length }
-              : { name: `${members.length} ${AFF_NAME[kind]}`, aff: kind, sidc: members[0].c.sidc, count: members.length, stale: members.every((m) => m.c.stale) },
+              ? { name: `${members.length} contacts`, team: true, role: members[0].c.role, count: members.length, ref: members.find((m) => m.c.ref === followedRef())?.c.ref }
+              : { name: `${members.length} ${AFF_NAME[kind]}`, aff: kind, sidc: members[0].c.sidc, count: members.length, stale: members.every((m) => m.c.stale), ref: members.find((m) => m.c.ref === followedRef())?.c.ref },
           top,
           rng: Math.min(...ranges),
           world: members[0].world,
@@ -426,7 +443,10 @@
       const off = [];
       for (const p of pins) (inView(p) ? on : off).push(p);
       const taken = [...reserved, ...on.map((p) => ({ x: p.top[0] - 15, y: p.top[1] - 15, w: 30, h: 30 }))];
-      for (const p of on) icon(p.top, p.c);
+      for (const p of on) {
+        icon(p.top, p.c);
+        if (p.c.ref && p.c.ref === followedRef()) ringFollowed(p.top);
+      }
       let unknowns = 0;
       for (const p of [...on].sort((a, b) => rankOf(a.c) - rankOf(b.c) || a.rng - b.rng)) {
         // Icon only: stale ones, and unknowns past the label budget.
