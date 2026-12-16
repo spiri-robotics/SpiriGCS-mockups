@@ -559,6 +559,13 @@ green tasks (most visible in night). The YAML colours stay as they are.
   keeps its place and the next drops below it. Contacts are drawn before
   robot cards, so what you are looking for keeps its spot and the aircraft's
   card moves.
+- **A drone looks like a drone.** The model was a 35 cm box with two
+  crossed sticks 5 cm thick, which is a couple of pixels of nothing at the
+  range one aircraft watches another from. It is now a body, four arms with
+  motor pods and a rotor disc over each, which is what reads as a quad from
+  the air. In the camera view an aircraft's own symbol was drawn exactly on
+  it, hiding it behind its marker; the symbol now sits 26 px clear with the
+  pole running up to it.
 - **A marker stands clear of what it marks.** The pole puts it 44 px "up"
   along the world's vertical as that projects on screen, but looking
   straight down the vertical barely projects at all, and at the middle of

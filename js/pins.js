@@ -368,6 +368,10 @@
         dy /= len;
         const L = Math.hypot(tip[0] - base[0], tip[1] - base[1]);
         if (L < MIN_POLE) tip = [base[0] + dx * MIN_POLE, base[1] + dy * MIN_POLE];
+        // An aircraft's symbol was drawn at the aircraft, so one drone
+        // watching another saw the marker and not the drone. Lift it clear
+        // and let the pole run up to it.
+        if (c.kind === "air") tip = [tip[0] + dx * 26, tip[1] + dy * 26];
         poleAt = [base, tip];
         top = tip;
       } else top = P(...world);

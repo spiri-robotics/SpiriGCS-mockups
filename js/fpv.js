@@ -475,12 +475,27 @@
       g.add(pole, head);
       g.userData.head = head;
     } else {
-      const body = new T.Mesh(new T.BoxGeometry(0.35, 0.35, 0.14), droneMat);
-      g.add(body);
-      for (const a of [Math.PI / 4, -Math.PI / 4]) {
-        const arm = new T.Mesh(new T.BoxGeometry(1.0, 0.05, 0.04), droneMat);
+      // A quad reads as a quad from the air mostly by its rotor discs: two
+      // crossed sticks 5 cm thick are a couple of pixels of nothing at the
+      // distance one drone watches another from. Body, four arms with motor
+      // pods, and a spinning disc over each.
+      const body = new T.Mesh(new T.BoxGeometry(0.34, 0.34, 0.10), droneMat);
+      const shell = new T.Mesh(new T.BoxGeometry(0.22, 0.26, 0.09), droneMat);
+      shell.position.z = 0.08;
+      g.add(body, shell);
+      const discMat = new T.MeshBasicMaterial({ color: 0xd8dde2, transparent: true, opacity: 0.33, side: T.DoubleSide });
+      const discGeo = new T.CircleGeometry(0.15, 14);
+      const podGeo = new T.CylinderGeometry(0.045, 0.045, 0.09, 8);
+      podGeo.rotateX(Math.PI / 2);
+      for (const a of [Math.PI / 4, (3 * Math.PI) / 4, (5 * Math.PI) / 4, (7 * Math.PI) / 4]) {
+        const arm = new T.Mesh(new T.BoxGeometry(0.5, 0.07, 0.05), droneMat);
+        arm.position.set(Math.cos(a) * 0.25, Math.sin(a) * 0.25, 0);
         arm.rotation.z = a;
-        g.add(arm);
+        const pod = new T.Mesh(podGeo, droneMat);
+        pod.position.set(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.03);
+        const disc = new T.Mesh(discGeo, discMat);
+        disc.position.set(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0.09);
+        g.add(arm, pod, disc);
       }
       const light = new T.Mesh(new T.SphereGeometry(0.06, 6, 4), new T.MeshBasicMaterial({ color: 0xff3030 }));
       light.position.set(0, -0.2, -0.05);
