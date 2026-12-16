@@ -520,9 +520,10 @@ green tasks (most visible in night). The YAML colours stay as they are.
   them go indoors, or cross between streets?
 - **A following drone can circle its subject** instead of trailing it. The
   control is in the camera view, where you are watching the subject, not on
-  the map, where the icon already says what is going on. O in the full
-  camera view; Shift+O when the camera is the peek window in the corner,
-  since O there already means orbit a point on the map: the camera then gets every
+  the map, where the icon already says what is going on. **O**, in the full
+  camera view or the peek window in the corner. O otherwise still means
+  orbit a point, and only gives way to circling while you are watching the
+  camera of something that is following; Shift+O circles too: the camera then gets every
   side of someone rather than the one the drone happens to sit on. It
   rides a 30 m circle, aiming at a point a little ahead of where it
   already is, the way the fixed-point orbit does. Round a walking person
