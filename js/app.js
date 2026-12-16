@@ -905,9 +905,14 @@
       if (pr) {
         const { w, h } = sized(pipRenderer);
         GCS.fpv.renderView(pipRenderer, pr, w, h);
-        const ph = fit($("pip").querySelector(".pip-hud"));
-        ph.ctx.clearRect(0, 0, ph.w, ph.h);
-        GCS.fpv.followRing(ph.ctx, ph.w, ph.h, pr);
+        // A page served without the overlay canvas (an old index.html against
+        // new scripts) shouldn't take the whole loop down with it.
+        const phc = $("pip").querySelector(".pip-hud");
+        if (phc) {
+          const ph = fit(phc);
+          ph.ctx.clearRect(0, 0, ph.w, ph.h);
+          GCS.fpv.followRing(ph.ctx, ph.w, ph.h, pr);
+        }
         $("pip").querySelector(".pip-title").textContent =
           pr.kind === "ptz" ? `${pr.name} · ${pr.mode} · ${pr.zoom.toFixed(1)}×` : `${pr.name} · ${pr.mode} · ${Math.round(pr.alt)} m`;
         $("pip").style.setProperty("--c", pr.color);
