@@ -533,10 +533,10 @@
   // ---- Picking points, lines and areas ----------------------------------------------
 
   // start: a first vertex for a line or area (e.g. where you right-clicked).
-  function pick(prompt, cb, { from = null, kind = "point", start = null } = {}) {
+  function pick(prompt, cb, { from = null, kind = "point", start = null, cmdId = null } = {}) {
     if (state.mode !== "overview") return;
     const pts = start && kind !== "point" ? [[start.x, start.y]] : [];
-    state.pick = { prompt, cb, from, kind, pts, cursor: null };
+    state.pick = { prompt, cb, from, kind, pts, cursor: null, cmdId };
     GCS.ui.update();
   }
   function cursorScreen() {

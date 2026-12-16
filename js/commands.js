@@ -343,6 +343,26 @@
   });
 
   define({
+    id: "robot.orbitStop",
+    group: "Robot",
+    icon: "↻",
+    title: (a) => `Stop ${name(a)} orbiting`,
+    desc: "Hover where it is instead of going round and round",
+    modes: ["overview"],
+    needs: ["robot"],
+    // Same key as starting one: O went round for ever with no way back.
+    when: (s) => W.robot(s.selected)?.mode === "ORBIT",
+    check: (s, a) => all(mobile(a.robot), canCommand(a.robot), a.robot.mode === "ORBIT" || `${a.robot.name} isn't orbiting`),
+    keys: ["O"],
+    run: ({ robot }) => {
+      robot.orbit = null;
+      robot.mode = "LOITER";
+      robot.hold = { x: robot.x, y: robot.y, alt: robot.alt };
+      robot.task = "Holding";
+      return `${robot.name}: stopped orbiting`;
+    },
+  });
+  define({
     id: "robot.orbit",
     group: "Robot",
     icon: "↻",
@@ -1626,7 +1646,7 @@
       return app().pick(
         title(cmd, args).replace(/…$/, ""),
         (geom) => execute(cmd, { ...args, [kind]: geom }, opts),
-        { from: args.robot ?? args.robots?.[0], kind, start: args.point },
+        { from: args.robot ?? args.robots?.[0], kind, start: args.point, cmdId: cmd.id },
       );
     }
     if (cmd.confirm && !opts.confirmed) {
