@@ -537,7 +537,9 @@ green tasks (most visible in night). The YAML colours stay as they are.
   in the middle of the frame. It survives a merge: if the subject is in a
   group of contacts drawn as one, the group carries the ring. The peek
   window in the corner has no HUD of its own, so it gets the ring on its
-  own, sized by how far off the subject is. The ring goes round the subject
+  own, sized by how far off the subject is, along with the symbols
+  themselves: no labels, no poles, no merging, just what is where, so a
+  glance at the corner says as much as the big view does. The ring goes round the subject
   itself, not round the marker standing above it on its pole.
 - **A subject that nobody can see is a circle, not a point.** After
   `LOST_AFTER` (25 s) with no sighting, a followed detection draws a dashed

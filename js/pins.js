@@ -90,6 +90,88 @@
     }
   }
 
+  // One contact drawn at a screen point: its symbol, or a team disc with
+  // the role letter, plus a count badge when several are merged into one.
+  function icon(g, [x, y], c) {
+      const img = c.sidc && symbolImage(c.sidc);
+      if (img) {
+        g.drawImage(img, x - img.width / 2, y - img.height / 2);
+        if (c.count) {
+          const bx = x + img.width / 2 - 2;
+          const by = y - img.height / 2 + 2;
+          g.beginPath();
+          g.arc(bx, by, 10, 0, 2 * Math.PI);
+          g.fillStyle = "white";
+          g.fill();
+          g.lineWidth = 2;
+          g.strokeStyle = "black";
+          g.stroke();
+          g.fillStyle = "black";
+          g.font = `600 13px ${MONO}`;
+          g.textAlign = "center";
+          g.textBaseline = "middle";
+          g.fillText(String(c.count), bx, by + 1);
+          g.textAlign = "start";
+          g.textBaseline = "alphabetic";
+        }
+        return;
+      }
+      const rad = c.team || c.count ? 16 : 13;
+      g.beginPath();
+      g.arc(x, y, rad, 0, 2 * Math.PI);
+      g.fillStyle = colourOf(c);
+      g.fill();
+      g.lineWidth = 2.5;
+      g.strokeStyle = "black";
+      g.stroke();
+      const middle = (t, size) => {
+        g.fillStyle = "black";
+        g.font = `700 ${size}px ${MONO}`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(t, x, y + 1);
+        g.textAlign = "start";
+        g.textBaseline = "alphabetic";
+      };
+      // A teammate's disc carries their role letter; several of them merged
+      // carry the count in a badge on the corner instead, so a letter in the
+      // middle always means the role.
+      if (c.team && c.role) middle(c.role, c.role.length > 2 ? 12 : 16);
+      if (c.count && c.team) {
+        const bx = x + rad - 3;
+        const by = y - rad + 3;
+        g.beginPath();
+        g.arc(bx, by, 10, 0, 2 * Math.PI);
+        g.fillStyle = "white";
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = "black";
+        g.stroke();
+        g.fillStyle = "black";
+        g.font = `600 13px ${MONO}`;
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(String(c.count), bx, by + 1);
+        g.textAlign = "start";
+        g.textBaseline = "alphabetic";
+      } else if (c.count) middle(String(c.count), 15);
+    }
+
+  // The peek window has no HUD of its own. It gets the symbols alone: no
+  // labels, no poles, no merging, just what is where and which one is being
+  // followed, so a glance at the corner says as much as the big view does.
+  function drawBare(g, w, h, self, cam, { toCam, proj, NEAR }) {
+    for (const c of contacts(self)) {
+      const z = W.groundZ(c.x, c.y) + (c.agl || 0);
+      const v = toCam(cam, c.x, c.y, z + 1);
+      if (!v || v[2] < NEAR) continue;
+      const p = proj(cam, v);
+      if (!p || p[0] < 8 || p[0] > w - 8 || p[1] < 8 || p[1] > h - 8) continue;
+      icon(g, p, c);
+      if (c.ref && c.ref === self.track) followRing(g, p[0], p[1], 18);
+    }
+  }
+
   function draw(g, w, h, self, cam, { toCam, proj, NEAR }) {
     const local = (x, y, z) => toCam(cam, x, y, z); // [right, up, forward]
     const P = (x, y, z) => {
@@ -170,70 +252,6 @@
     }
     // What this camera is following, so the view can say which one it is.
     const followedRef = () => self.track ?? null;
-    function icon([x, y], c) {
-      const img = c.sidc && symbolImage(c.sidc);
-      if (img) {
-        g.drawImage(img, x - img.width / 2, y - img.height / 2);
-        if (c.count) {
-          const bx = x + img.width / 2 - 2;
-          const by = y - img.height / 2 + 2;
-          g.beginPath();
-          g.arc(bx, by, 10, 0, 2 * Math.PI);
-          g.fillStyle = "white";
-          g.fill();
-          g.lineWidth = 2;
-          g.strokeStyle = "black";
-          g.stroke();
-          g.fillStyle = "black";
-          g.font = `600 13px ${MONO}`;
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText(String(c.count), bx, by + 1);
-          g.textAlign = "start";
-          g.textBaseline = "alphabetic";
-        }
-        return;
-      }
-      const rad = c.team || c.count ? 16 : 13;
-      g.beginPath();
-      g.arc(x, y, rad, 0, 2 * Math.PI);
-      g.fillStyle = colourOf(c);
-      g.fill();
-      g.lineWidth = 2.5;
-      g.strokeStyle = "black";
-      g.stroke();
-      const middle = (t, size) => {
-        g.fillStyle = "black";
-        g.font = `700 ${size}px ${MONO}`;
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText(t, x, y + 1);
-        g.textAlign = "start";
-        g.textBaseline = "alphabetic";
-      };
-      // A teammate's disc carries their role letter; several of them merged
-      // carry the count in a badge on the corner instead, so a letter in the
-      // middle always means the role.
-      if (c.team && c.role) middle(c.role, c.role.length > 2 ? 12 : 16);
-      if (c.count && c.team) {
-        const bx = x + rad - 3;
-        const by = y - rad + 3;
-        g.beginPath();
-        g.arc(bx, by, 10, 0, 2 * Math.PI);
-        g.fillStyle = "white";
-        g.fill();
-        g.lineWidth = 2;
-        g.strokeStyle = "black";
-        g.stroke();
-        g.fillStyle = "black";
-        g.font = `600 13px ${MONO}`;
-        g.textAlign = "center";
-        g.textBaseline = "middle";
-        g.fillText(String(c.count), bx, by + 1);
-        g.textAlign = "start";
-        g.textBaseline = "alphabetic";
-      } else if (c.count) middle(String(c.count), 15);
-    }
     function labelWidth(c, line2) {
       g.font = `600 16px ${MONO}`;
       const w1 = g.measureText(c.name).width;
@@ -453,7 +471,7 @@
       for (const p of pins) (inView(p) ? on : off).push(p);
       const taken = [...reserved, ...on.map((p) => ({ x: p.top[0] - 15, y: p.top[1] - 15, w: 30, h: 30 }))];
       for (const p of on) {
-        icon(p.top, p.c);
+        icon(g, p.top, p.c);
         // Round the subject itself, not the marker on its pole.
         if (p.c.ref && p.c.ref === followedRef()) {
           const at = p.poleAt ? p.poleAt[0] : p.top;
@@ -505,5 +523,5 @@
     g.restore();
   }
 
-  GCS.pins = { draw, followRing };
+  GCS.pins = { draw, drawBare, followRing };
 })();

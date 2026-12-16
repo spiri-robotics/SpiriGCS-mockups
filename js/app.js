@@ -911,7 +911,7 @@
         if (phc) {
           const ph = fit(phc);
           ph.ctx.clearRect(0, 0, ph.w, ph.h);
-          GCS.fpv.followRing(ph.ctx, ph.w, ph.h, pr);
+          GCS.fpv.bareOverlay(ph.ctx, ph.w, ph.h, pr);
         }
         $("pip").querySelector(".pip-title").textContent =
           pr.kind === "ptz" ? `${pr.name} · ${pr.mode} · ${pr.zoom.toFixed(1)}×` : `${pr.name} · ${pr.mode} · ${Math.round(pr.alt)} m`;
