@@ -13,12 +13,13 @@
   const MIN_POLE = 44;
   const MERGE_PX = 56;
   const LH = 44; // a label's height
-  const TEAM = "#00ffff";
+  // One blue for everything from TAK, the same as on the map.
+  const TEAM = () => GCS.colors.tak;
   // Without a team: the affiliation's colour, as ATAK colours its frames.
   const AFF = { f: "#80e0ff", h: "#ff8080", u: "#ffff80", n: "#aaffaa", m: "#ff7ad9" };
   const AFF_NAME = { f: "friendly", h: "hostile", u: "unknown", n: "neutral", m: "markers" };
   const RANK = { h: 0, u: 1, n: 2, m: 2, f: 3 };
-  const colourOf = (c) => (c.team ? TEAM : AFF[c.aff ?? "f"]);
+  const colourOf = (c) => (c.team ? TEAM() : AFF[c.aff ?? "f"]);
   const rankOf = (c) => (c.team ? 3 : RANK[c.aff ?? "f"]);
   const MONO = "'JetBrains Mono', ui-monospace, monospace";
   // Decluttering, for a picture full of contacts (see "Dev: traffic flood"):
@@ -56,12 +57,15 @@
   const symbols = new Map();
   function symbolImage(sidc) {
     if (!window.ms) return null;
-    if (!symbols.has(sidc)) {
+    // Friendly symbols carry our TAK blue, as on the map.
+    const key = `${sidc}|${GCS.colors.tak}`;
+    if (!symbols.has(key)) {
       const img = new Image();
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new window.ms.Symbol(sidc, { size: 26 }).asSVG());
-      symbols.set(sidc, img);
+      const colorMode = window.ms.ColorMode("rgb(255,161,255)", GCS.colors.tak, "rgb(255,128,128)", "rgb(170,255,170)", "rgb(255,255,128)");
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new window.ms.Symbol(sidc, { size: 26, colorMode }).asSVG());
+      symbols.set(key, img);
     }
-    const img = symbols.get(sidc);
+    const img = symbols.get(key);
     return img.complete && img.naturalWidth ? img : null;
   }
 

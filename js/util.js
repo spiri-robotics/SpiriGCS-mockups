@@ -103,7 +103,9 @@ GCS.COLOR_ROLES = [
   ["crit", "Dot: critical", "Battery under 15%"],
   ["detection", "Detections", "People and vehicles found"],
   ["marker", "Markers", "Points you dropped"],
-  ["tak", "TAK ground team, convoy", ""],
+  ["tak", "TAK ground team, convoy", "Everything arriving over the TAK bridge"],
+  ["taskCovered", "Task: a robot is on it", "The badge on the map"],
+  ["taskOpen", "Task: nothing on it", "The badge on the map"],
   ["selected", "Selected robot's glow", ""],
 ];
 GCS.PALETTES = {
@@ -123,6 +125,8 @@ GCS.PALETTES = {
     detection: "#f9dc5c",
     marker: "#a35c93",
     tak: "#4db5ff",
+    taskCovered: "#7cf0c0",
+    taskOpen: "#ffb547",
     selected: "#ffffff",
   },
   // What the mockup had before the palette work.
@@ -140,6 +144,8 @@ GCS.PALETTES = {
     detection: "#ffe14d",
     marker: "#ff7ad9",
     tak: "#3ee0e0",
+    taskCovered: "#7cf0c0",
+    taskOpen: "#ffb547",
     selected: "#ffffff",
   },
 };

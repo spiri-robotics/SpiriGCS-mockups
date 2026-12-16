@@ -430,13 +430,20 @@
     vehicle: "SUGPEVC---", // unknown ground vehicle: a detected vehicle
   };
   const milCache = new Map();
+  // Friendly symbols are filled with our TAK blue rather than the standard's
+  // light blue, so that blue says whose a thing is: our robots in the drone
+  // colour because we fly them, everything arriving over the TAK bridge in
+  // this one because we don't. The other affiliations keep the standard's
+  // colours.
+  const milColors = () =>
+    window.ms.ColorMode("rgb(255,161,255)", GCS.colors.tak, "rgb(255,128,128)", "rgb(170,255,170)", "rgb(255,255,128)");
   // direction: degrees clockwise from up, for the standard's
   // direction-of-movement arrow. faded: a stale detection.
   function milSymbol(sidc, { direction = null, faded = false } = {}) {
-    const key = `${sidc}|${direction ?? ""}|${faded ? 1 : 0}`;
+    const key = `${sidc}|${direction ?? ""}|${faded ? 1 : 0}|${GCS.colors.tak}`;
     let m = milCache.get(key);
     if (!m) {
-      const o = { size: 17, outlineWidth: 3, outlineColor: "#ffffff" };
+      const o = { size: 17, outlineWidth: 3, outlineColor: "#ffffff", colorMode: milColors() };
       if (direction != null) o.direction = direction;
       if (faded) o.fillOpacity = 0.4;
       const sym = new window.ms.Symbol(sidc, o);
@@ -573,18 +580,13 @@
         const sel = a.id === s.selectedArea;
         ctx.globalAlpha = focus && !sel && !focus.areas.has(a.id) ? 0.25 : 1;
         if (mini) {
-          dot(ctx, p.x, p.y, 4, a.covered ? AREA : "#ffb547");
+          dot(ctx, p.x, p.y, 4, taskColour(a));
           continue;
         }
         // Task labels off (Layers): just its icon, still clickable. The
         // selected task keeps its badge.
         if (!s.layers.tasklabels && !sel) {
-          ctx.fillStyle = "rgba(8,22,18,0.8)";
-          ctx.strokeStyle = a.covered ? AREA : "#ffb547";
-          ctx.lineWidth = 1;
-          ctx.fillRect(p.x - 11, p.y + 12, 22, 22);
-          ctx.strokeRect(p.x - 11, p.y + 12, 22, 22);
-          label(ctx, KIND_ICON[a.kind], p.x, p.y + 28, { size: 13, align: "center", color: AREA, outline: false });
+          taskGlyph(ctx, a.kind, p.x, p.y + 23, taskColour(a));
           areasOnScreen.push({ a, x: p.x - 11, y: p.y + 12, w: 22, h: 22 });
           continue;
         }
@@ -598,13 +600,13 @@
         const bx = p.x - bw / 2;
         const by = p.y + 12;
         ctx.fillStyle = sel ? "rgba(8,30,24,0.95)" : "rgba(8,22,18,0.8)";
-        ctx.strokeStyle = a.covered ? AREA : "#ffb547";
+        ctx.strokeStyle = taskColour(a);
         ctx.lineWidth = sel ? 2 : 1;
         ctx.fillRect(bx, by, bw, 30);
         ctx.strokeRect(bx, by, bw, 30);
-        label(ctx, KIND_ICON[a.kind], bx + 11, by + 19, { size: 13, align: "center", color: AREA, outline: false });
+        label(ctx, KIND_ICON[a.kind], bx + 11, by + 19, { size: 13, align: "center", color: GCS.colors.taskCovered, outline: false });
         label(ctx, t1, bx + 22, by + 13, { size: 11, weight: 600, font: "system-ui, sans-serif", outline: false });
-        label(ctx, t2, bx + 22, by + 25, { size: 10, color: a.covered ? "#a8e8d0" : "#ffb547", outline: false });
+        label(ctx, t2, bx + 22, by + 25, { size: 10, color: a.covered ? "#a8e8d0" : GCS.colors.taskOpen, outline: false });
         areasOnScreen.push({ a, x: bx, y: by, w: bw, h: 30 });
       }
       ctx.globalAlpha = 1;
@@ -679,7 +681,7 @@
         const p = P(t.x, t.y);
         ringSel(t.id, p);
         if (mini) {
-          dot(ctx, p.x, p.y, 3.5, t.color ?? GCS.colors.tak);
+          dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
           continue;
         }
         const lead = leads.find((l) => Math.hypot(l.p.x - p.x, l.p.y - p.y) < 10);
@@ -690,7 +692,10 @@
       }
       for (const { p, n, t } of leads) {
         const r = 10;
-        const c = t.color ?? GCS.colors.tak;
+        // One blue for everything from TAK. ATAK colours a teammate's circle
+        // by their team; with one team in the simulator there is nothing to
+        // tell apart, and this way the colour panel reaches it.
+        const c = GCS.colors.tak;
         ctx.beginPath();
         ctx.arc(p.x, p.y, r + 1.5, 0, Math.PI * 2);
         ctx.fillStyle = "#ffffff";
@@ -1217,6 +1222,62 @@
     },
   };
   const KIND_ICON = { watch: "◎", patrol: "⇋", survey: "▦", follow: "↝" };
+
+  // A task's kind, drawn with a white halo like the contacts, for the map
+  // with task labels off. It used to be the text character above in a dark
+  // box, which read as a black square with something small in it.
+  function taskGlyph(ctx, kind, x, y, colour) {
+    const path = () => {
+      ctx.beginPath();
+      if (kind === "watch") {
+        ctx.moveTo(x + 8, y);
+        ctx.arc(x, y, 8, 0, Math.PI * 2);
+      } else if (kind === "patrol") {
+        ctx.moveTo(x - 8, y - 4.5);
+        ctx.lineTo(x + 8, y - 4.5);
+        ctx.moveTo(x + 4.5, y - 8);
+        ctx.lineTo(x + 8, y - 4.5);
+        ctx.lineTo(x + 4.5, y - 1);
+        ctx.moveTo(x + 8, y + 4.5);
+        ctx.lineTo(x - 8, y + 4.5);
+        ctx.moveTo(x - 4.5, y + 1);
+        ctx.lineTo(x - 8, y + 4.5);
+        ctx.lineTo(x - 4.5, y + 8);
+      } else if (kind === "survey") {
+        ctx.rect(x - 8, y - 8, 16, 16);
+        ctx.moveTo(x, y - 8);
+        ctx.lineTo(x, y + 8);
+        ctx.moveTo(x - 8, y);
+        ctx.lineTo(x + 8, y);
+      } else {
+        ctx.moveTo(x - 9, y + 2.5);
+        ctx.quadraticCurveTo(x - 4.5, y - 6.5, x - 0.5, y);
+        ctx.quadraticCurveTo(x + 3.5, y + 6, x + 8.5, y - 3);
+        ctx.moveTo(x + 4.5, y - 5);
+        ctx.lineTo(x + 9, y - 3);
+        ctx.lineTo(x + 6.5, y + 1);
+      }
+    };
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 4.5;
+    path();
+    ctx.stroke();
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = 2.2;
+    path();
+    ctx.stroke();
+    if (kind === "watch") {
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = colour;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  const taskColour = (a) => (a.covered ? GCS.colors.taskCovered : GCS.colors.taskOpen);
 
   // Map layers an operator can turn on and off. `on` marks the ones showing
   // to begin with: a quiet map (tasks, robots, what's been found, buildings),

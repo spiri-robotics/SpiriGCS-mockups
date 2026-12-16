@@ -169,6 +169,15 @@ One page, two modes, about a minute of scripted activity.
   written on its arrow (a little bigger, to hold it). Routes, trails and
   footprints follow, and the number box in the Robots list matches the
   arrow. Remembered between visits.
+- **A task's badge** is its name, who's on it and its status in a dark panel.
+  With Task labels off, which is how the map opens, it is just the kind drawn
+  as a symbol with a white halo, like the contacts: a ring for a watch, two
+  arrows for a patrol, a grid for a survey, a wave for a follow. It was the
+  same panel with the words taken out, which read as a black square with
+  something small in it. **Mint means a robot is on it and amber means
+  nothing is**, both from the colour panel (`taskCovered`, `taskOpen`). The
+  shape on the ground still takes its colour from the theme rather than the
+  palette.
 - **The hint bar fits the window.** It used to cut hints off mid-word in a
   narrow window. The hints are in order of importance, so the ones that
   don't fit are dropped from the end and the bar says how many ("? 3
@@ -183,7 +192,7 @@ One page, two modes, about a minute of scripted activity.
   the second repeated the "Actions…" hint.
 - **Contacts and detections are military map symbols** (MIL-STD-2525, drawn
   by milsymbol), the same on the map as in the camera view's contact pins,
-  so a thing looks the same in both and as it does in ATAK: the **convoy** a friendly ground vehicle
+  so a thing looks the same in both: the **convoy** a friendly ground vehicle
   with the standard's direction-of-movement arrow for the way it's driving,
   a **detected person** unknown-on-the-ground and a **detected vehicle** an
   unknown civilian vehicle (faded once stale). The codes are `GCS.MIL` in
@@ -201,7 +210,13 @@ One page, two modes, about a minute of scripted activity.
   radio operator, K9, and nothing for a plain team member. A unit frame
   from MIL-STD-2525 would instead say what kind of unit they are, which we
   don't know. VIPER-1 is a team lead and VIPER-2 a forward observer in the
-  simulator, so there is something to read. (On the way here they were
+  simulator, so there is something to read. **Blue says whose a thing is**: our
+  robots keep the drone colour because we fly them, and everything arriving
+  over the TAK bridge, the team and the convoy, takes the palette's TAK
+  blue, which also tints the friendly symbols away from the standard's light
+  blue. ATAK colours a teammate's circle by their team; with one team in the
+  simulator there is nothing to tell apart, and this way the colour panel
+  reaches it. (On the way here they were
   dots, then figures, then the friendly ground unit symbol.) **Camera footprints**
   all have an edge in a darker shade of their fill, a drone's as clearly as
   a fixed camera's. A **fixed camera's footprint** is what it can see of
