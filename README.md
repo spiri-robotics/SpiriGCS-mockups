@@ -539,6 +539,14 @@ green tasks (most visible in night). The YAML colours stay as they are.
   window in the corner has no HUD of its own, so it gets the ring on its
   own, sized by how far off the subject is. The ring goes round the subject
   itself, not round the marker standing above it on its pole.
+- **Labels on the map book their space.** A robot's card, a contact's name,
+  a task's badge and the mesh readouts each placed themselves and knew
+  nothing of the others, so at close zoom they landed on the same few pixels
+  and smeared together, worst of all when a drone sat right over what it was
+  following. They now share one register per frame: whoever draws first
+  keeps its place and the next drops below it. Contacts are drawn before
+  robot cards, so what you are looking for keeps its spot and the aircraft's
+  card moves.
 - **A marker stands clear of what it marks.** The pole puts it 44 px "up"
   along the world's vertical as that projects on screen, but looking
   straight down the vertical barely projects at all, and at the middle of

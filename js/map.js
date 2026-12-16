@@ -569,9 +569,27 @@
 
     // ---- Live things, drawn over the map each frame ----
 
+    // Everything that writes words on the map books its space first. Each sort
+    // of label used to place itself and know nothing of the others, so a
+    // robot's card, a contact's name and the mesh readout could land on the
+    // same few pixels and smear together, which happens most when a drone is
+    // right over what it is following: exactly when you are reading. Whoever
+    // draws first keeps its place; the next one drops below it. Cleared at
+    // the top of each frame.
+    const booked = [];
+    const bookSpace = (x, y, bw, bh, tries = 6) => {
+      const hit = (yy) => booked.find((q) => x < q.x + q.w + 4 && q.x < x + bw + 4 && yy < q.y + q.h + 2 && q.y < yy + bh + 2);
+      let yy = y;
+      for (let i = 0, q; i < tries && (q = hit(yy)); i++) yy = q.y + q.h + 2;
+      booked.push({ x, y: yy, w: bw, h: bh });
+      return yy;
+    };
+
     function drawLive(ctx, w, h, s, mini) {
       const pitch = map.getPitch() * D2R;
       const P = (x, y) => project(x, y);
+
+      booked.length = 0;
 
       // Home.
       {
@@ -629,7 +647,7 @@
         const w2 = ctx.measureText(t2).width;
         const bw = Math.max(w1, w2) + 30;
         const bx = p.x - bw / 2;
-        const by = p.y + 12;
+        const by = bookSpace(p.x - bw / 2, p.y + 12, bw, 30);
         ctx.fillStyle = sel ? "rgba(8,30,24,0.95)" : "rgba(8,22,18,0.8)";
         ctx.strokeStyle = taskColour(a);
         ctx.lineWidth = sel ? 2 : 1;
@@ -773,14 +791,9 @@
       // another (two of a team standing together), it drops a line, so you
       // read both instead of a smear.
       ctx.font = "700 11px ui-monospace, monospace";
-      const placed = [];
       for (const l of contactLabels) {
-        const w = ctx.measureText(l.s).width;
-        const hit = (y) => placed.find((q) => l.x < q.x + q.w + 4 && q.x < l.x + w + 4 && Math.abs(q.y - y) < 13);
-        let y = l.y;
-        // Straight under the one it would have landed on.
-        for (let i = 0, q; i < 6 && (q = hit(y)); i++) y = q.y + 13;
-        placed.push({ x: l.x, y, w });
+        const lw = ctx.measureText(l.s).width;
+        const y = bookSpace(l.x, l.y - 9, lw, 12) + 9;
         label(ctx, l.s, l.x, y, { size: 11, weight: 700, color: "#ffffff" });
       }
 
@@ -902,9 +915,10 @@
           const t = `${Math.round(e.q * 100)}% · ${e.rate} Mb/s`;
           ctx.font = "600 10px ui-monospace, monospace";
           const w = ctx.measureText(t).width + 8;
+          const ly = bookSpace(mx - w / 2, my - 8, w, 15);
           ctx.fillStyle = "rgba(10,14,18,0.85)";
-          ctx.fillRect(mx - w / 2, my - 8, w, 15);
-          label(ctx, t, mx, my + 3, { size: 10, weight: 600, align: "center", color: qc(e.q, 1), outline: false });
+          ctx.fillRect(mx - w / 2, ly, w, 15);
+          label(ctx, t, mx, ly + 11, { size: 10, weight: 600, align: "center", color: qc(e.q, 1), outline: false });
         }
       }
       // Gateways: the camera masts, wired to the GCS.
@@ -923,10 +937,14 @@
       if (route && sel.kind === "mu") {
         const A = at.get(sel.id);
         const t = `${route.hops.length} hop${route.hops.length > 1 ? "s" : ""} → ${route.gateway} · ${route.mbps.toFixed(1)} Mb/s`;
-        label(ctx, t, A.x + 14, A.y + 34, { size: 10, weight: 600, color: qc(route.mbps / 12, 1) });
+        ctx.font = "600 10px ui-monospace, monospace";
+        const ry = bookSpace(A.x + 14, A.y + 26, ctx.measureText(t).width, 12) + 8;
+        label(ctx, t, A.x + 14, ry, { size: 10, weight: 600, color: qc(route.mbps / 12, 1) });
       } else if (sel && sel.kind === "mu" && !route) {
         const A = at.get(sel.id);
-        label(ctx, "NO MESH ROUTE", A.x + 14, A.y + 34, { size: 10, weight: 700, color: "#ff5d5d" });
+        ctx.font = "700 10px ui-monospace, monospace";
+        const ry = bookSpace(A.x + 14, A.y + 26, ctx.measureText("NO MESH ROUTE").width, 12) + 8;
+        label(ctx, "NO MESH ROUTE", A.x + 14, ry, { size: 10, weight: 700, color: "#ff5d5d" });
       }
     }
 
@@ -1092,6 +1110,7 @@
       ctx.font = "500 10px ui-monospace, monospace";
       const w2 = ctx.measureText(t2).width;
       const bw = Math.max(w1, w2) + 14;
+      ly = bookSpace(lx, ly, bw, 30);
       ctx.fillStyle = sel ? "rgba(10,14,18,0.92)" : "rgba(10,14,18,0.72)";
       ctx.fillRect(lx, ly, bw, 30);
       ctx.fillStyle = r.color;
