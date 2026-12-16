@@ -196,7 +196,14 @@
         });
         items.push({ type: "header", title: `${name}: which robots?` });
       } else items.push({ type: "header", title: `${name}: which robot?` });
-      for (const r of W.robots) {
+      // Nearest first once we know where they'd be going: picking the drone
+      // that can be there soonest is the usual answer, and it saves reading
+      // the whole list to work out which one that is.
+      const to = args.target?.obj ?? (args.point && { x: args.point.x, y: args.point.y }) ?? null;
+      const choices = to
+        ? [...W.robots].sort((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y))
+        : W.robots;
+      for (const r of choices) {
         if (cmd.robotFilter && !cmd.robotFilter(r, s, args)) continue;
         if (words.length && !matches(`${r.name} ${r.task} ${r.mode} ${r.kind}`.toLowerCase(), words)) continue;
         if (what === "robots") {

@@ -518,13 +518,21 @@ green tasks (most visible in night). The YAML colours stay as they are.
   camera gets a second look at someone. They keep to one pavement, half
   the street's own width plus a stride from the centreline. Should any of
   them go indoors, or cross between streets?
-- **A following drone can circle its subject** instead of trailing it
-  (Shift+O, or "Circle what … is following"): the camera then gets every
+- **A following drone can circle its subject** instead of trailing it. The
+  control is in the camera view, where you are watching the subject (O, or
+  "Circle …"), not on the map, where the icon already says what is going on: the camera then gets every
   side of someone rather than the one the drone happens to sit on. It
   rides a 30 m circle, aiming at a point a little ahead of where it
   already is, the way the fixed-point orbit does. Round a walking person
   that is a circle; round the convoy it is a weave, because a drone that
   flies at 15 m/s has little margin over a vehicle doing 10.
+- **A robot that lands drops to the bottom of the Robots list**, with the
+  spares, instead of leaving a grey card among the ones that are working.
+  Safe to do now that the badge is the robot's own number: re-ordering the
+  list no longer renumbers anything.
+- **The robot chooser offers the nearest first** once it knows where they
+  would be going (following a contact, a task on a point), so the drone
+  that can be there soonest is the first thing you see.
 - **A robot's number is its own, not its place in the list.** A drone
   takes the number in its name (mu-7 is 7) and the fixed cameras count in
   a series of their own, with the colour telling the two apart. The three

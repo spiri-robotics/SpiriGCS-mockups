@@ -439,7 +439,7 @@
     if (!none) root.querySelector(".robots .list-filter").after((none = el("div", "empty-note")));
     none.hidden = nShown > 0;
     none.textContent = `No robot matches "${rq.trim()}".`;
-    for (const r of W.robots) {
+    for (const [i, r] of W.robots.entries()) {
       const c = cards.get(r.id);
       c.hidden = !hit(r);
       if (c.hidden) continue;
@@ -447,7 +447,12 @@
       c.classList.toggle("selected", s.selected === r.id);
       c.classList.toggle("grouped", s.group.has(r.id));
       c.dataset.status = st;
-      c.classList.toggle("landed", r.kind === "mu" && r.alt < 0.2);
+      const landed = r.kind === "mu" && r.alt < 0.2;
+      c.classList.toggle("landed", landed);
+      // One that lands drops to the bottom with the other spares rather than
+      // leaving a grey card among the ones that are working. The badge is the
+      // robot's own number now, so moving a card doesn't renumber anything.
+      c.style.order = (landed ? 1000 : 0) + i;
       const mode = c.querySelector(".mode");
       mode.textContent = r.mode;
       mode.style.color = GCS.map.MODE_COLOR[r.mode] ?? "#ccc";

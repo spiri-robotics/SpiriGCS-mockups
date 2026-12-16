@@ -307,23 +307,6 @@
     },
   });
   define({
-    id: "robot.circle",
-    group: "Robot",
-    icon: "↻",
-    title: (a) => (a.robot?.circle ? `Stop ${name(a)} circling` : `Circle what ${name(a)} is following`),
-    desc: "Walk the drone round the subject instead of trailing it, for every side rather than one",
-    modes: ["overview"],
-    needs: ["robot"],
-    check: (s, a) =>
-      all(mobile(a.robot), canCommand(a.robot), a.robot.mode === "FOLLOW" || `${a.robot.name} isn't following anything`),
-    keys: ["Shift+O"],
-    run: ({ robot }) => {
-      robot.circle = !robot.circle;
-      W.sayCircling(robot);
-      return `${robot.name}: ${robot.circle ? "circling" : "trailing"} ${W.trackableName(robot.track)}`;
-    },
-  });
-  define({
     id: "robot.orbit",
     group: "Robot",
     icon: "↻",
@@ -517,6 +500,33 @@
     keys: { remote: ["M"] },
     hint: { remote: 6 },
     run: () => app().cameraAuto(),
+  });
+
+  define({
+    id: "remote.circle",
+    group: "Remote",
+    icon: "↻",
+    title: () => {
+      const r = W.robot(S().possessed);
+      const who = r?.track ? W.trackableName(r.track) : "it";
+      return r?.circle ? `Stop circling ${who}` : `Circle ${who}`;
+    },
+    desc: "Fly round what you're watching, so the camera gets every side of it rather than one",
+    modes: ["remote"],
+    check: () => {
+      const r = W.robot(S().possessed);
+      if (!r) return "Nothing to circle";
+      if (r.mode !== "FOLLOW") return `${r.name} isn't following anything`;
+      return true;
+    },
+    keys: { remote: ["O"] },
+    hint: { remote: 12 },
+    run: () => {
+      const r = W.robot(S().possessed);
+      r.circle = !r.circle;
+      W.sayCircling(r);
+      return `${r.name}: ${r.circle ? "circling" : "trailing"} ${W.trackableName(r.track)}`;
+    },
   });
 
   define({
