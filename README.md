@@ -515,8 +515,27 @@ green tasks (most visible in night). The YAML colours stay as they are.
 - The three people walk a street each (the longest road near where each
   one started, turning round at the ends, 1.1 to 1.5 m/s) rather than
   drifting on the spot, so a follow task has something to follow and a
-  camera gets a second look at someone. Should any of them go indoors, or
-  cross between streets?
+  camera gets a second look at someone. They keep to one pavement, half
+  the street's own width plus a stride from the centreline. Should any of
+  them go indoors, or cross between streets?
+- **A following drone can circle its subject** instead of trailing it
+  (Shift+O, or "Circle what … is following"): the camera then gets every
+  side of someone rather than the one the drone happens to sit on. It
+  rides a 30 m circle, aiming at a point a little ahead of where it
+  already is, the way the fixed-point orbit does. Round a walking person
+  that is a circle; round the convoy it is a weave, because a drone that
+  flies at 15 m/s has little margin over a vehicle doing 10.
+- **A robot's number is its own, not its place in the list.** A drone
+  takes the number in its name (mu-7 is 7) and the fixed cameras count in
+  a series of their own, with the colour telling the two apart. The three
+  cameras used to sit between mu-6 and mu-7 in the list and push the last
+  two drones to 10 and 11.
+- **Daylight in the camera view has light and shade.** The fill light was
+  nearly as strong as the sun, so every face of every building came back
+  the same tone, and the haze started 150 m out. The sun now carries the
+  picture, the haze starts at 400 m, asphalt is near the darkest thing on
+  the ground and concrete near the lightest, and the dev traffic is in
+  real car colours rather than one olive for every car.
 - ATAK marks a teammate's circle with a diagonal line when that device has
   no GPS fix, which the mockup doesn't do: every contact's position is
   always good here. Worth showing?

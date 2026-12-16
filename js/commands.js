@@ -307,6 +307,23 @@
     },
   });
   define({
+    id: "robot.circle",
+    group: "Robot",
+    icon: "↻",
+    title: (a) => (a.robot?.circle ? `Stop ${name(a)} circling` : `Circle what ${name(a)} is following`),
+    desc: "Walk the drone round the subject instead of trailing it, for every side rather than one",
+    modes: ["overview"],
+    needs: ["robot"],
+    check: (s, a) =>
+      all(mobile(a.robot), canCommand(a.robot), a.robot.mode === "FOLLOW" || `${a.robot.name} isn't following anything`),
+    keys: ["Shift+O"],
+    run: ({ robot }) => {
+      robot.circle = !robot.circle;
+      W.sayCircling(robot);
+      return `${robot.name}: ${robot.circle ? "circling" : "trailing"} ${W.trackableName(robot.track)}`;
+    },
+  });
+  define({
     id: "robot.orbit",
     group: "Robot",
     icon: "↻",

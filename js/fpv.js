@@ -181,29 +181,36 @@
     sky: 0x86a6c4,
     skyTop: 0x4f78a3,
     haze: 0xc3cfd8,
-    ground: 0x7d7d74, // town: pavement, yards, lots
-    park: 0x5e7845,
-    cemetery: 0x62764a,
-    wood: 0x435f36,
-    pitch: 0x6f8a45,
-    lot: 0x6e6d67,
-    water: 0x3a6377,
-    pier: 0x7a6e5e,
-    road: 0x48494b,
-    pad: 0x8d8d89,
+    ground: 0x8e8d84, // town: pavement, yards, lots
+    park: 0x55803c,
+    cemetery: 0x5c7a42,
+    wood: 0x37562c,
+    pitch: 0x6d9440,
+    lot: 0x76756e,
+    water: 0x2d5f78,
+    pier: 0x8a7a66,
+    road: 0x3a3d42,
+    pad: 0x9a9a95,
     // The hill (Gazebo model surfaces).
-    grass: 0x5f7a43,
-    gravel: 0xa59a80,
-    path: 0x8a877f,
-    wall: 0x8f897d,
+    grass: 0x5c8a3c,
+    gravel: 0xb8ab8e,
+    path: 0xb9b5ad,
+    wall: 0xa89f8f,
   };
-  const WALLS = [0xb8b0a3, 0xa3a7ad, 0xc1b298, 0x988d83];
-  const ROOFS = [0x6d6a66, 0x5d6166, 0x7a6a5c, 0x55504c];
+  // Asphalt is nearly the darkest thing on the ground and concrete nearly the
+  // lightest; everything used to sit in the same muddy band of midtones, which
+  // is not what a camera sees in daylight.
+  const WALLS = [0xcfc8bb, 0xa3a7ad, 0xd2c09e, 0x8a7f74];
+  const ROOFS = [0x4a4845, 0x3f4348, 0x5c4f44, 0x37332f];
 
   const scene = new T.Scene();
-  scene.fog = new T.Fog(DAY.haze, 150, 1400);
-  scene.add(new T.HemisphereLight(0xe6eef5, 0x4a5236, 2.0));
-  const sun = new T.DirectionalLight(0xfff2dd, 2.2);
+  // Daylight from the air has strong light and shade. A fill light as strong
+  // as the sun lights every face the same and the picture goes flat, and haze
+  // from 150 m greys everything past the next block, so the sun carries it and
+  // the haze starts further out.
+  scene.fog = new T.Fog(DAY.haze, 400, 1800);
+  scene.add(new T.HemisphereLight(0xe6eef5, 0x4a5236, 0.75));
+  const sun = new T.DirectionalLight(0xfff2dd, 3.1);
   sun.position.set(300, 400, 600);
   scene.add(sun);
 
@@ -415,11 +422,23 @@
 
   // Dev traffic: one instanced body and cab for every car, however many.
   const TRAFFIC_MAX = 3000;
-  const trafficBody = new T.InstancedMesh(new T.BoxGeometry(4.4, 1.9, 1.0).translate(0, 0, 0.7), hotLambert(0x6a6e78), TRAFFIC_MAX);
-  const trafficCab = new T.InstancedMesh(new T.BoxGeometry(2.2, 1.7, 0.6).translate(-0.3, 0, 1.45), hotLambert(0x3a4048), TRAFFIC_MAX);
+  const trafficBody = new T.InstancedMesh(new T.BoxGeometry(4.4, 1.9, 1.0).translate(0, 0, 0.7), hotLambert(0xffffff), TRAFFIC_MAX);
+  const trafficCab = new T.InstancedMesh(new T.BoxGeometry(2.2, 1.7, 0.6).translate(-0.3, 0, 1.45), hotLambert(0xffffff), TRAFFIC_MAX);
+  // What a car park actually looks like from the air: mostly white, silver and
+  // black, with a few saturated ones. One olive for every car read as a convoy.
+  const CAR_PAINT = [0xe8e8e6, 0xe8e8e6, 0xb9bcc0, 0xb9bcc0, 0x2a2c30, 0x2a2c30, 0x8d1f1f, 0x1e3a6b, 0x6e7378, 0xa8a49c];
+  {
+    const c = new T.Color();
+    for (let i = 0; i < TRAFFIC_MAX; i++) {
+      c.setHex(CAR_PAINT[i % CAR_PAINT.length]);
+      trafficBody.setColorAt(i, c);
+      trafficCab.setColorAt(i, c.clone().multiplyScalar(0.75));
+    }
+  }
   for (const m of [trafficBody, trafficCab]) {
     m.count = 0;
     m.frustumCulled = false;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
     scene.add(m);
   }
   const tmp = new T.Object3D();

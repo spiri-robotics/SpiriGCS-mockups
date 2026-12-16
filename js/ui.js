@@ -394,7 +394,7 @@
         c.innerHTML = `
           <canvas class="thumb"></canvas>
           <div class="info">
-            <div class="row1"><span class="num">${i + 1}</span><b class="name">${r.name}</b><span class="mode"></span></div>
+            <div class="row1"><span class="num">${r.num}</span><b class="name">${r.name}</b><span class="mode"></span></div>
             <div class="task"></div>
             <div class="row3"><span class="bat"><i></i></span><span class="batn"></span><span class="link"></span><span class="ctl"></span></div>
           </div>

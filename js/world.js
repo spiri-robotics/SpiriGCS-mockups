@@ -483,9 +483,18 @@
   W.setColorScheme = function (scheme) {
     W.colorScheme = scheme === "each" ? "each" : "one";
     document.body.dataset.robotColours = W.colorScheme;
-    W.robots.forEach((r, i) => {
+    // The badge says which robot it is, not where it sits in the list: a
+    // drone takes the number in its own name (mu-7 is 7), cameras count in a
+    // series of their own, and the colour tells the two apart. A name with no
+    // number in it falls back to its place in its own series.
+    let drones = 0;
+    let cams = 0;
+    W.robots.forEach((r) => {
       r.idColor ??= r.color;
-      r.num = i + 1;
+      const ptz = r.kind === "ptz";
+      ptz ? (cams += 1) : (drones += 1);
+      const own = ptz ? null : /(\d+)\s*$/.exec(r.id.split("/").pop());
+      r.num = own ? Number(own[1]) : ptz ? cams : drones;
       r.color = W.colorScheme === "one" ? (r.kind === "ptz" ? GCS.colors.camera : GCS.colors.friend) : r.idColor;
     });
   };
@@ -526,8 +535,9 @@
     p.s += p.dir * p.speed * dt;
     if (p.s > w.L - 5 || p.s < 5) p.dir *= -1;
     const q = along(w.pts, w.cum, p.s);
-    p.x = q.x + q.uy * 4;
-    p.y = q.y - q.ux * 4;
+    const off = p.side ?? 5.6;
+    p.x = q.x + q.uy * off;
+    p.y = q.y - q.ux * off;
     p.hdg = Math.atan2(q.ux * p.dir, q.uy * p.dir);
   }
 
@@ -559,7 +569,19 @@
       .filter((t) => t.d < within)
       .sort((p, q) => p.d - q.d)[0] ?? null;
   // Where a follower sits: behind and a little to the side.
-  function followSpot(o) {
+  // Following holds a spot off the subject's shoulder, which gives you one
+  // side of them for as long as you watch. Circling walks that spot around
+  // them instead, at about 6 m/s, so the camera gets every side and the
+  // aircraft isn't parked in the same piece of sky.
+  const CIRCLE_R = 30;
+  function followSpot(o, r = null) {
+    if (r?.circle) {
+      // Aim at a point on the circle a little ahead of where the drone
+      // already stands, the way the fixed-point orbit does, so it rides the
+      // circle instead of cutting across the subject.
+      const ang = Math.atan2(r.x - o.x, r.y - o.y) + 0.6;
+      return { x: o.x + Math.sin(ang) * CIRCLE_R, y: o.y + Math.cos(ang) * CIRCLE_R };
+    }
     const h = o.hdg ?? 0;
     return { x: o.x - Math.sin(h) * 30 + Math.cos(h) * 8, y: o.y - Math.cos(h) * 30 - Math.sin(h) * 8 };
   }
@@ -593,6 +615,9 @@
         }
       if (!best) continue;
       p.walk = best.w;
+      // On the pavement, not down the middle of the road: half the street's
+      // width plus a stride, on one side, which is the side they keep.
+      p.side = (best.r.w ?? 8) / 2 + 1.6;
       p.s = Math.min(Math.max(p.walk.cum[best.i] ?? 0, 5), p.walk.L - 5);
       p.dir = 1;
       p.speed = PACE[p.id] ?? 1.2;
@@ -900,6 +925,11 @@
     r.role = role;
     r.task = ROLE_TASK[role](a);
   }
+  // The task line is set once, when the role is, so circling has to rewrite it.
+  W.sayCircling = function (r) {
+    const base = r.task.replace(/ · circling$/, "");
+    r.task = r.circle ? `${base} · circling` : base;
+  };
 
   // Put a drone to work on station.
   function station(r, a) {
@@ -998,7 +1028,7 @@
     for (const r of drones) {
       if (r.role === "relief" || (r.role === "station" && r.mode === "GUIDED")) {
         const o = a.kind === "follow" && W.trackable(a.geom.ref);
-        const p = a.kind === "survey" ? { x: r.target.x, y: r.target.y } : o ? followSpot(o) : nearestOn(a, r.x, r.y);
+        const p = a.kind === "survey" ? { x: r.target.x, y: r.target.y } : o ? followSpot(o, r) : nearestOn(a, r.x, r.y);
         if (Math.hypot(p.x - r.x, p.y - r.y) < 25) {
           for (const o of onStation) if (o !== r) (setRole(o, a, "returning"), (o.mode = "RTL"));
           station(r, a);
@@ -1334,10 +1364,11 @@
           const o = W.trackable(r.track);
           if (!o) {
             r.mode = "LOITER";
+            r.circle = false;
             r.hold = { x: r.x, y: r.y, alt: r.alt };
             break;
           }
-          const p = followSpot(o);
+          const p = followSpot(o, r);
           flyToward(r, p.x, p.y, r.trackAlt ?? 35, 15, dt);
           aimAt(r, o, dt, 2.5);
           break;
