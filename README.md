@@ -535,8 +535,10 @@ green tasks (most visible in night). The YAML colours stay as they are.
   group of contacts drawn as one, the group carries the ring. The peek
   window in the corner has no HUD of its own, so it gets the ring on its
   own, sized by how far off the subject is.
-- **O stops an orbit as well as starting one**, and a second press takes
-  back the point picker it opens. Starting an orbit used to be a one-way
+- **A key that starts something stops it.** L points a camera at a spot
+  and L takes it back (the way back had no key at all and lived in the
+  command list); O stops an orbit as well as starting one, and a second
+  press takes back the point picker it opens. Starting an orbit used to be a one-way
   door: the only way out was to pick a point you didn't want and then find
   another command to stop the robot.
 - **A robot that lands drops to the bottom of the Robots list**, with the

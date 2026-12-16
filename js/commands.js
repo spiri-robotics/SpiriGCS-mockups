@@ -277,6 +277,31 @@
     },
   });
   define({
+    id: "robot.unlook",
+    group: "Robot",
+    icon: "👁",
+    title: (a) => `Stop ${name(a)} looking at its point`,
+    desc: "A drone goes back to flying its own way; a camera goes back to scanning",
+    modes: ["overview"],
+    needs: ["robot"],
+    // Same key as pointing it: L used to be a one-way door, with the way
+    // back buried in the command list.
+    when: (s) => {
+      const r = W.robot(s.selected);
+      return !!r?.look && !r.area;
+    },
+    keys: ["L"],
+    check: (s, a) => (a.robot.look && !a.robot.area ? true : `${a.robot.name} isn't looking at a point`),
+    run: ({ robot }) => {
+      robot.look = null;
+      if (robot.kind === "ptz") {
+        robot.mode = "SCAN";
+        robot.scanBase = robot.hdg;
+      }
+      return `${robot.name}: aiming itself again`;
+    },
+  });
+  define({
     id: "robot.look",
     group: "Robot",
     icon: "👁",
@@ -290,22 +315,6 @@
       robot.look = { x: point.x, y: point.y };
       if (robot.kind === "ptz") robot.mode = "TRACK";
       return `${robot.name}: looking at point`;
-    },
-  });
-  define({
-    id: "robot.unlook",
-    group: "Robot",
-    icon: "👁",
-    title: (a) => `Stop ${name(a)} looking at its point`,
-    modes: ["overview"],
-    needs: ["robot"],
-    check: (s, a) => (a.robot.look && !a.robot.area ? true : `${a.robot.name} isn't looking at a point`),
-    run: ({ robot }) => {
-      robot.look = null;
-      if (robot.kind === "ptz") {
-        robot.mode = "SCAN";
-        robot.scanBase = robot.hdg;
-      }
     },
   });
   define({
