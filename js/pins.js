@@ -46,7 +46,7 @@
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
-      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
+      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, det: d.car ? "vehicle" : "person", sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });
     return out;
@@ -92,28 +92,57 @@
 
   // One contact drawn at a screen point: its symbol, or a team disc with
   // the role letter, plus a count badge when several are merged into one.
+  function countBadge(g, bx, by, n) {
+    g.beginPath();
+    g.arc(bx, by, 10, 0, 2 * Math.PI);
+    g.fillStyle = "white";
+    g.fill();
+    g.lineWidth = 2;
+    g.strokeStyle = "black";
+    g.stroke();
+    g.fillStyle = "black";
+    g.font = `600 13px ${MONO}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(String(n), bx, by + 1);
+    g.textAlign = "start";
+    g.textBaseline = "alphabetic";
+  }
+
+  // In the camera view a detection is drawn as what it is, not as a framed
+  // symbol. The frame carries affiliation, which for a detection is always
+  // "unknown", and at pin size the frame is all you see: a rounded box with
+  // a speck in it reads as a tick box. Here the colour carries affiliation
+  // and the silhouette carries the type. The map keeps the full symbols,
+  // where friendly aircraft, TAK contacts and detections sit side by side
+  // and the frame is how you tell them apart.
+  // Both paths are in milsymbol's own 200-unit grid, so the figure is the
+  // same one the map stamps inside the frame.
+  const CAR = "M70,52 L130,52 Q141,52 142,63 L147,120 Q148,148 130,148 L70,148 Q52,148 53,120 L58,63 Q59,52 70,52 Z M75,67 L125,67 L128,97 L72,97 Z";
+  function detGlyph(g, x, y, which, colour, size) {
+    const k = size / 152.5;
+    const path = new Path2D(which === "vehicle" ? CAR : GCS.map.FIGURE);
+    g.save();
+    g.setTransform(k, 0, 0, k, x - 100 * k, y - 100 * k);
+    g.lineJoin = "round";
+    g.strokeStyle = "rgba(0,0,0,0.85)";
+    g.lineWidth = 13;
+    g.stroke(path);
+    g.fillStyle = colour;
+    g.fill(path);
+    g.restore();
+  }
+
   function icon(g, [x, y], c) {
+      if (c.det && GCS.map?.FIGURE) {
+        detGlyph(g, x, y, c.det, c.stale ? "#9d9d8c" : AFF.u, c.count ? 36 : 31);
+        if (c.count) countBadge(g, x + 14, y - 14, c.count);
+        return;
+      }
       const img = c.sidc && symbolImage(c.sidc);
       if (img) {
         g.drawImage(img, x - img.width / 2, y - img.height / 2);
-        if (c.count) {
-          const bx = x + img.width / 2 - 2;
-          const by = y - img.height / 2 + 2;
-          g.beginPath();
-          g.arc(bx, by, 10, 0, 2 * Math.PI);
-          g.fillStyle = "white";
-          g.fill();
-          g.lineWidth = 2;
-          g.strokeStyle = "black";
-          g.stroke();
-          g.fillStyle = "black";
-          g.font = `600 13px ${MONO}`;
-          g.textAlign = "center";
-          g.textBaseline = "middle";
-          g.fillText(String(c.count), bx, by + 1);
-          g.textAlign = "start";
-          g.textBaseline = "alphabetic";
-        }
+        if (c.count) countBadge(g, x + img.width / 2 - 2, y - img.height / 2 + 2, c.count);
         return;
       }
       const rad = c.team || c.count ? 16 : 13;
@@ -167,8 +196,23 @@
       if (!v || v[2] < NEAR) continue;
       const p = proj(cam, v);
       if (!p || p[0] < 8 || p[0] > w - 8 || p[1] < 8 || p[1] > h - 8) continue;
-      icon(g, p, c);
-      if (c.ref && c.ref === self.track) followRing(g, p[0], p[1], 18);
+      // The symbol stands above the subject on a short stem, never on it.
+      // Nobody watching a person wants the icon parked on their head.
+      const LIFT = 26;
+      g.strokeStyle = "rgba(0,0,0,0.55)";
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(p[0], p[1] - LIFT + 11);
+      g.lineTo(p[0], p[1] - 4);
+      g.stroke();
+      g.strokeStyle = "rgba(255,255,255,0.85)";
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(p[0], p[1] - LIFT + 11);
+      g.lineTo(p[0], p[1] - 4);
+      g.stroke();
+      icon(g, [p[0], p[1] - LIFT], c);
+      if (c.ref && c.ref === self.track) followRing(g, p[0], p[1], 15);
     }
   }
 

@@ -538,8 +538,19 @@ green tasks (most visible in night). The YAML colours stay as they are.
   group of contacts drawn as one, the group carries the ring. The peek
   window in the corner has no HUD of its own, so it gets the ring on its
   own, sized by how far off the subject is, along with the symbols
-  themselves: no labels, no poles, no merging, just what is where, so a
-  glance at the corner says as much as the big view does. The ring goes round the subject
+  themselves: no labels, no merging, just what is where, each standing
+  above its subject on a short stem so it never covers the thing you are
+  watching.
+- **In the camera view a detection is drawn as what it is, not as a framed
+  symbol.** 2525's frame carries affiliation (a blue rectangle for
+  friendly, a red diamond for hostile, a yellow quatrefoil for unknown) and
+  the icon inside carries type; for a camera detection the affiliation is
+  always "unknown", so the frame says nothing you don't know, and at pin
+  size it is all you can see, a rounded box with a speck in it that reads
+  as a tick box. The colour carries affiliation there and the silhouette
+  carries the type: the same figure the map stamps, and a plan view of a
+  car for a vehicle. The map keeps the full symbols, where friendly
+  aircraft, TAK contacts and detections sit side by side. The ring goes round the subject
   itself, not round the marker standing above it on its pole.
 - **A subject that nobody can see is a circle, not a point.** After
   `LOST_AFTER` (25 s) with no sighting, a followed detection draws a dashed
