@@ -125,8 +125,8 @@ GCS.PALETTES = {
     detection: "#f9dc5c",
     marker: "#a35c93",
     tak: "#4db5ff",
-    taskCovered: "#7cf0c0",
-    taskOpen: "#ffb547",
+    taskCovered: "#43b98c",
+    taskOpen: "#e2a33c",
     selected: "#ffffff",
   },
   // What the mockup had before the palette work.

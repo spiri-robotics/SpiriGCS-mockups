@@ -177,7 +177,10 @@ One page, two modes, about a minute of scripted activity.
   the shape with nothing to sit against. It was the
   same panel with the words taken out, which read as a black square with
   something small in it. **Mint means a robot is on it and amber means
-  nothing is**, both from the colour panel (`taskCovered`, `taskOpen`). The
+  nothing is**, both from the colour panel (`taskCovered`, `taskOpen`; jade
+  and gold, chosen for the scheme rather than the two constants they
+  inherited, which sat a hair off the robot turquoise and the battery
+  orange). The
   shape on the ground takes the same two colours; on the light map it uses a
   dimmed version of each so it reads against the ground, rather than a second
   pair kept by hand.
