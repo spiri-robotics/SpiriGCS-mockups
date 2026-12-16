@@ -228,7 +228,8 @@ One page, two modes, about a minute of scripted activity.
   a click on empty map puts those away but leaves it selected, glow and
   all, so commands still go to it; a click on a robot that only has its
   glow brings its details back, and a click on one showing its details
-  lets go of it. The mode colours were moved further apart (the
+  lets go of it. A click on the selected task lets go of it
+  the same way. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five

@@ -629,7 +629,8 @@
     const t = main.contactAt(e.point.x, e.point.y);
     if (t) return selectTarget(t);
     const a = main.areaAt(e.point.x, e.point.y);
-    if (a) return selectArea(a.id);
+    // A click on the selected task lets go of it, as with a robot.
+    if (a) return selectArea(state.selectedArea === a.id ? null : a.id);
     // Empty map: the last robot clicked stays selected (it keeps its glow)
     // but its details go away, out of the way of the map.
     state.detail = false;
