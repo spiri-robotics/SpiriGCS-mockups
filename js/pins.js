@@ -196,22 +196,21 @@
       if (!v || v[2] < NEAR) continue;
       const p = proj(cam, v);
       if (!p || p[0] < 8 || p[0] > w - 8 || p[1] < 8 || p[1] > h - 8) continue;
-      // The symbol stands above the subject on a short stem, never on it.
-      // Nobody watching a person wants the icon parked on their head.
-      const LIFT = 26;
-      g.strokeStyle = "rgba(0,0,0,0.55)";
-      g.lineWidth = 3;
-      g.beginPath();
-      g.moveTo(p[0], p[1] - LIFT + 11);
-      g.lineTo(p[0], p[1] - 4);
-      g.stroke();
-      g.strokeStyle = "rgba(255,255,255,0.85)";
-      g.lineWidth = 1.2;
-      g.beginPath();
-      g.moveTo(p[0], p[1] - LIFT + 11);
-      g.lineTo(p[0], p[1] - 4);
-      g.stroke();
-      icon(g, [p[0], p[1] - LIFT], c);
+      // The symbol stands above the subject's head on a short stem, never on
+      // them and never through them: nobody watching a person wants a line
+      // drawn across them.
+      const vTop = toCam(cam, c.x, c.y, z + (c.kind === "air" ? 1.2 : 2.2));
+      const pTop = (vTop && vTop[2] >= NEAR && proj(cam, vTop)) || [p[0], p[1] - 14];
+      const iconY = Math.min(pTop[1], p[1] - 18) - 16;
+      for (const [col, wide] of [["rgba(0,0,0,0.55)", 3], ["rgba(255,255,255,0.85)", 1.2]]) {
+        g.strokeStyle = col;
+        g.lineWidth = wide;
+        g.beginPath();
+        g.moveTo(pTop[0], iconY + 11);
+        g.lineTo(pTop[0], pTop[1] - 3);
+        g.stroke();
+      }
+      icon(g, [pTop[0], iconY], c);
       if (c.ref && c.ref === self.track) followRing(g, p[0], p[1], 15);
     }
   }
@@ -434,7 +433,11 @@
         // watching another saw the marker and not the drone. Lift it clear
         // and let the pole run up to it.
         if (c.kind === "air") tip = [tip[0] + dx * 26, tip[1] + dy * 26];
-        poleAt = [base, tip];
+        // The stem starts above the subject's own head, not at their feet.
+        // A line drawn up through someone crosses the very thing you are
+        // watching, which is no use to whoever is watching them.
+        const clear = P(c.x, c.y, realTop + (c.kind === "air" ? 1.2 : 2.2)) ?? base;
+        poleAt = [clear, tip];
         top = tip;
       } else top = P(...world);
       if (c.kind === "air") line2 += c.mast ? `, mast ${Math.round(c.agl)} m` : `, ${Math.round(c.agl)} m up`;
