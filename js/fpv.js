@@ -372,15 +372,30 @@
     return m;
   };
 
+  // 1.72 m, and shaped so it still reads as a person from 60 m up: shoulders
+  // wider than the waist, a torso narrower front to back than across, and two
+  // legs. A plain cylinder at this size is a post. X is forward, as with the
+  // cars, so the group turns to the walker's heading in sync().
   function person(clothes) {
     const g = new T.Group();
-    const body = new T.CylinderGeometry(0.2, 0.23, 1.35, 8);
-    body.rotateX(Math.PI / 2);
-    const b = new T.Mesh(body, hotLambert(new T.Color(clothes[0] / 255, clothes[1] / 255, clothes[2] / 255)));
-    b.position.z = 0.68;
-    const head = new T.Mesh(new T.SphereGeometry(0.14, 8, 6), hotLambert(0xd8b08c));
-    head.position.z = 1.55;
-    g.add(b, head);
+    const cloth = hotLambert(new T.Color(clothes[0] / 255, clothes[1] / 255, clothes[2] / 255));
+    const legGeo = new T.CylinderGeometry(0.1, 0.085, 0.85, 6);
+    legGeo.rotateX(Math.PI / 2);
+    legGeo.translate(0, 0, 0.425);
+    for (const y of [-0.095, 0.095]) {
+      const leg = new T.Mesh(legGeo, cloth);
+      leg.position.y = y;
+      g.add(leg);
+    }
+    const torsoGeo = new T.CylinderGeometry(0.23, 0.17, 0.65, 8);
+    torsoGeo.rotateX(Math.PI / 2);
+    const torso = new T.Mesh(torsoGeo, cloth);
+    torso.position.z = 1.17;
+    torso.scale.x = 0.62;
+    g.add(torso);
+    const head = new T.Mesh(new T.SphereGeometry(0.115, 8, 6), hotLambert(0xd8b08c));
+    head.position.z = 1.605;
+    g.add(head);
     scene.add(g);
     return g;
   }
@@ -458,7 +473,10 @@
   });
 
   function sync() {
-    for (const [p, g] of [...people, ...tak]) g.position.set(p.x, p.y, W.groundZ(p.x, p.y));
+    for (const [p, g] of [...people, ...tak]) {
+      g.position.set(p.x, p.y, W.groundZ(p.x, p.y));
+      g.rotation.z = Math.PI / 2 - p.hdg;
+    }
     for (const [c, g] of cars) {
       g.position.set(c.x, c.y, W.groundZ(c.x, c.y));
       g.rotation.z = Math.PI / 2 - c.hdg;

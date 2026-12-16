@@ -508,6 +508,10 @@ green tasks (most visible in night). The YAML colours stay as they are.
   line to and no drone finds them in 15 minutes. Should a
   drone that is near someone it can't see change height or position to
   look, and should the map show where the cameras can't see?
+- A person in the 3D world is 1.72 m with shoulders wider than the waist, a
+  torso narrower front to back than across, and two legs, turned to face
+  the way they are walking. It was a 1.35 m cylinder with a ball on top,
+  which read as a post rather than a person at any distance.
 - The three people walk a street each (the longest road near where each
   one started, turning round at the ends, 1.1 to 1.5 m/s) rather than
   drifting on the spot, so a follow task has something to follow and a
