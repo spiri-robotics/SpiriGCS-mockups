@@ -711,7 +711,7 @@
     for (const p of W.tak) things.push({ x: p.x, y: p.y, z: gz(p.x, p.y) + 1.8, kind: "tak", label: p.id, color: "#3ee0e0" });
     for (const car of W.cars) things.push({ x: car.x, y: car.y, z: gz(car.x, car.y) + 1.6, kind: "tak", label: "CONVOY", color: "#6aa8ff" });
     for (const d of W.detections) {
-      const stale = W.t - d.t > 20;
+      const stale = W.t - d.t > W.DET_FADE;
       things.push({ x: d.x, y: d.y, z: gz(d.x, d.y) + 1, kind: "det", label: `${d.kind.toUpperCase()} ${Math.round(d.conf * 100)}%`, color: stale ? "#aaaaaa" : "#ffd84a", edge: !stale });
     }
     for (const m of W.markers) things.push({ x: m.x, y: m.y, z: gz(m.x, m.y), kind: "marker", label: m.label, color: "#ff7ad9" });

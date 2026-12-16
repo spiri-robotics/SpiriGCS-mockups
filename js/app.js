@@ -624,10 +624,11 @@
     // nothing selected. If it only has its glow left (its details were put
     // away by a click on the map), the click brings the details back.
     if (r) return e.originalEvent.shiftKey ? toggleGroup(r) : select(state.selected === r.id && state.detail ? null : r.id);
+    // Clicking the selected one lets go of it, the same as a robot or a task.
     const m = main.markAt(e.point.x, e.point.y);
-    if (m) return selectMark(m.id);
+    if (m) return selectMark(state.selectedMark === m.id ? null : m.id);
     const t = main.contactAt(e.point.x, e.point.y);
-    if (t) return selectTarget(t);
+    if (t) return selectTarget(state.selectedTarget === t ? null : t);
     const a = main.areaAt(e.point.x, e.point.y);
     // A click on the selected task lets go of it, as with a robot.
     if (a) return selectArea(state.selectedArea === a.id ? null : a.id);

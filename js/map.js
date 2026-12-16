@@ -213,14 +213,14 @@
           type: "fill",
           source: "areas",
           filter: ["==", ["geometry-type"], "Polygon"],
-          paint: { "fill-color": AREA, "fill-opacity": ["case", ["get", "selected"], 0.18, ["coalesce", ["get", "dim"], false], 0.02, 0.08] },
+          paint: { "fill-color": taskPaint("taskCovered", false), "fill-opacity": ["case", ["get", "selected"], 0.18, ["coalesce", ["get", "dim"], false], 0.02, 0.08] },
         },
         {
           id: "area-line",
           type: "line",
           source: "areas",
           paint: {
-            "line-color": ["case", ["get", "covered"], AREA, "#ffb547"],
+            "line-color": ["case", ["get", "covered"], taskPaint("taskCovered", false), taskPaint("taskOpen", false)],
             "line-width": ["case", ["get", "selected"], 3, 2],
             "line-opacity": ["case", ["coalesce", ["get", "dim"], false], 0.15, ["coalesce", ["get", "faint"], false], 0.5, 0.95],
             "line-dasharray": [4, 2],
@@ -411,7 +411,14 @@
     return { footprints: fc(foot), trails: fc(trail), paths: fc(paths), intents: fc(intents), areas: fc(areas) };
   }
 
-  const AREA = "#7cf0c0";
+  // A task's two states come from the palette (taskCovered, taskOpen). On the
+  // light map the shape on the ground needs a darker version of each to read
+  // against the ground, so the same colour is dimmed rather than a second
+  // pair being kept by hand.
+  const taskPaint = (role, day) => {
+    const c = GCS.colors[role];
+    return day ? GCS.util.rgb(GCS.util.hex(c).map((v) => v * 0.45)) : c;
+  };
 
   // ---- A map ---------------------------------------------------------------
 
@@ -510,9 +517,9 @@
       map.setPaintProperty("trees", "fill-extrusion-color", t.trees);
       const [b0, b1, b2, b3] = t.buildings;
       const day = theme === "day";
-      map.setPaintProperty("area-line", "line-color", ["case", ["get", "covered"], day ? "#0b6e4a" : AREA, day ? "#a35a00" : "#ffb547"]);
+      map.setPaintProperty("area-line", "line-color", ["case", ["get", "covered"], taskPaint("taskCovered", day), taskPaint("taskOpen", day)]);
       map.setPaintProperty("area-line", "line-width", ["case", ["get", "selected"], day ? 4 : 3, day ? 3 : 2]);
-      map.setPaintProperty("area-fill", "fill-color", day ? "#0b6e4a" : AREA);
+      map.setPaintProperty("area-fill", "fill-color", taskPaint("taskCovered", day));
       map.setPaintProperty("intents", "line-width", day ? 2.4 : 1.8);
       map.setPaintProperty("trails", "line-width", day ? 3 : 2.4);
       map.setPaintProperty("buildings", "fill-extrusion-color", ["match", ["get", "tone"], 0, b0, 1, b1, 2, b2, b3]);
@@ -628,7 +635,7 @@
             ctx.fill();
             ctx.stroke();
           } else {
-            ctx.fillStyle = hd === s.dragHandle ? AREA : "#ffffff";
+            ctx.fillStyle = hd === s.dragHandle ? GCS.colors.taskCovered : "#ffffff";
             ctx.fillRect(p.x - 5, p.y - 5, 10, 10);
             ctx.strokeRect(p.x - 5, p.y - 5, 10, 10);
           }
@@ -772,7 +779,7 @@
         if (!markShown(d)) continue;
         const p = P(d.x, d.y);
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
-        const stale = W.t - d.t > 20;
+        const stale = W.t - d.t > W.DET_FADE;
         if (mini) {
           const k = 6;
           ctx.fillStyle = stale ? "#8b8b8b" : GCS.colors.detection;

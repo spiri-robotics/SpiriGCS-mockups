@@ -35,6 +35,11 @@
     tak: [],
     cars: [],
     detections: [],
+    // How a detection ages: it greys out after DET_FADE seconds (nobody has
+    // seen the subject since) and leaves the map after DET_EXPIRE, so a long
+    // shift doesn't bury the map in things that were true half an hour ago.
+    DET_FADE: 60,
+    DET_EXPIRE: 1800,
     markers: [],
     alerts: [],
     areas: [],
@@ -1245,6 +1250,7 @@
     if (!(dt > 0)) return;
     W.t += dt;
     if (W.t - W.mesh.t > 0.5) stepMesh();
+    for (const d of W.detections) if (W.t - d.t > W.DET_EXPIRE) W.removeMark(d);
     for (const car of W.cars) stepCar(car, dt);
     stepTraffic(dt);
     for (const p of W.tak) stepTak(p, dt);

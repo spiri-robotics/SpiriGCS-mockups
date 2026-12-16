@@ -19,6 +19,9 @@
     b.setProperty("--dot-crit", c.crit);
     b.setProperty("--sel", c.selected);
     W.setColorScheme(W.colorScheme);
+    // The task shapes are painted into the map's own layers rather than read
+    // each frame, so re-apply the theme to repaint them.
+    GCS.app?.setTheme?.(GCS.state.theme);
     if (save) {
       try {
         localStorage.setItem("gcs-colours", JSON.stringify(c));

@@ -45,7 +45,7 @@
       else out.push({ name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz });
     }
     for (const d of W.detections) {
-      const stale = W.t - d.t > 20;
+      const stale = W.t - d.t > W.DET_FADE;
       out.push({ name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? "SUGPEVC---" : "SUGPU-----", note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });

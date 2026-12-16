@@ -176,8 +176,9 @@ One page, two modes, about a minute of scripted activity.
   same panel with the words taken out, which read as a black square with
   something small in it. **Mint means a robot is on it and amber means
   nothing is**, both from the colour panel (`taskCovered`, `taskOpen`). The
-  shape on the ground still takes its colour from the theme rather than the
-  palette.
+  shape on the ground takes the same two colours; on the light map it uses a
+  dimmed version of each so it reads against the ground, rather than a second
+  pair kept by hand.
 - **The hint bar fits the window.** It used to cut hints off mid-word in a
   narrow window. The hints are in order of importance, so the ones that
   don't fit are dropped from the end and the bar says how many ("? 3
@@ -243,8 +244,8 @@ One page, two modes, about a minute of scripted activity.
   a click on empty map puts those away but leaves it selected, glow and
   all, so commands still go to it; a click on a robot that only has its
   glow brings its details back, and a click on one showing its details
-  lets go of it. A click on the selected task lets go of it
-  the same way. The mode colours were moved further apart (the
+  lets go of it. A click on the selected task, marker, detection or contact
+  lets go of it the same way. The mode colours were moved further apart (the
   green and blue were close).
 - **Map colours by role** (palette, "colours", group Dev): one palette holds
   every colour on the map that carries a meaning (icon, landed, the five
@@ -260,8 +261,10 @@ One page, two modes, about a minute of scripted activity.
   clutter. About 700 cars: traffic both ways on every street (stop-and-go)
   and cars parked along the downtown curbs. They're only *known* the way people
   are: a camera has to see one, then it becomes a Vehicle detection with an
-  alert and a snapshot, tracks while in view, and goes stale 20 s after the
-  last sighting (stale ones stay, like people). ~100 in the first 10 s,
+  alert and a snapshot, tracks while in view, and greys out a minute after
+  the last sighting, leaving the map after thirty (`DET_FADE`, `DET_EXPIRE`
+  in [js/world.js](js/world.js); it was 20 s to grey out and they never
+  left). ~100 in the first 10 s,
   ~450 after two minutes. Remembered between visits.
   What the contact-pin HUD does about it (constants at the top of
   [js/pins.js](js/pins.js)): out of shot, contacts of one side within ~30°
