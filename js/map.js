@@ -446,6 +446,25 @@
     window.ms.ColorMode("rgb(255,161,255)", GCS.colors.tak, "rgb(255,128,128)", "rgb(170,255,170)", "rgb(255,255,128)");
   // direction: degrees clockwise from up, for the standard's
   // direction-of-movement arrow. faded: a stale detection.
+  // 2525 has no icon for an unidentified person: the unknown frame is the same
+  // empty quatrefoil whatever the camera saw, so a person reads as nothing more
+  // than "something unknown". We draw a small figure inside the frame, in the
+  // same black as the standard's own icons, and leave the frame itself alone.
+  // The path is in milsymbol's own 200-unit grid; FIGURE_ORIGIN and FIGURE_SPAN
+  // are the viewBox it draws into (23.75 23.75 152.5 152.5).
+  const FIGURE = "M113,80 A13,13 0 1,1 87,80 A13,13 0 1,1 113,80 Z M83,128 L89,105 Q100,98 111,105 L117,128 Z";
+  const [FIGURE_ORIGIN, FIGURE_SPAN] = [23.75, 152.5];
+  function stampFigure(canvas, faded) {
+    const c = canvas.getContext("2d");
+    const k = canvas.width / FIGURE_SPAN;
+    c.save();
+    c.setTransform(k, 0, 0, k, -FIGURE_ORIGIN * k, -FIGURE_ORIGIN * k);
+    c.globalAlpha = faded ? 0.4 : 1;
+    c.fillStyle = "#000000";
+    c.fill(new Path2D(FIGURE));
+    c.restore();
+  }
+
   function milSymbol(sidc, { direction = null, faded = false } = {}) {
     const key = `${sidc}|${direction ?? ""}|${faded ? 1 : 0}|${GCS.colors.tak}`;
     let m = milCache.get(key);
@@ -457,6 +476,7 @@
       const { width, height } = sym.getSize();
       const a = sym.getAnchor();
       m = { canvas: sym.asCanvas(2), w: width, h: height, ax: a.x, ay: a.y };
+      if (sidc === GCS.MIL.person) stampFigure(m.canvas, faded);
       milCache.set(key, m);
     }
     return m;
@@ -1268,12 +1288,14 @@
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "#ffffff";
+    // A dark halo, not a white one: mint and amber are both light, so white
+    // under them left the shape with nothing to sit against.
+    ctx.strokeStyle = "rgba(0,0,0,0.8)";
     ctx.lineWidth = 4.5;
     path();
     ctx.stroke();
     ctx.strokeStyle = colour;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.4;
     path();
     ctx.stroke();
     if (kind === "watch") {
@@ -1387,5 +1409,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
+  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
 })();

@@ -172,7 +172,9 @@ One page, two modes, about a minute of scripted activity.
 - **A task's badge** is its name, who's on it and its status in a dark panel.
   With Task labels off, which is how the map opens, it is just the kind drawn
   as a symbol with a white halo, like the contacts: a ring for a watch, two
-  arrows for a patrol, a grid for a survey, a wave for a follow. It was the
+  arrows for a patrol, a grid for a survey, a wave for a follow. The halo is
+  dark rather than white: mint and amber are both light, so a white one left
+  the shape with nothing to sit against. It was the
   same panel with the words taken out, which read as a black square with
   something small in it. **Mint means a robot is on it and amber means
   nothing is**, both from the colour panel (`taskCovered`, `taskOpen`). The
@@ -197,7 +199,12 @@ One page, two modes, about a minute of scripted activity.
   with the standard's direction-of-movement arrow for the way it's driving,
   a **detected person** unknown-on-the-ground and a **detected vehicle** an
   unknown civilian vehicle (faded once stale). The codes are `GCS.MIL` in
-  [js/map.js](js/map.js). They're drawn over the robots so an escort
+  [js/map.js](js/map.js). A person carries **a small figure inside the
+  frame**, which the standard has no icon for: its unknown frame is the same
+  empty quatrefoil whatever was seen, so a person read as nothing more than
+  something unknown. The frame itself is untouched, and the figure is the
+  one path `GCS.map.FIGURE`, stamped on the map and injected into the
+  camera-view symbol so both match. They're drawn over the robots so an escort
   overhead doesn't hide what it escorts, and a follow task's badge sits
   just below whatever it follows. Names are bold white and **stack** where
   two would land on each other; people on the same spot share one symbol

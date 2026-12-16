@@ -46,7 +46,7 @@
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
-      out.push({ name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? "SUGPEVC---" : "SUGPU-----", note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
+      out.push({ name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });
     return out;
@@ -62,7 +62,10 @@
     if (!symbols.has(key)) {
       const img = new Image();
       const colorMode = window.ms.ColorMode("rgb(255,161,255)", GCS.colors.tak, "rgb(255,128,128)", "rgb(170,255,170)", "rgb(255,255,128)");
-      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new window.ms.Symbol(sidc, { size: 26, colorMode }).asSVG());
+      let svg = new window.ms.Symbol(sidc, { size: 26, colorMode }).asSVG();
+      // The same figure the map stamps inside an unidentified person's frame.
+      if (sidc === GCS.MIL.person && GCS.map.FIGURE) svg = svg.replace("</svg>", `<path d="${GCS.map.FIGURE}" fill="black"/></svg>`);
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       symbols.set(key, img);
     }
     const img = symbols.get(key);
