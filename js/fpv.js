@@ -539,6 +539,25 @@
       pack.position.set(-0.2, 0, 1.2);
       g.add(pack);
     }
+    // A face, for the ones who have one: a flat picture on the front of
+    // the head, facing the way they walk and blank from behind. Whether a
+    // camera gets it depends on being in front of them and close enough,
+    // which is how it is with real faces. Daylight only: neither of the
+    // other cameras sees a face.
+    if (wear.face) {
+      const tex = new T.TextureLoader().load(wear.face);
+      tex.colorSpace = T.SRGBColorSpace;
+      // Larger than the head it sits on. A face at life size is a dozen
+      // pixels from where an aircraft flies, and the point of it here is
+      // that you can tell one child from another.
+      const geo = new T.PlaneGeometry(0.42, 0.42);
+      geo.rotateX(Math.PI / 2);
+      geo.rotateZ(Math.PI / 2);
+      const face = new T.Mesh(geo, new T.MeshBasicMaterial({ map: tex, side: T.FrontSide }));
+      face.position.set(0.13, 0, 1.64);
+      thermHide.push(face);
+      g.add(face);
+    }
     if (wear.hat) {
       const hatGeo = new T.CylinderGeometry(0.2, 0.2, 0.05, 10);
       hatGeo.rotateX(Math.PI / 2);

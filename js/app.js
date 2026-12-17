@@ -413,7 +413,9 @@
 
   // What the detecting camera saw, cut out to the subject's bounding box: the
   // same camera position, turned and zoomed so the person or car fills it.
-  const SNAP = 96;
+  // Big enough that a face in it is a face: at 96 the picture on a child's
+  // head came to about ten pixels, which confirms nobody.
+  const SNAP = 176;
   function snapshot(d, view = {}) {
     const r = W.robot(d.by);
     // (view.at aims at a point instead: the same frame with or without the
@@ -421,12 +423,14 @@
     const p = view.at ?? (d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === (d.person ?? d.animal)));
     if (!r || !p) return;
     const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
-    const midZ = W.groundZ(p.x, p.y) + 0.9;
+    const midZ = W.groundZ(p.x, p.y) + (p.child ? 0.68 : 0.9);
     const horiz = Math.hypot(p.x - r.x, p.y - r.y);
     const dist = Math.hypot(horiz, camZ - midZ);
     // Frame about 2.4 m: the person (1.8 m) plus a margin, like a padded box
     // (6 m for a 4.4 m car).
-    const fov = 2 * Math.atan((d.car ? 3 : 1.2) / dist);
+    // A child gets a tighter frame than an adult: the same picture of
+    // somebody two thirds the height left her small in the middle of it.
+    const fov = 2 * Math.atan((d.car ? 3 : p.child ? 0.9 : 1.2) / dist);
     const saved = { hdg: r.hdg, gimbal: r.gimbal, zoom: r.zoom };
     r.hdg = Math.atan2(p.x - r.x, p.y - r.y);
     r.gimbal = -Math.atan2(camZ - midZ, horiz) / D2R;
@@ -541,10 +545,14 @@
     const by = W.robot(det.by);
     // Found by heat and not yet made out: say that, rather than "looks
     // like" about something the camera cannot describe.
+    const person = !!det.person;
     const vague = det.looks?.child == null && det.looks?.animal !== true && !det.looks?.clothes;
     const unknown = det.thermal && vague;
     const want = area.looking ? `Looking for ${W.lookingName(area)} · ` : "";
     GCS.ui.askConfirm({
+      // The picture from the report beside the picture from the camera,
+      // when there is a report: matching the two is the whole question.
+      ref: person ? GCS.scenarios?.reference?.() : null,
       title: `${unknown ? "Heat source" : "Possible match"} · ${Math.round(det.conf * 100)}%`,
       sub: [
         unknown

@@ -1014,17 +1014,34 @@
   // A detector that is unsure should say so to a person rather than pick a
   // side and act on it. This is the panel it asks through: a picture of
   // what it has, what it thinks, and the choices. It never closes itself.
-  function askConfirm({ title, sub, img, actions = [] }) {
+  function askConfirm({ title, sub, img, caption, ref, actions = [] }) {
     const root = $("confirm");
     root.hidden = false;
     root.innerHTML = "";
     root.append(el("div", "cf-title", title));
     if (sub) root.append(el("div", "cf-sub", sub));
-    if (img) {
+    if (img && ref) {
+      // Two pictures to compare: what the camera has, and who you were
+      // told to look for.
+      const pair = el("div", "cf-pair");
+      for (const [src, label] of [
+        [img, "The camera"],
+        [ref.img, ref.label ?? "The report"],
+      ]) {
+        const f = el("figure");
+        const i = el("img");
+        i.src = src;
+        i.alt = label;
+        f.append(i, el("figcaption", "", label));
+        pair.append(f);
+      }
+      root.append(pair);
+    } else if (img) {
       const i = el("img");
       i.src = img;
-      i.alt = "What the camera has";
+      i.alt = caption ?? "What the camera has";
       root.append(i);
+      if (caption) root.append(el("div", "cf-caption", caption));
     }
     const row = el("div", "cf-row");
     for (const a of actions) {

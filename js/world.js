@@ -990,6 +990,9 @@
         clothes: [214, 69, 54],
         legs: [60, 70, 160],
         pack: true,
+        // The picture on the missing-child notice, and on the front of her
+        // head: a flat face you can only see from in front of her.
+        face: "portraits/missing-child.png",
         roam: { parks: [b, a], at: 0, pace: 0.55, goal: null, crossing: false, next: 200, seed: 20261216 },
       });
       // And the people a search has to tell her apart from: three adults
@@ -1001,6 +1004,22 @@
         ["walker-2", 60, -50, { clothes: [200, 180, 60], legs: [70, 130, 70], hat: true }, 1.1, 52],
         ["walker-3", 20, 70, { clothes: [214, 69, 54], legs: [38, 38, 44], pack: true }, 1.3, 53],
       ];
+      // And another child, also in a red top. The simulator's people are
+      // much alike from the air, and with only one child in the park "a
+      // child in red" could not be wrong. This one makes it possible to
+      // pick the wrong one, which is what the face on the report is for:
+      // different hair, no backpack, dark trousers, a different face.
+      W.people.push({
+        id: "child-2",
+        x: home.x - 30,
+        y: home.y + 55,
+        hdg: 0.4,
+        child: true,
+        clothes: [214, 69, 54],
+        legs: [38, 38, 44],
+        face: "portraits/other-child.png",
+        roam: { parks: [b, a], at: 0, pace: 0.6, goal: null, crossing: false, next: 260, seed: 4711 },
+      });
       for (const [id, dx, dy, wear, pace, seed] of walkers) {
         W.people.push({ id, x: home.x + dx, y: home.y + dy, hdg: seed, ...wear, roam: { parks: seed % 2 ? [b, a] : [a, b], at: 0, pace, goal: null, crossing: false, next: 150 + seed * 3, seed: 7000 + seed } });
       }

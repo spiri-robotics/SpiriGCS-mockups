@@ -1350,10 +1350,9 @@
     group: "Alerts",
     icon: "⚲",
     title: "Scenario: missing child",
-    desc: "A child lost in the park; the fleet sweeps the trees and the detections come back weak",
+    desc: "A report comes in with a description and a last-seen place; planning the search is yours",
     run: () => {
-      const r = GCS.scenarios.lostChild();
-      return `Search started over the park: ${W.area(r.search)?.robots.length ?? 0} aircraft`;
+      GCS.scenarios.lostChild();
     },
   });
   define({

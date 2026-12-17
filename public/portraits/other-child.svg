@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- An illustration, drawn for the mockup. Deliberately not a photograph
+       and not anybody: a missing-child notice in a public demo should not
+       carry a real child's face. -->
+  <rect width="256" height="256" fill="#e6dfcf"/>
+  <rect y="176" width="256" height="80" fill="#d8cfba"/>
+  <!-- backpack straps and shoulders, in the red top the search looks for -->
+  <path d="M38 256c4-46 34-66 90-66s86 20 90 66z" fill="#d64536"/>
+  <path d="M110 178h36v22c0 10-36 10-36 0z" fill="#e6c0a0"/>
+  <!-- hair behind, in two bunches -->
+  <ellipse cx="128" cy="96" rx="64" ry="60" fill="#c9a45c"/>
+  <!-- face -->
+  <ellipse cx="128" cy="118" rx="58" ry="64" fill="#f3d2b6"/>
+  <ellipse cx="70" cy="122" rx="8" ry="12" fill="#e6c0a0"/>
+  <ellipse cx="186" cy="122" rx="8" ry="12" fill="#e6c0a0"/>
+  <!-- fringe -->
+  <path d="M68 100c0-40 30-58 60-58s60 18 60 58c-14-10-22-22-26-34-18 8-40 10-58 8-10 8-24 20-36 26z" fill="#c9a45c"/>
+  <!-- eyes, brows, nose, mouth -->
+  <ellipse cx="104" cy="124" rx="8" ry="10" fill="#2a1c14"/>
+  <ellipse cx="152" cy="124" rx="8" ry="10" fill="#2a1c14"/>
+  <circle cx="107" cy="120" r="2.6" fill="#fff"/>
+  <circle cx="155" cy="120" r="2.6" fill="#fff"/>
+  <path d="M92 106q12-7 24 0M140 106q12-7 24 0" stroke="#a8873f" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <path d="M124 140q4 5 8 0" stroke="#c99672" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M108 156q20 16 40 0" stroke="#a8503f" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <g fill="#c98d6a"><circle cx="96" cy="142" r="2"/><circle cx="104" cy="146" r="2"/><circle cx="90" cy="148" r="2"/><circle cx="160" cy="142" r="2"/><circle cx="152" cy="146" r="2"/><circle cx="166" cy="148" r="2"/></g>
+  <circle cx="90" cy="146" r="9" fill="#ee9f8e" opacity="0.3"/>
+  <circle cx="166" cy="146" r="9" fill="#ee9f8e" opacity="0.55"/>
+</svg>

@@ -871,8 +871,20 @@
     onButton,
     refresh: () => st.open && render(),
     askRobot: (cmd, args) => open({ ask: { what: "robot", cmd, args } }),
-    askRobots: (cmd, args, preset = []) =>
-      open({ ask: { what: "robots", cmd, args, chosen: new Set(preset.filter((r) => !cmd.robotFilter || cmd.robotFilter(r, S(), args)).map((r) => r.id)) } }),
+    // `fill` opens the form with what it is for already set: who to find
+    // and what they look like. A report of a missing child arrives with a
+    // description, and the operator should not have to type it in again.
+    askRobots: (cmd, args, preset = [], fill = null) =>
+      open({
+        ask: {
+          what: "robots",
+          cmd,
+          args,
+          chosen: new Set(preset.filter((r) => !cmd.robotFilter || cmd.robotFilter(r, S(), args)).map((r) => r.id)),
+          ...(fill?.looking ? { looking: new Set(fill.looking) } : {}),
+          ...(fill?.wanted ? { wanted: { top: new Set(fill.wanted.top ?? []), bottom: new Set(fill.wanted.bottom ?? []), extras: new Set(fill.wanted.extras ?? []) } } : {}),
+        },
+      }),
     askOp: (cmd, args) => open({ ask: { what: "op", cmd, args } }),
     askTarget: (cmd, args) => open({ ask: { what: "target", cmd, args } }),
     askMark: (cmd, args) => open({ ask: { what: "mark", cmd, args } }),

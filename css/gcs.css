@@ -788,6 +788,29 @@ body[data-mode="remote"] #roster {
   background: #0b1418;
   margin-bottom: 10px;
 }
+#confirm .cf-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+#confirm .cf-pair figure {
+  margin: 0;
+}
+#confirm .cf-pair img {
+  margin-bottom: 3px;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+#confirm .cf-pair figcaption {
+  font-size: 10.5px;
+  opacity: 0.65;
+}
+#confirm .cf-caption {
+  margin: -6px 0 10px;
+  font-size: 10.5px;
+  opacity: 0.6;
+}
 #confirm .cf-row {
   display: flex;
   gap: 6px;

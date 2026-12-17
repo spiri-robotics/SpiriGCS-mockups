@@ -95,6 +95,10 @@
       const a = W.area(id);
       if (a) W.removeArea(a);
     }
+    for (const id of run.marks ?? []) {
+      const m = W.mark(id);
+      if (m) W.removeMark(m);
+    }
     // The scenario's car, if it put one on the road.
     if (run.car) {
       W.traffic = W.traffic.filter((c) => c.id !== run.car);
@@ -133,12 +137,29 @@
     return best ?? { x: mid.x, y: mid.y, q: 1 };
   }
 
+  const PORTRAIT = "portraits/missing-child.png";
+  const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, "0")}`;
+
+  // The end of a scenario, said out loud: what happened, how long it took,
+  // and whether that was the result you were after. They are demos, and
+  // they are also the nearest thing here to a drill, and a drill that does
+  // not tell you how you did is only a film.
+  function result(ok, title, lines, again) {
+    run.result = { ok, title, t: W.t };
+    GCS.ui?.askConfirm?.({
+      title: `${ok ? "✓" : "✗"} ${title}`,
+      sub: lines.filter(Boolean).join("\n"),
+      actions: [
+        { label: "Done", kind: ok ? "yes" : "", run: () => {} },
+        { label: "Run it again", kind: "", run: again },
+      ],
+    });
+  }
+
   function lostChild() {
     clear();
-    // Off the paths, in the trees, drifting slowly the way a lost child
-    // does rather than walking a route the way everyone else here does.
     // She is already out there: the child who lives in these parks. The
-    // scenario searches for her where she is rather than adding a second
+    // scenario is about finding her where she is, not about adding a second
     // one, which would have two children under the same trees and the
     // search confirming the wrong one.
     const resident = W.people.find((q) => q.id === "child" && q.roam);
@@ -150,64 +171,75 @@
       y: spot.y,
       hdg: 2.2,
       wander: 0.45,
-      // They stay in the thick of it: a child who drifts into the open in
-      // the first minute is a search that answers itself.
       keepIn: { x0: spot.x - 26, x1: spot.x + 26, y0: spot.y - 26, y1: spot.y + 26 },
       child: true,
       clothes: [214, 69, 54],
+      legs: [60, 70, 160],
+      pack: true,
+      face: PORTRAIT,
     };
     if (!resident) W.people.push(child);
+    const park = GCS.citadel.ground.find((g) => g.pts.length === poly.length && g.pts[0][0] === poly[0][0] && g.pts[0][1] === poly[0][1])?.name ?? "the park";
 
-    // A task here puts one aircraft on station and holds the rest as relief:
-    // assigning four drones to one survey does not make four of them search,
-    // it makes one search and three wait. That is right for a watch and
-    // wrong for a search, so the park is cut into sectors and each gets its
-    // own sweep, which is how it would be run with people on the ground too.
-    const sectors = 3;
-    const fleet = W.robots
-      .filter((r) => r.kind === "mu" && r.battery > 45 && r.controller == null && r.mode !== "RTL")
-      .sort((a, b) => b.battery - a.battery)
-      .slice(0, sectors * 2);
-    // Not unassigned here: addArea assigns them, and assign is what
-    // remembers the job each one is being taken off so it can go back to it.
-
-    const strips = sectorsOf(poly, sectors);
-    const areas = [];
-    for (let i = 0; i < strips.length; i++) {
-      // Two aircraft to a sector: one sweeping, one to take over when its
-      // battery goes, so no part of the park stops being looked at.
-      const crew = fleet.slice(i * 2, i * 2 + 2);
-      const a = W.addArea({
-        kind: "survey",
-        geom: { type: "area", pts: strips[i].map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) },
-        robots: crew,
-        name: `Search sector ${i + 1}`,
-        // Two each while it is looking, none once she is found: one aircraft
-        // holds her and the rest go back to the jobs they were taken off.
-        crew: { find: crew.length, hold: 0 },
-        searching: "child",
-      });
-      // Lower than a mapping survey: the camera has to see under the canopy,
-      // not photograph the top of it.
-      a.alt = 42;
-      areas.push(a);
-    }
-    const search = areas.find((a) => inPoly(a.geom.pts, child.x, child.y)) ?? areas[0];
+    // Where she was last seen: the edge of the park nearest the town, which
+    // is where a parent would have been standing. Not where she is now.
+    const xs = poly.map((q) => q[0]);
+    const ys = poly.map((q) => q[1]);
+    const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    const gate = poly.reduce((best, q) => (q[0] > best[0] ? q : best), poly[0]);
+    const last = { x: gate[0] + (mid.x - gate[0]) * 0.18, y: gate[1] + (mid.y - gate[1]) * 0.18 };
+    const mark = W.addMarker(last.x, last.y, "REPORT", "Last seen");
+    GCS.app?.toggleLayer?.("markers", true);
 
     // Every glimpse matters on a search, including the ones that turn out to
     // be nothing, so the thresholds go to the profile that says so.
     W.setAlertProfile?.("close");
 
-    run = { kind: "lost-child", child: child.id, people: resident ? [] : [child.id], areas: areas.map((a) => a.id), search: search.id, best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q };
-    GCS.app?.selectArea?.(search.id, { fly: true });
-    toast("Scenario: a child is missing in the park. The fleet is sweeping it. Watch the detections: under the trees they come back weak.", "warn");
+    run = { kind: "lost-child", child: child.id, people: resident ? [] : [child.id], areas: [], marks: [mark.id], best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q, poly, park, wrong: 0 };
+
+    // It starts the way it would: with a report, not with a search already
+    // running. What happens next is the operator's.
+    const what = "Girl, about 6. Red top, blue trousers, dark backpack.";
+    W.alert(null, "crit", "scenario-report", `Missing child reported · ${what} Last seen 10 min ago in ${park}`, last);
+    GCS.ui?.askConfirm?.({
+      title: "Missing child reported",
+      sub: `${what}\nLast seen 10 minutes ago in ${park}, on foot, alone.\nReported by her mother at the gate. The place is marked on the map.`,
+      img: PORTRAIT,
+      caption: "From the report · an illustration, not a photograph of anyone",
+      actions: [
+        { label: "Plan a search", kind: "yes", run: planSearch },
+        { label: "Later", kind: "", run: () => toast("The report is in the alert log. Start a survey over the park when you are ready: Shift+S.", "warn") },
+      ],
+    });
     return run;
+  }
+
+  // The survey form, opened over the park she was last seen in with the
+  // description from the report already filled in. The operator looks it
+  // over, changes what they like, and starts it.
+  function planSearch() {
+    if (!run?.poly) return;
+    const polygon = run.poly.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+    GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
   }
 
   function tick() {
     if (!run) return;
     if (run.kind === "wander-off") return tickWanderOff();
     if (run.found) return;
+    // The search is whatever the operator starts after the report: any
+    // survey looking for somebody. It is theirs, and the scenario only
+    // notes that it exists and flies it lower than a mapping survey would,
+    // since the camera has to see under the canopy and not photograph it.
+    for (const a of W.areas) {
+      if (!a.searching || a.created < run.started || run.areas.includes(a.id)) continue;
+      run.areas.push(a.id);
+      a.alt = 42;
+      if (!run.searchAt) {
+        run.searchAt = W.t;
+        GCS.app?.selectArea?.(a.id, { fly: true });
+      }
+    }
     const det = W.detections.find((d) => d.person === run.child);
     if (!det) return;
     if (!run.firstSeen) {
@@ -222,7 +254,20 @@
   // looking for somebody, which is a thing any search can be. What is left
   // here is the story around it.
   function onConfirmed(det, hold) {
-    if (!run || run.found || det.person !== run.child) return;
+    if (!run || run.kind !== "lost-child" || run.found) return;
+    // Yes was said to somebody else. It happens, it is the mistake the
+    // description on the form is there to prevent, and the search has
+    // already stood down on the strength of it.
+    if (det.person !== run.child) {
+      run.wrong++;
+      if (!run.areas.includes(hold.id)) run.areas.push(hold.id);
+      result(false, "That was not her", [`You confirmed ${W.describeLooks(det)}.`, "The search stood down, and she is still out there."], () => {
+        const a = W.area(hold.id);
+        if (a) W.removeArea(a);
+        planSearch();
+      });
+      return;
+    }
     run.found = true;
     hold.name = "Child found";
     hold.crew = { find: 1, hold: 1 };
@@ -235,6 +280,7 @@
     for (const id of run.areas) {
       const a = W.area(id);
       if (!a || a === hold) continue;
+      run.passed = (run.passed ?? 0) + (a.passed ?? 0);
       for (const m of W.standDown(a, a.crew?.hold ?? 0)) sent.push(m);
       if (!a.robots.length) W.removeArea(a);
     }
@@ -243,7 +289,17 @@
     if (sent.length)
       W.alert(null, "info", "scenario-standdown", `Rest of the search stood down · ${sent.length} aircraft released${back ? `, ${back} back on their previous tasks` : ""}`, { x: det.x, y: det.y });
     W.alert(by, "crit", "child-found", `Child found (${Math.round(det.conf * 100)}%) · ${by ? by.name : "GCS"} holding, ${Math.round((W.t - run.started) / 60)} min into the search`, { x: det.x, y: det.y });
-    toast(`Found: ${Math.round(det.conf * 100)}% after ${Math.round(W.t - run.started)} s of searching.`, "ok");
+    const passed = run.areas.map(W.area).filter(Boolean).reduce((n, a) => n + (a.passed ?? 0), 0) + (run.passed ?? 0);
+    result(
+      true,
+      `Child found · ${clock(W.t - run.started)} from the report`,
+      [
+        run.searchAt ? `Search started ${clock(run.searchAt - run.started)} after the report, and found her ${clock(W.t - run.searchAt)} later.` : null,
+        `${by ? by.name : "An aircraft"} is following her${sent.length ? `; ${sent.length} released${back ? `, ${back} back on their previous tasks` : ""}` : ""}.`,
+        run.wrong ? `${run.wrong} wrong confirmation${run.wrong > 1 ? "s" : ""} on the way.` : "No wrong confirmations.",
+      ],
+      lostChild,
+    );
   }
 
   // ---- Wandered off the grounds -------------------------------------------
@@ -373,7 +429,7 @@
     const gate = at(leg.route, 0);
     const gd = Math.hypot(gate.x - PREMISES.x, gate.y - PREMISES.y) || 1;
     const edge = { x: PREMISES.x + ((gate.x - PREMISES.x) / gd) * (PREMISES.r - 16), y: PREMISES.y + ((gate.y - PREMISES.y) / gd) * (PREMISES.r - 16) };
-    const child = { id: "walkaway-child", x: edge.x, y: edge.y, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54], legs: [60, 70, 160], pack: true };
+    const child = { id: "walkaway-child", x: edge.x, y: edge.y, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54], legs: [60, 70, 160], pack: true, face: "portraits/missing-child.png" };
     // Waiting where the walk ends, which is where the story turns.
     const meet = at(leg.route, leg.route.L - 26);
     const adult = { id: "stranger", x: meet.x + 7, y: meet.y + 5, hdg: 0, wander: 0, clothes: [38, 38, 44] };
@@ -713,6 +769,11 @@
     }
 
     if (run.phase === "stopped" && car) {
+      // The ways it ends without anybody on the car.
+      if (!run.onCar && !run.result && !GCS.ui?.confirmOpen?.()) {
+        if (!run.following) result(false, "She left in a vehicle and nothing followed", ["Overwatch stayed on the grounds. That was a decision, and it is in the log.", "Nobody knows where the vehicle went."], wanderOff);
+        else if (run.askedCar) result(false, "The vehicle got away", ["The aircraft held where she was last on foot, and the car drove off.", "Nobody knows where it went."], wanderOff);
+      }
       const carSeen = W.detections.find((x) => x.car === run.car && W.t - x.t < 5) ?? null;
       if (!carSeen || !run.onCar) return;
       say("stopped", "warn", `Vehicle has stopped on ${run.drive.name}, ${Math.round(run.drive.route.L)} m from where she got in`, { x: car.x, y: car.y }, carSeen);
@@ -750,7 +811,11 @@
     run.following = null;
     run.phase = "done";
     const n = run.decisions.length;
-    toast(`Follow ended. ${n} decision${n > 1 ? "s" : ""} in the log, each one ${run.decisions[0].who}'s. The aircraft is on its way back.`, "ok");
+    const who = run.decisions[0].who;
+    const log = `${n} decision${n > 1 ? "s" : ""} in the log, each one ${who}'s. The aircraft is on its way back.`;
+    if (run.onCar)
+      result(true, `Handed to the ground team · ${clock(W.t - run.t0)}`, ["The vehicle was followed to where it stopped and the place passed on.", log], wanderOff);
+    else result(false, "The vehicle was not followed", ["The follow ended when she got into the car, and nobody knows where it went.", log], wanderOff);
   }
 
   // The car they leave in: parked at the kerb where the walk ends, on the
@@ -801,7 +866,10 @@
 
   const ALL = { "lost-child": lostChild, "wander-off": wanderOff };
 
-  GCS.scenarios = { lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
+  // The picture a search has to go on, while there is a report open.
+  const reference = () => (run?.kind === "lost-child" && !run.found ? { img: PORTRAIT, label: "From the report" } : null);
+
+  GCS.scenarios = { reference, lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your
