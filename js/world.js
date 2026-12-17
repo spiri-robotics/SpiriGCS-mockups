@@ -1415,12 +1415,33 @@
     // lane, so re-cutting is only a re-labelling of who flies what.
     if (a.seats?.some((s2) => s2.done || s2.idx > s2.from)) return a.seats;
     const done = a.seats?.reduce((m, s2) => Math.max(m, s2.idx), 0) ?? 0;
-    const per = Math.ceil(a.lanes.length / want);
+    // Cut by distance to fly, not by number of lanes. Lanes across an
+    // odd-shaped park run from a few metres to a few hundred, and equal
+    // counts gave one aircraft a corner and another the whole middle: on a
+    // search the corner was flown thirteen times while the middle was
+    // flown three. Cuts fall between lanes (a lane is two points), at the
+    // lane boundary nearest each equal share of the total.
+    const L = a.lanes;
+    const run = [0];
+    for (let i = 1; i < L.length; i++) run.push(run[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]));
+    const total = run[L.length - 1] || 1;
+    const cuts = [0];
+    for (let k = 1; k < want; k++) {
+      const goal = (total * k) / want;
+      let best = -1;
+      for (let i = cuts[cuts.length - 1] + 2; i <= L.length - 2 * (want - k); i += 2) {
+        // run[i - 1] is the distance flown when the lanes before i are done.
+        if (best < 0 || Math.abs(run[i - 1] - goal) < Math.abs(run[best - 1] - goal)) best = i;
+      }
+      if (best < 0) break;
+      cuts.push(best);
+    }
+    cuts.push(L.length);
     a.seats = [];
-    for (let i = 0; i < want; i++) {
-      const from = i * per;
-      const to = Math.min(a.lanes.length, from + per);
-      if (from >= to) break;
+    for (let i = 0; i + 1 < cuts.length; i++) {
+      const from = cuts[i];
+      const to = cuts[i + 1];
+      if (from >= to) continue;
       a.seats.push({ from, to, idx: Math.max(from, Math.min(to - 1, done > from ? done : from)), robot: null });
     }
     return a.seats;
