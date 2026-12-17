@@ -522,7 +522,8 @@
       const who = el("span", "who", r ? r.name : a.area ?? "GCS");
       if (a.area) who.style.color = "#7cf0c0";
       if (r) who.style.color = r.color;
-      row.append(who, el("span", "what", a.text), el("span", "age", `${Math.round(W.t - a.t)}s`));
+      const age = a.repeats ? `×${a.repeats} · ${Math.round(W.t - a.t)}s` : `${Math.round(W.t - a.t)}s`;
+      row.append(who, el("span", "what", a.text), el("span", "age", age));
       if (a.snap) {
         const img = el("img", "snap");
         img.src = a.snap;

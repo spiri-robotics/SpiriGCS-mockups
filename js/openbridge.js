@@ -222,7 +222,10 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-com-message-google.js";
   const RANK = { alarm: 0, warning: 1, caution: 2 };
 
   function alertItems() {
-    const key = W.alerts.map((a) => a.id + (a.acked ? "a" : "")).join();
+    // The repeat count is part of the key: a flapping alert folds into the
+    // row that is already there (see W.REALERT), so the list has to redraw
+    // even though no alert was added or acknowledged.
+    const key = W.alerts.map((a) => a.id + (a.acked ? "a" : "") + (a.repeats ? "r" + a.repeats : "")).join();
     if (key === alertKey) return;
     alertKey = key;
     alertMenu.replaceChildren();
@@ -231,7 +234,9 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-com-message-google.js";
       const r = a.robot && W.robot(a.robot);
       const item = h("obc-alert-menu-item", {
         status: a.acked ? "acknowledged" : type === "caution" ? "caution" : "unacknowledged",
-        title: a.text,
+        // The count goes first: the row truncates, and that it keeps
+        // happening matters more than the last reading in the message.
+        title: a.repeats ? `×${a.repeats} · ${a.text}` : a.text,
         description: r ? r.name : a.area ? `Task ${a.area}` : "GCS",
         time: GCS.util.fmtClock(a.t),
         hasTime: true,
