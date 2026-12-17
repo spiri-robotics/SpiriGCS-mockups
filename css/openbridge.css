@@ -258,6 +258,28 @@ body[data-look="openbridge"] :is(.card.selected, .op-card.selected, .pal-row.sel
   border-color: var(--selected-enabled-border-color);
   box-shadow: none;
 }
+/* The coloured kinds of palette row too. "Continue" is green and a warning
+   is amber, and on the solid blue fill both were unreadable. Weight still
+   tells the primary one apart. Rows only: a selected card keeps its green
+   battery bar. */
+body[data-look="openbridge"] .pal-row.sel {
+  --ok: var(--on-selected-active-color);
+  --warn: var(--on-selected-active-color);
+  --k-ff9a9a: var(--on-selected-active-color);
+  --k-77818b: var(--on-selected-active-color);
+}
+/* Chips sit on the row's fill; on the solid blue they need light edges. */
+body[data-look="openbridge"] .pal-row.sel .chip {
+  color: var(--on-selected-active-color);
+  border-color: color-mix(in srgb, var(--on-selected-active-color) 55%, transparent);
+}
+body[data-look="openbridge"] .pal-row.sel .chip.on {
+  background: color-mix(in srgb, var(--on-selected-active-color) 28%, transparent);
+  border-color: var(--on-selected-active-color);
+}
+body[data-look="openbridge"] .pal-row.sel .chip.at {
+  outline-color: var(--on-selected-active-color);
+}
 /* Key and button labels on a selected row: white text needs a see-through
    key cap, or in day it's white on white. */
 body[data-look="openbridge"] :is(.card.selected, .op-card.selected, .pal-row.sel, .roster-tab.on, .pal-tabs .tab.on) :is(kbd, .glyph.mouse, .pad) {

@@ -830,9 +830,12 @@
   // People who aren't on TAK, for the robots to find: one on the
   // waterfront boardwalk (mu-5's search), one on the Common (the survey),
   // one on the glacis (the perimeter patrol).
-  W.people.push({ id: "p1", x: 800, y: -60, hdg: 0, wander: 0.6, clothes: [180, 60, 50] });
-  W.people.push({ id: "p2", x: -610, y: 190, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
-  W.people.push({ id: "p3", x: 60, y: 150, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
+  // What a detector's second stage would describe about each of them:
+  // top colour (clothes), bottom colour (legs), a backpack, a hat. These
+  // are the attributes a search can ask for.
+  W.people.push({ id: "p1", x: 800, y: -60, hdg: 0, wander: 0.6, clothes: [180, 60, 50], legs: [38, 38, 44] });
+  W.people.push({ id: "p2", x: -610, y: 190, hdg: 1, wander: 0.4, clothes: [60, 70, 160], legs: [38, 38, 44], pack: true });
+  W.people.push({ id: "p3", x: 60, y: 150, hdg: 2, wander: 0.5, clothes: [200, 180, 60], legs: [60, 70, 160], hat: true });
 
   // A child in the wooded parks, in the world from the start rather than
   // put there by a scenario: she wanders Camp Hill or the Public Gardens,
@@ -873,8 +876,22 @@
         hdg: 1.1,
         child: true,
         clothes: [214, 69, 54],
+        legs: [60, 70, 160],
+        pack: true,
         roam: { parks: [b, a], at: 0, pace: 0.55, goal: null, crossing: false, next: 200, seed: 20261216 },
       });
+      // And the people a search has to tell her apart from: three adults
+      // out in the same two parks, dressed differently from her and from
+      // each other. Without them "a child in a red top" and "anyone" find
+      // the same one person and the difference never shows.
+      const walkers = [
+        ["walker-1", -70, 40, { clothes: [60, 70, 160], legs: [38, 38, 44] }, 1.25, 51],
+        ["walker-2", 60, -50, { clothes: [200, 180, 60], legs: [70, 130, 70], hat: true }, 1.1, 52],
+        ["walker-3", 20, 70, { clothes: [214, 69, 54], legs: [38, 38, 44], pack: true }, 1.3, 53],
+      ];
+      for (const [id, dx, dy, wear, pace, seed] of walkers) {
+        W.people.push({ id, x: home.x + dx, y: home.y + dy, hdg: seed, ...wear, roam: { parks: seed % 2 ? [b, a] : [a, b], at: 0, pace, goal: null, crossing: false, next: 150 + seed * 3, seed: 7000 + seed } });
+      }
     }
   }
 
@@ -1066,7 +1083,7 @@
     GCS.emit("areas");
   };
 
-  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching }) {
+  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching, wanted }) {
     const a = {
       id: `TK-${++areaSeq}`,
       kind,
@@ -1099,6 +1116,10 @@
           : [];
     a.searching = look.length > 0;
     a.looking = look.length ? look : null;
+    // What they are wearing or carrying, for a search for a person. Each
+    // is optional: an empty list of colours means any colour.
+    const any = wanted && (wanted.top?.length || wanted.bottom?.length || wanted.pack || wanted.hat);
+    a.wanted = a.searching && any && (look.includes("child") || look.includes("adult")) ? { top: wanted.top ?? [], bottom: wanted.bottom ?? [], pack: !!wanted.pack, hat: !!wanted.hat } : null;
     a.passed = 0;
     if (kind === "survey") a.lanes = lanes(geom.pts, 40);
     W.areas.push(a);
@@ -1138,9 +1159,21 @@
     // is not yet known to be a dog, and still gets put in front of a
     // person on a search for a child.
     if (L.animal === true) return want.includes("animal");
-    if (L.child != null) return want.includes(L.child ? "child" : "adult");
+    if (L.child != null && !want.includes(L.child ? "child" : "adult")) return false;
     // Known to be a person, age not made out.
-    if (L.animal === false) return want.includes("child") || want.includes("adult");
+    if (L.child == null && L.animal === false && !want.includes("child") && !want.includes("adult")) return false;
+    // Then what they are wearing and carrying, the same way: only what the
+    // camera has actually made out can rule somebody out. A top it has not
+    // seen the colour of is not a top of the wrong colour.
+    const w = a.wanted;
+    if (w && L.animal !== true) {
+      const top = W.clothesName(L.clothes);
+      const bottom = W.clothesName(L.bottom);
+      if (w.top?.length && top && !w.top.includes(top)) return false;
+      if (w.bottom?.length && bottom && !w.bottom.includes(bottom)) return false;
+      if (w.pack && L.pack === false) return false;
+      if (w.hat && L.hat === false) return false;
+    }
     return true;
   };
   W.LOOK_KINDS = ["child", "adult", "animal"];
@@ -1148,15 +1181,27 @@
   // "a child", "a child or an animal", "a child, an adult or an animal".
   W.lookingName = function (a) {
     const w = (a?.looking ?? []).map((k) => LOOK_WORD[k]);
-    return w.length > 1 ? `${w.slice(0, -1).join(", ")} or ${w[w.length - 1]}` : (w[0] ?? "");
+    const who = w.length > 1 ? `${w.slice(0, -1).join(", ")} or ${w[w.length - 1]}` : (w[0] ?? "");
+    const x = a?.wanted;
+    if (!x) return who;
+    const bits = [];
+    if (x.top?.length) bits.push(`${x.top.join(" or ")} top`);
+    if (x.bottom?.length) bits.push(`${x.bottom.join(" or ")} bottoms`);
+    if (x.pack) bits.push("backpack");
+    if (x.hat) bits.push("hat");
+    return bits.length ? `${who}, ${bits.join(", ")}` : who;
   };
   const COLOUR_NAMES = [
     [[214, 69, 54], "red"],
     [[180, 60, 50], "red"],
     [[60, 70, 160], "blue"],
     [[200, 180, 60], "yellow"],
+    [[70, 130, 70], "green"],
+    [[225, 225, 220], "white"],
     [[38, 38, 44], "dark"],
   ];
+  // The colours a search can ask for, and the swatch each is shown with.
+  W.COLOURS = { red: "#d64536", blue: "#3c46a0", yellow: "#c8b43c", green: "#468246", white: "#e1e1dc", dark: "#26262c" };
   W.clothesName = function (c) {
     if (!c) return null;
     let best = null;
@@ -1169,10 +1214,16 @@
   // How the detector would describe what it has.
   W.describeLooks = function (d) {
     if (d?.looks?.animal === true) return "an animal";
+    const L = d?.looks ?? {};
     const bits = [];
-    if (d?.looks?.child != null) bits.push(d.looks.child ? "a child" : "an adult");
-    const col = W.clothesName(d?.looks?.clothes);
-    if (col) bits.push(`in ${col}`);
+    if (L.child != null) bits.push(L.child ? "a child" : "an adult");
+    else if (L.clothes || L.bottom) bits.push("a person");
+    const top = W.clothesName(L.clothes);
+    const bottom = W.clothesName(L.bottom);
+    const wear = [top && `a ${top} top`, bottom && `${bottom} bottoms`].filter(Boolean);
+    if (wear.length) bits.push(`in ${wear.join(" and ")}`);
+    const has = [L.pack && "a backpack", L.hat && "a hat"].filter(Boolean);
+    if (has.length) bits.push(`with ${has.join(" and ")}`);
     if (bits.length) return bits.join(" ");
     return d?.thermal ? "something warm, not enough in view to say what" : "height and colour not clear yet";
   };
@@ -2234,7 +2285,10 @@
     // a fraction of the pixels and no colour: it never knows what they are
     // wearing, and it tells a child from an adult from a dog by size alone,
     // which takes most of the figure. Thermal finds; daylight identifies.
-    const can = th ? { child: 0.75, animal: 0.75, clothes: 2 } : { child: 0.45, animal: 0.5, clothes: 0.6 };
+    // Daylight makes out the top first, then the legs, then what is on the
+    // back and the head, each needing more of the figure than the last.
+    const can = th ? { child: 0.75, animal: 0.75, clothes: 2, bottom: 2, extras: 2 } : { child: 0.45, animal: 0.5, clothes: 0.6, bottom: 0.65, extras: 0.75 };
+    const person = !p.dog;
     let det = detOf.get(p.id);
     if (!det && W.t - (dismissed.get(p.id) ?? -1e9) < 60) return;
     if (!det) {
@@ -2250,7 +2304,14 @@
         // better one; below that it reports nothing rather than guessing,
         // because a ground station that says "adult" about a child it half
         // saw is worse than one that says it cannot tell.
-        looks: { child: q > can.child && !p.dog ? !!p.child : null, animal: q > can.animal ? !!p.dog : null, clothes: q > can.clothes && !p.dog ? p.clothes : null },
+        looks: {
+          child: q > can.child && person ? !!p.child : null,
+          animal: q > can.animal ? !!p.dog : null,
+          clothes: q > can.clothes && person ? p.clothes : null,
+          bottom: q > can.bottom && person ? (p.legs ?? p.clothes) : null,
+          pack: q > can.extras && person ? !!p.pack : null,
+          hat: q > can.extras && person ? !!p.hat : null,
+        },
         // How far out the fix is. A clear look puts it within a metre; a
         // figure half behind a tree is a guess, and the mark on the map
         // should sit where the guess is rather than pretending otherwise.
@@ -2293,6 +2354,9 @@
     if (q > can.animal && det.looks.animal == null) det.looks.animal = !!p.dog;
     if (q > can.child && det.looks.child == null && !p.dog) det.looks.child = !!p.child;
     if (q > can.clothes && !det.looks.clothes && !p.dog) det.looks.clothes = p.clothes;
+    if (q > can.bottom && !det.looks.bottom && person) det.looks.bottom = p.legs ?? p.clothes;
+    if (q > can.extras && det.looks.pack == null && person) det.looks.pack = !!p.pack;
+    if (q > can.extras && det.looks.hat == null && person) det.looks.hat = !!p.hat;
     det.thermal = th;
     det.t = W.t;
     det.by = r.id;

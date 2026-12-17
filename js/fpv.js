@@ -480,15 +480,34 @@
 
   // A child is about three quarters the height of the adults, which is also
   // most of why they are harder to find from the air.
-  function person(clothes, small) {
+  function person(clothes, small, wear = {}) {
     const g = new T.Group();
     if (small) g.scale.setScalar(0.72);
-    const cloth = hotLambert(new T.Color(clothes[0] / 255, clothes[1] / 255, clothes[2] / 255));
+    const rgb = (c) => new T.Color(c[0] / 255, c[1] / 255, c[2] / 255);
+    const cloth = hotLambert(rgb(clothes));
+    // Legs in their own colour, and the two things worn that a camera can
+    // pick out from above: a pack on the back and a hat. They are in the
+    // picture because a search can ask for them, and a photo that did not
+    // show the backpack it says it matched on would be the tree-canopy
+    // problem over again.
+    const legCloth = wear.legs ? hotLambert(rgb(wear.legs)) : cloth;
+    if (wear.pack) {
+      const pack = new T.Mesh(new T.BoxGeometry(0.2, 0.3, 0.42), lambert(0x2f3b52, { heat: 0.5 }));
+      pack.position.set(-0.2, 0, 1.2);
+      g.add(pack);
+    }
+    if (wear.hat) {
+      const hatGeo = new T.CylinderGeometry(0.2, 0.2, 0.05, 10);
+      hatGeo.rotateX(Math.PI / 2);
+      const hat = new T.Mesh(hatGeo, lambert(0xe9e2cf, { heat: 0.55 }));
+      hat.position.z = 1.71;
+      g.add(hat);
+    }
     const legGeo = new T.CylinderGeometry(0.1, 0.085, 0.85, 6);
     legGeo.rotateX(Math.PI / 2);
     legGeo.translate(0, 0, 0.425);
     for (const y of [-0.095, 0.095]) {
-      const leg = new T.Mesh(legGeo, cloth);
+      const leg = new T.Mesh(legGeo, legCloth);
       leg.position.y = y;
       g.add(leg);
     }
@@ -511,7 +530,7 @@
   const people = new Map();
   function syncPeople() {
     for (const q of W.people) {
-      if (!people.has(q.id)) people.set(q.id, q.dog ? dog(q.clothes) : person(q.clothes, q.child));
+      if (!people.has(q.id)) people.set(q.id, q.dog ? dog(q.clothes) : person(q.clothes, q.child, q));
     }
     for (const [id, g] of people) {
       if (!W.people.some((q) => q.id === id)) {

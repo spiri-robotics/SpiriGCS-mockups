@@ -194,7 +194,9 @@
             const hold = Math.min(st.ask.hold, robots.length);
             close();
             const looking = [...(st.ask.looking ?? [])];
-            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold: looking.length ? hold : robots.length }, searching: looking });
+            const w = st.ask.wanted;
+            const wanted = w ? { top: [...w.top], bottom: [...w.bottom], pack: w.extras.has("pack"), hat: w.extras.has("hat") } : null;
+            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold: looking.length ? hold : robots.length }, searching: looking, wanted });
           },
         });
         // How many stay once the task has done what it was for. The rest go
@@ -243,6 +245,32 @@
                 look.has(k) ? look.delete(k) : look.add(k);
                 render();
               },
+            });
+          }
+          // Then how to tell that person from the others, for a search for
+          // a person: the attributes a detector's second stage reports.
+          // Each row is a line of chips, since eighteen more tick rows
+          // would push the robots off the screen. Nothing lit on a row
+          // means any.
+          if (look.has("child") || look.has("adult")) {
+            const w = (st.ask.wanted = st.ask.wanted ?? { top: new Set(), bottom: new Set(), extras: new Set() });
+            const colours = (set) =>
+              Object.entries(W.COLOURS).map(([name, swatch]) => ({
+                label: name,
+                swatch,
+                on: set.has(name),
+                run: () => (set.has(name) ? set.delete(name) : set.add(name)),
+              }));
+            items.push({ type: "chips", title: "Top", any: "any colour", chips: colours(w.top) });
+            items.push({ type: "chips", title: "Bottoms", any: "any colour", chips: colours(w.bottom) });
+            items.push({
+              type: "chips",
+              title: "With",
+              any: "not asked",
+              chips: [
+                ["pack", "a backpack"],
+                ["hat", "a hat"],
+              ].map(([k, label]) => ({ label, on: w.extras.has(k), run: () => (w.extras.has(k) ? w.extras.delete(k) : w.extras.add(k)) })),
             });
           }
         }
@@ -487,7 +515,39 @@
     st.items.forEach((it, i) => {
       if (it.type === "header") return listEl.append(el("div", "pal-header", it.title));
       if (it.type === "empty") return listEl.append(el("div", "pal-empty", it.title));
-      const row = el("div", `pal-row ${i === st.sel ? "sel" : ""} ${it.disabled ? "disabled" : ""} ${it.danger ? "danger" : ""} ${it.primary ? "primary" : ""}`);
+      const row = el("div", `pal-row ${i === st.sel ? "sel" : ""} ${it.disabled ? "disabled" : ""} ${it.danger ? "danger" : ""} ${it.primary ? "primary" : ""} ${it.type === "chips" ? "chips" : ""}`);
+      // A line of small toggles: click one, or with the keys move along
+      // the line with left and right and press Enter.
+      if (it.type === "chips") {
+        row.append(el("span", "chips-title", it.title));
+        const line = el("div", "chips-line");
+        it.chips.forEach((c, j) => {
+          const b = el("button", `chip ${c.on ? "on" : ""} ${j === Math.min(st.chip ?? 0, it.chips.length - 1) ? "at" : ""}`);
+          if (c.swatch) {
+            const sw = el("span", "swatch");
+            sw.style.background = c.swatch;
+            b.append(sw);
+          }
+          b.append(el("span", "", c.label));
+          b.onclick = (e) => {
+            e.stopPropagation();
+            st.sel = i;
+            st.chip = j;
+            c.run();
+            render();
+          };
+          line.append(b);
+        });
+        if (!it.chips.some((c) => c.on)) line.append(el("span", "chips-any", it.any));
+        row.append(line);
+        row.onpointerenter = () => {
+          if (st.sel !== i) {
+            st.sel = i;
+            paintSel();
+          }
+        };
+        return listEl.append(row);
+      }
       if (it.check != null) row.append(el("span", `tick ${it.check ? "on" : ""}`, it.check ? "✓" : ""));
       const ico = el("span", "ico", it.icon ?? "");
       if (it.color) ico.style.color = it.color;
@@ -530,6 +590,7 @@
     } else {
       f(U.keyGlyph("ArrowUp"), "/");
       f(U.keyGlyph("ArrowDown"), "move");
+      if (st.items[st.sel]?.type === "chips") f(U.keyGlyph("ArrowLeft"), "/"), f(U.keyGlyph("ArrowRight"), "along the row");
       f(U.keyGlyph("Enter"), multi ? "tick" : "run");
       if (multi) f(U.keyGlyph("Ctrl+Enter"), "continue");
       f(U.keyGlyph("Escape"), nested ? "back" : "close");
@@ -543,6 +604,10 @@
 
   function activate(it) {
     if (!it || !selectable(it)) return;
+    if (it.type === "chips") {
+      it.chips[Math.min(st.chip ?? 0, it.chips.length - 1)].run();
+      return render();
+    }
     if (it.disabled) return GCS.app.toast(it.disabled, "warn");
     it.run();
   }
@@ -551,7 +616,11 @@
     const sel = st.items.map((it, i) => (selectable(it) ? i : -1)).filter((i) => i >= 0);
     if (!sel.length) return;
     const k = sel.indexOf(st.sel);
+    const was = st.items[st.sel]?.type === "chips";
     st.sel = sel[(k + d + sel.length) % sel.length];
+    // The footer's key hints differ on a chips row, and it is drawn by
+    // render(), so coming onto or off one redraws.
+    if (was || st.items[st.sel]?.type === "chips") return render();
     paintSel();
     listEl.children[st.sel]?.scrollIntoView({ block: "nearest" });
   }
@@ -606,7 +675,11 @@
   }
 
   function onKey(e, k) {
-    if (k === "ArrowDown") move(1);
+    const cur = st.items[st.sel];
+    if (cur?.type === "chips" && (k === "ArrowLeft" || k === "ArrowRight") && !input.value) {
+      st.chip = ((st.chip ?? 0) + (k === "ArrowRight" ? 1 : -1) + cur.chips.length) % cur.chips.length;
+      render();
+    } else if (k === "ArrowDown") move(1);
     else if (k === "ArrowUp") move(-1);
     else if (k === "Ctrl+Enter" && st.ask?.what === "robots") continueMulti();
     else if (k === "Enter") activate(st.items[st.sel]);
