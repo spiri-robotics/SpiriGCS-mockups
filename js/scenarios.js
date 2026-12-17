@@ -175,7 +175,7 @@
         // Two each while it is looking, none once she is found: one aircraft
         // holds her and the rest go back to the jobs they were taken off.
         crew: { find: crew.length, hold: 0 },
-        searching: true,
+        searching: "child",
       });
       // Lower than a mapping survey: the camera has to see under the canopy,
       // not photograph the top of it.

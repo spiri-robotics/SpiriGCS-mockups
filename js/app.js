@@ -499,7 +499,10 @@
     const by = W.robot(det.by);
     GCS.ui.askConfirm({
       title: `Possible match · ${Math.round(det.conf * 100)}%`,
-      sub: `${by ? by.name : "GCS"} · ${area.name} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of them in view` : "partly obscured"}`,
+      sub: [
+        area.looking && area.looking !== "anyone" ? `Looking for ${area.looking === "child" ? "a child" : "an adult"} · this one looks like ${W.describeLooks(det)}` : `This one looks like ${W.describeLooks(det)}`,
+        `${by ? by.name : "GCS"} · ${area.name} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of them in view` : "partly obscured"}`,
+      ].join("\n"),
       img: det.snap,
       actions: [
         { label: "Yes", kind: "yes", run: () => confirmFound(det, area) },
@@ -561,6 +564,14 @@
       if (W.t < (asked.get(d.id) ?? -1)) continue;
       const area = W.searchAreaAt(d.x, d.y);
       if (!area) continue;
+      // A search for a child does not ask about every adult it finds. It
+      // passes over the ones the detector is sure are not who you want,
+      // counts them, and says so on the task.
+      if (!W.matchesLooking(area, d)) {
+        asked.set(d.id, Infinity);
+        area.passed = (area.passed ?? 0) + 1;
+        continue;
+      }
       askAbout(d, area);
       return;
     }

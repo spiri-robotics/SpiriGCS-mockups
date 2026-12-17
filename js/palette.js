@@ -193,7 +193,7 @@
             const robots = [...st.ask.chosen].map(W.robot);
             const hold = Math.min(st.ask.hold, robots.length);
             close();
-            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold }, searching: !!st.ask.searching });
+            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold }, searching: st.ask.searching ?? false });
           },
         });
         // How many stay once the task has done what it was for. The rest go
@@ -217,15 +217,24 @@
         // survey that is mapping stays quiet. The difference is the job, not
         // the shape, so it is asked here rather than guessed.
         if (cmd.canSearch) {
+          // Mapping, or a search, and if a search then for whom. A task that
+          // knows it is looking for a child can leave the adults alone.
+          const CYCLE = [null, "anyone", "child", "adult"];
+          const LOOK = {
+            null: ["Mapping, not looking for anyone", "Click if this is a search: it will ask you about the people it finds"],
+            anyone: ["Looking for someone", "Everyone it finds is put in front of you with a picture"],
+            child: ["Looking for a child", "Adults it can clearly identify as adults are passed over and counted"],
+            adult: ["Looking for an adult", "Children it can clearly identify as children are passed over and counted"],
+          };
+          const cur = st.ask.searching ?? null;
+          const [title, desc] = LOOK[String(cur)];
           items.push({
             type: "action",
-            icon: st.ask.searching ? "◉" : "○",
-            title: st.ask.searching ? "Looking for someone" : "Mapping, not looking for anyone",
-            desc: st.ask.searching
-              ? "A person found inside it is put in front of you with a picture, and a yes stands the search down"
-              : "Click if this is a search: it will ask you about the people it finds",
+            icon: cur ? "◉" : "○",
+            title,
+            desc,
             run: () => {
-              st.ask.searching = !st.ask.searching;
+              st.ask.searching = CYCLE[(CYCLE.indexOf(cur ?? null) + 1) % CYCLE.length];
               render();
             },
           });

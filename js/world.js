@@ -992,6 +992,11 @@
     };
     if (crew) a.crew = { find: crew.find ?? robots.length, hold: crew.hold ?? 1 };
     a.searching = !!searching;
+    // Who it is looking for, when that is known: "child", "adult", or
+    // anyone. A search for a child does not put every adult it sees in
+    // front of the operator, and says how many it passed over.
+    a.looking = searching && searching !== true ? searching : null;
+    a.passed = 0;
     if (kind === "survey") a.lanes = lanes(geom.pts, 40);
     W.areas.push(a);
     for (const r of robots) W.assign(r, a);
@@ -1018,6 +1023,41 @@
   // operator about the people it finds. Mapping surveys stay quiet, which
   // is why this is a flag and not a rule about surveys.
   W.searchAreaAt = (x, y) => W.areas.find((a) => a.searching && !a.done && W.inArea(a, x, y)) ?? null;
+
+  // Could this be who the task is looking for? Unknown counts as yes: the
+  // detector not being able to tell is a reason to ask a person, not a
+  // reason to skip them.
+  W.matchesLooking = function (a, d) {
+    const want = a?.looking;
+    if (!want || want === "anyone") return true;
+    const isChild = d?.looks?.child;
+    if (isChild == null) return true;
+    return want === "child" ? isChild : !isChild;
+  };
+  const COLOUR_NAMES = [
+    [[214, 69, 54], "red"],
+    [[180, 60, 50], "red"],
+    [[60, 70, 160], "blue"],
+    [[200, 180, 60], "yellow"],
+    [[38, 38, 44], "dark"],
+  ];
+  W.clothesName = function (c) {
+    if (!c) return null;
+    let best = null;
+    for (const [rgb, name] of COLOUR_NAMES) {
+      const d = Math.hypot(rgb[0] - c[0], rgb[1] - c[1], rgb[2] - c[2]);
+      if (!best || d < best.d) best = { d, name };
+    }
+    return best.name;
+  };
+  // How the detector would describe what it has.
+  W.describeLooks = function (d) {
+    const bits = [];
+    if (d?.looks?.child != null) bits.push(d.looks.child ? "a child" : "an adult");
+    const col = W.clothesName(d?.looks?.clothes);
+    if (col) bits.push(`in ${col}`);
+    return bits.length ? bits.join(" ") : "height and colour not clear yet";
+  };
 
   W.assign = function (r, a) {
     if (r.area === a.id) return;
@@ -1481,6 +1521,10 @@
     if (rel) parts.push(`${rel.name} en route`);
     if (watchingCams.length) parts.push(watchingCams.map((c) => c.name).join(", "));
     if (a.kind === "survey") parts.push(`${Math.round(a.progress * 100)}%`);
+    // People it decided were not who you are looking for. Worth saying:
+    // a search that quietly skipped eleven people is a search you would
+    // want to know had skipped eleven people.
+    if (a.passed) parts.push(`${a.passed} passed over`);
     a.covered = !!st || watchingCams.length > 0;
     a.status = parts.length ? parts.join(" · ") : "NOT COVERED";
     if (!a.covered && W.t - a.created > 15) W.alert(a, "warn", "uncovered", `${a.name} not covered`);
@@ -1994,6 +2038,12 @@
         kind,
         conf: want,
         by: r.id,
+        // What the detector can make out about them, which is not the same
+        // as what is true. Height class needs a fair look and colour needs a
+        // better one; below that it reports nothing rather than guessing,
+        // because a ground station that says "adult" about a child it half
+        // saw is worse than one that says it cannot tell.
+        looks: { child: q > 0.45 ? !!p.child : null, clothes: q > 0.6 ? p.clothes : null },
         // How far out the fix is. A clear look puts it within a metre; a
         // figure half behind a tree is a guess, and the mark on the map
         // should sit where the guess is rather than pretending otherwise.
@@ -2031,6 +2081,10 @@
     // less and less certainly rather than vanishing at full confidence.
     det.conf += (want - det.conf) * 0.08;
     det.sight = q;
+    // A better look settles what an earlier one could not.
+    det.looks = det.looks ?? { child: null, clothes: null };
+    if (q > 0.45 && det.looks.child == null) det.looks.child = !!p.child;
+    if (q > 0.6 && !det.looks.clothes) det.looks.clothes = p.clothes;
     det.t = W.t;
     det.by = r.id;
   }
