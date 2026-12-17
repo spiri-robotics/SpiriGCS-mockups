@@ -1496,24 +1496,37 @@
   // to begin with: a quiet map (tasks, robots, what's been found, buildings),
   // with routes, labels, thumbnails and the rest a toggle away. `ml` are the MapLibre layers
   // behind it; the rest are drawn on the overlay and check state.layers.
+  // Grouped by what the layer is about, in the order the panel shows
+  // them. It was one flat list of seventeen in the order they were added,
+  // so "Robot labels" sat eight rows from "Drones" and you read the whole
+  // list to find anything.
+  const LAYER_GROUPS = [
+    { id: "robots", label: "Robots" },
+    { id: "flight", label: "Where they fly and look" },
+    { id: "tasks", label: "Tasks" },
+    { id: "seen", label: "What the cameras found" },
+    { id: "radio", label: "Radio" },
+    { id: "tak", label: "Shared with TAK" },
+    { id: "ground", label: "Ground" },
+  ];
   const LAYERS = [
-    { id: "tasks", on: true, label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
-    { id: "routes", label: "Where robots are going", desc: "Route ahead, go-to targets, orbits", ml: ["paths", "intents"] },
-    { id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
-    { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
-    { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
-    { id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
-    { id: "dropouts", label: "Where links drop", desc: "Every place the mesh has failed this session, grouped: the holes repeat" },
-    { id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
-    { id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
-    { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
-    { id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
-    { id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
-    { id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
-    { id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
-    { id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
-    { id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles", on: true },
-    { id: "buildings", on: true, label: "3D buildings & trees", ml: ["buildings", "trees"] },
+    { group: "robots", id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
+    { group: "robots", id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
+    { group: "robots", id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
+    { group: "robots", id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
+    { group: "flight", id: "routes", label: "Where robots are going", desc: "Route ahead, go-to targets, orbits", ml: ["paths", "intents"] },
+    { group: "flight", id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
+    { group: "flight", id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
+    { group: "tasks", id: "tasks", on: true, label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
+    { group: "tasks", id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
+    { group: "seen", id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
+    { group: "seen", id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
+    { group: "seen", id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
+    { group: "radio", id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
+    { group: "radio", id: "dropouts", label: "Where links drop", desc: "Every place the mesh has failed this session, grouped: the holes repeat" },
+    { group: "tak", id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles", on: true },
+    { group: "tak", id: "markers", label: "Markers", desc: "Points you dropped (shared to TAK)" },
+    { group: "ground", id: "buildings", on: true, label: "3D buildings & trees", ml: ["buildings", "trees"] },
   ];
   // Base maps. Real deployments will have several GIS sources here.
   // The layers that put words and pictures on the map; "Hide all map
@@ -1622,5 +1635,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, statusFull, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
+  GCS.map = { create, ll, xy, statusOf, statusFull, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, LAYERS, LAYER_GROUPS, LABEL_LAYERS, BASES, outlineOf, outlines };
 })();

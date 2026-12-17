@@ -523,12 +523,17 @@
     const by = W.robot(det.by);
     // Found by heat and not yet made out: say that, rather than "looks
     // like" about something the camera cannot describe.
-    const unknown = det.thermal && det.looks?.child == null && det.looks?.animal == null;
-    const want = area.looking && area.looking !== "anyone" ? `Looking for ${area.looking === "child" ? "a child" : "an adult"} · ` : "";
+    const vague = det.looks?.child == null && det.looks?.animal !== true && !det.looks?.clothes;
+    const unknown = det.thermal && vague;
+    const want = area.looking ? `Looking for ${W.lookingName(area)} · ` : "";
     GCS.ui.askConfirm({
       title: `${unknown ? "Heat source" : "Possible match"} · ${Math.round(det.conf * 100)}%`,
       sub: [
-        unknown ? `${want}part of something warm, not enough in view to say what` : `${want}${want ? "this" : "This"} one looks like ${W.describeLooks(det)}`,
+        unknown
+          ? `${want}part of something warm, not enough in view to say what`
+          : vague
+            ? `${want}not enough in view yet to say who or what this is`
+            : `${want}${want ? "this" : "This"} one looks like ${W.describeLooks(det)}`,
         `${by ? by.name : "GCS"}${det.thermal ? " · thermal camera" : ""} · ${area.name} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of them in view` : "partly obscured"}`,
       ].join("\n"),
       img: det.snap,

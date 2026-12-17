@@ -193,7 +193,8 @@
             const robots = [...st.ask.chosen].map(W.robot);
             const hold = Math.min(st.ask.hold, robots.length);
             close();
-            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold: st.ask.searching ? hold : robots.length }, searching: st.ask.searching ?? false });
+            const looking = [...(st.ask.looking ?? [])];
+            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold: looking.length ? hold : robots.length }, searching: looking });
           },
         });
         // How many stay once the task has done what it was for. The rest go
@@ -203,7 +204,7 @@
         // Only where "found" means something: a search. On a watch or a
         // mapping survey nothing ever fires it, and a line that promises
         // what never happens is worse than no line.
-        if (n > 1 && cmd.canSearch && st.ask.searching) {
+        if (n > 1 && cmd.canSearch && st.ask.looking?.size) {
           const hold = Math.min(st.ask.hold, n);
           items.push({
             type: "action",
@@ -220,27 +221,30 @@
         // survey that is mapping stays quiet. The difference is the job, not
         // the shape, so it is asked here rather than guessed.
         if (cmd.canSearch) {
-          // Mapping, or a search, and if a search then for whom. A task that
-          // knows it is looking for a child can leave the adults alone.
-          const CYCLE = [null, "anyone", "child", "adult"];
-          const LOOK = {
-            null: ["Looking for: nobody · mapping only", "Click to change. A search puts the people it finds in front of you with a picture"],
-            anyone: ["Looking for: anyone", "Click to change. Everyone it finds is put in front of you"],
-            child: ["Looking for: a child", "Click to change. Adults it can clearly identify are passed over and counted"],
-            adult: ["Looking for: an adult", "Click to change. Children it can clearly identify are passed over and counted"],
-          };
-          const cur = st.ask.searching ?? null;
-          const [title, desc] = LOOK[String(cur)];
-          items.push({
-            type: "action",
-            icon: cur ? "◉" : "○",
-            title,
-            desc,
-            run: () => {
-              st.ask.searching = CYCLE[(CYCLE.indexOf(cur ?? null) + 1) % CYCLE.length];
-              render();
-            },
-          });
+          // Tick boxes, one per kind of thing it could be looking for. This
+          // was a single line you clicked to step through nobody, anyone,
+          // a child, an adult: four clicks to find out what the choices
+          // were, and no way to say "a child or a dog". Ticking none is the
+          // mapping survey; ticking all is "anything alive".
+          const look = (st.ask.looking = st.ask.looking ?? new Set());
+          items.push({ type: "header", title: look.size ? "Looking for" : "Looking for · nothing ticked, so it only maps" });
+          const KINDS = [
+            ["child", "A child", "Adults it can clearly identify are passed over and counted"],
+            ["adult", "An adult", "Children it can clearly identify are passed over and counted"],
+            ["animal", "An animal", "A dog or other animal. Left unticked, the ones it is sure of are passed over"],
+          ];
+          for (const [k, title, desc] of KINDS) {
+            items.push({
+              type: "action",
+              title,
+              desc,
+              check: look.has(k),
+              run: () => {
+                look.has(k) ? look.delete(k) : look.add(k);
+                render();
+              },
+            });
+          }
         }
         items.push({ type: "header", title: `${name}: which robots?` });
       } else items.push({ type: "header", title: `${name}: which robot?` });

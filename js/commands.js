@@ -1453,7 +1453,7 @@
       group: "Layers",
       icon: "◧",
       title: () => `${S().layers[ly.id] ? "Hide" : "Show"} ${ly.label.toLowerCase()}`,
-      desc: ly.desc,
+      desc: [GCS.map.LAYER_GROUPS.find((g) => g.id === ly.group)?.label, ly.desc].filter(Boolean).join(" · "),
       keys: LAYER_KEYS[ly.id] ?? [],
       run: () => app().toggleLayer(ly.id),
     });

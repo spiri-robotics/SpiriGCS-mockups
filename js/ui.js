@@ -915,7 +915,12 @@
       box.append(row);
     }
     box.append(el("div", "panel-title", "Layers"));
+    let group = null;
     for (const ly of GCS.map.LAYERS) {
+      if (ly.group !== group) {
+        group = ly.group;
+        box.append(el("div", "layer-group", GCS.map.LAYER_GROUPS.find((g) => g.id === group)?.label ?? ""));
+      }
       const row = el("label", "layer-row");
       const inp = el("input");
       inp.type = "checkbox";

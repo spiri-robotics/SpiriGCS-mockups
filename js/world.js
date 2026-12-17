@@ -1086,11 +1086,19 @@
       progress: 0,
     };
     if (crew) a.crew = { find: crew.find ?? robots.length, hold: crew.hold ?? 1 };
-    a.searching = !!searching;
-    // Who it is looking for, when that is known: "child", "adult", or
-    // anyone. A search for a child does not put every adult it sees in
-    // front of the operator, and says how many it passed over.
-    a.looking = searching && searching !== true ? searching : null;
+    // Who it is looking for: any of a child, an adult, an animal. A search
+    // for a child does not put every adult it sees in front of the
+    // operator, and says how many it passed over. None of them means it is
+    // not a search at all, only a map.
+    const look = Array.isArray(searching)
+      ? W.LOOK_KINDS.filter((k) => searching.includes(k))
+      : searching === true || searching === "anyone"
+        ? ["child", "adult"]
+        : W.LOOK_KINDS.includes(searching)
+          ? [searching]
+          : [];
+    a.searching = look.length > 0;
+    a.looking = look.length ? look : null;
     a.passed = 0;
     if (kind === "survey") a.lanes = lanes(geom.pts, 40);
     W.areas.push(a);
@@ -1125,14 +1133,22 @@
   W.matchesLooking = function (a, d) {
     const want = a?.looking;
     if (!want) return true;
-    // Something the camera is sure is an animal is not who anybody is
-    // looking for. Sure is the operative word: a dog seen through branches
-    // still gets put in front of a person.
-    if (d?.looks?.animal === true) return false;
-    if (want === "anyone") return true;
-    const isChild = d?.looks?.child;
-    if (isChild == null) return true;
-    return want === "child" ? isChild : !isChild;
+    const L = d?.looks ?? {};
+    // Sure is the operative word throughout: a dog seen through branches
+    // is not yet known to be a dog, and still gets put in front of a
+    // person on a search for a child.
+    if (L.animal === true) return want.includes("animal");
+    if (L.child != null) return want.includes(L.child ? "child" : "adult");
+    // Known to be a person, age not made out.
+    if (L.animal === false) return want.includes("child") || want.includes("adult");
+    return true;
+  };
+  W.LOOK_KINDS = ["child", "adult", "animal"];
+  const LOOK_WORD = { child: "a child", adult: "an adult", animal: "an animal" };
+  // "a child", "a child or an animal", "a child, an adult or an animal".
+  W.lookingName = function (a) {
+    const w = (a?.looking ?? []).map((k) => LOOK_WORD[k]);
+    return w.length > 1 ? `${w.slice(0, -1).join(", ")} or ${w[w.length - 1]}` : (w[0] ?? "");
   };
   const COLOUR_NAMES = [
     [[214, 69, 54], "red"],
@@ -1152,7 +1168,7 @@
   };
   // How the detector would describe what it has.
   W.describeLooks = function (d) {
-    if (d?.looks?.animal === true) return "an animal, not a person";
+    if (d?.looks?.animal === true) return "an animal";
     const bits = [];
     if (d?.looks?.child != null) bits.push(d.looks.child ? "a child" : "an adult");
     const col = W.clothesName(d?.looks?.clothes);

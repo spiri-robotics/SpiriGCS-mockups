@@ -1412,6 +1412,20 @@ kbd {
   flex-direction: column;
   gap: 2px;
 }
+/* Seventeen layers and seven headings is taller than a laptop screen
+   leaves under the toolbar, so the box scrolls rather than running off. */
+.layers-box {
+  max-height: calc(100vh - 190px);
+  overflow-y: auto;
+}
+.layer-group {
+  margin: 7px 4px 1px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, color-mix(in srgb, var(--text) 60%, transparent));
+}
 .layer-row {
   display: flex;
   align-items: center;
