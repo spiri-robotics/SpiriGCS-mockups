@@ -148,15 +148,25 @@
       sub: `${by ? by.name : "GCS"} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of the subject in view` : "partly obscured"} · ${Math.floor(away / 60)}:${String(away % 60).padStart(2, "0")} into the search`,
       img: det.snap,
       actions: [
-        { label: "That's her", kind: "yes", run: () => (run.confirmed = det.id) },
+        { label: "Yes", kind: "yes", run: () => (run.confirmed = det.id) },
         {
           label: "Closer look",
           kind: "",
           run: () => {
-            // Send the aircraft round it. A better angle is the only thing
-            // that turns a figure under a tree into a face.
+            // A maybe means stay on them. Sending the aircraft round for a
+            // better angle is no use if the subject has walked out of the
+            // frame by the time it gets there, so the aircraft holds what it
+            // has while it works out what it is looking at. The task says
+            // unconfirmed, because that is what it is.
             const r = W.robot(det.by);
             if (r) {
+              if (!run.hold) {
+                if (r.area) W.unassign(r);
+                const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: [r], name: "Unconfirmed contact" });
+                a.alt = 34;
+                run.areas.push(a.id);
+                run.hold = a.id;
+              }
               r.circle = true;
               W.sayCircling?.(r);
             }
@@ -165,9 +175,18 @@
           },
         },
         {
-          label: "Not her",
+          label: "No",
           kind: "no",
           run: () => {
+            // Let go of it as well as ruling it out: an aircraft held on
+            // something the operator has just said is not the child is an
+            // aircraft not searching.
+            if (run.hold) {
+              const a = W.area(run.hold);
+              if (a) W.removeArea(a);
+              run.areas = run.areas.filter((x) => x !== run.hold);
+              run.hold = null;
+            }
             W.removeMark?.(det);
             W.alert(null, "info", `scenario-ruled-out-${det.id}`, `${det.id} ruled out by the operator · search continues`, { x: det.x, y: det.y });
             run.asked = null;
@@ -207,13 +226,12 @@
     // child is one tree away from losing them again.
     run.found = true;
     const by = W.robot(det.by);
-    const hold = W.addArea({
-      kind: "follow",
-      geom: { type: "object", ref: det.id },
-      robots: by ? [by] : [],
-      name: "Child found",
-    });
-    run.areas.push(hold.id);
+    // If a closer look already put an aircraft on them, that is the task;
+    // it only needed a name it could stand behind.
+    const held = run.hold && W.area(run.hold);
+    const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Child found" });
+    hold.name = "Child found";
+    if (!held) run.areas.push(hold.id);
     W.alert(by, "crit", "child-found", `Child found (${Math.round(det.conf * 100)}%) · ${by ? by.name : "GCS"} holding, ${Math.round((W.t - run.started) / 60)} min into the search`, { x: det.x, y: det.y });
     GCS.app?.selectArea?.(hold.id, { fly: true });
     toast(`Found: ${Math.round(det.conf * 100)}% after ${Math.round(W.t - run.started)} s of searching.`, "ok");
