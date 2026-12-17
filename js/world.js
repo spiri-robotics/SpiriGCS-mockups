@@ -1083,7 +1083,7 @@
     // thing is found the ones that are no longer needed should go back to
     // the job they were taken off, not sit in the sky waiting to be told.
     if (r.area && r.area !== a.id) r.prevArea = r.area;
-    if (r.area) W.unassign(r);
+    if (r.area) W.unassign(r, true);
     r.area = a.id;
     r.role = r.kind === "ptz" ? "camera" : r.alt > 0.2 ? "ready" : "charging";
     r.look = null;
@@ -1136,9 +1136,12 @@
     if (r.kind === "ptz") {
       r.mode = "SCAN";
     } else if (!quiet && r.controller == null && r.alt > 0.2) {
-      r.mode = "LOITER";
-      r.hold = { x: r.x, y: r.y, alt: r.alt };
-      r.task = "Holding · released";
+      // Nothing to do means go home and charge, not hover over the town
+      // burning the battery you will want for the next task. A robot moved
+      // straight onto another task is unassigned quietly, because that task
+      // is about to tell it where to go.
+      r.mode = "RTL";
+      r.task = "Released · returning to charge";
     }
     GCS.emit("areas");
   };

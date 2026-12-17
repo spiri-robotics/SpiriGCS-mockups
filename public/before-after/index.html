@@ -322,6 +322,13 @@
 </section>
 
 <section>
+  <h2>Three that only showed up in use</h2>
+  <p class="why"><strong>A task dispatching an aircraft off the pad never launched it.</strong> Dispatch set it to fly to a point, which a landed aircraft cannot do, so picking four drones for a survey got you however many of them happened to be airborne already and the rest sat on the pad at 100%. It now takes off first and carries on to where it was sent when it reaches height. This is also why the parallel-survey timings earlier looked fine in testing: the test launched them by hand first.</p>
+  <p class="why"><strong>A released aircraft hovered where it was, indefinitely.</strong> Unassigning one, or a task ending, left it holding over the town burning the battery you would want for the next job. It returns to launch and charges now. An aircraft moved straight onto another task is released quietly instead, because that task is about to tell it where to go.</p>
+  <p class="why"><strong>The search setting read as a statement rather than a choice.</strong> It said "Mapping, not looking for anyone", which is a description of the world and not something that invites a click. It now reads "Looking for: nobody · mapping only" with "Click to change", and cycles to anyone, a child, an adult.</p>
+</section>
+
+<section>
   <h2>Not shown here</h2>
   <ul class="rest">
     <li><b>Drones climb over buildings</b> instead of flying through them, using the map's building heights. Following the convoy downtown takes one from 35 m to 80 m and back.</li>
