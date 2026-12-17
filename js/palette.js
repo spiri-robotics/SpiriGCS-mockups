@@ -203,6 +203,59 @@
       const choices = to
         ? [...W.robots].sort((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y))
         : W.robots;
+
+      // Who the task would pick for itself. The same score the dispatcher
+      // uses when it puts somebody on station: battery, already flying, and
+      // how far it has to come. Offering it saves scrolling a fleet list
+      // looking for whoever happens to be idle, which is the operator doing
+      // by eye what the thing already knows.
+      const usable = choices.filter(
+        (r) => (!cmd.robotFilter || cmd.robotFilter(r, s, args)) && (!r.controller || r.controller === s.me) && r.mode !== "RTL" && r.battery > 25,
+      );
+      // Aircraft before mast cameras, whatever the numbers say. A camera is
+      // on mains and never lands, so it wins on battery and on being up
+      // already, and it cannot go anywhere: offering two of them as the
+      // staffing for a task is not what anyone means by suggested.
+      const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - (to ? Math.hypot(r.x - to.x, r.y - to.y) / 20 : 0);
+      const suggested = [...usable]
+        .sort((a, b) => (a.kind === "ptz") - (b.kind === "ptz") || score(b) - score(a))
+        .slice(0, what === "robots" ? 2 : 1);
+      const why = (r) =>
+        [
+          r.kind === "ptz" ? "on mains" : `${Math.round(r.battery)}%`,
+          r.kind === "ptz" ? "fixed mast" : r.alt > 0.2 ? "flying" : "on the pad",
+          to ? `${Math.round(Math.hypot(r.x - to.x, r.y - to.y))} m away` : null,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+      if (suggested.length && !words.length) {
+        if (what === "robots") {
+          const already = suggested.every((r) => st.ask.chosen.has(r.id));
+          if (!already)
+            items.push({
+              type: "action",
+              title: `Suggested: ${suggested.map((r) => r.name).join(" and ")}`,
+              desc: suggested.length > 1 ? `${why(suggested[0])}, with ${suggested[1].name} to relieve it` : why(suggested[0]),
+              icon: "★",
+              run: () => {
+                for (const r of suggested) st.ask.chosen.add(r.id);
+                render();
+              },
+            });
+        } else {
+          const r = suggested[0];
+          const a = { ...args, robot: r };
+          const ok = cmd.check?.(s, a) ?? true;
+          if (ok === true)
+            items.push({
+              type: "action",
+              title: `Suggested: ${r.name}`,
+              desc: why(r),
+              icon: "★",
+              run: () => (close(), C().execute(cmd, a)),
+            });
+        }
+      }
       for (const r of choices) {
         if (cmd.robotFilter && !cmd.robotFilter(r, s, args)) continue;
         if (words.length && !matches(`${r.name} ${r.task} ${r.mode} ${r.kind}`.toLowerCase(), words)) continue;
