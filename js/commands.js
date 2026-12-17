@@ -1283,6 +1283,26 @@
     },
   });
 
+  // Alert thresholds as mission configuration: see W.ALERT_PROFILES. The
+  // profile is picked for the job, the way a crew picks a radio plan, and
+  // what it changes is what reaches the operator, not what the aircraft do.
+  for (const p of W.ALERT_PROFILES) {
+    define({
+      id: `alert.profile.${p.id}`,
+      group: "Alerts",
+      icon: "◉",
+      title: `Alert thresholds: ${p.name}`,
+      desc: p.desc,
+      check: () => (W.alertProfile === p.id ? "Already in use" : true),
+      run: () => {
+        W.setAlertProfile(p.id);
+        const r = W.alertRules;
+        GCS.ui.toast(`Alert thresholds: ${p.name} · battery ${r.batWarn}/${r.batCrit}% · link under ${r.linkWarn} · no route held ${r.noRouteHold}s`, "ok");
+        GCS.ui.update();
+      },
+    });
+  }
+
   // ---- Map & view ------------------------------------------------------------
 
   define({

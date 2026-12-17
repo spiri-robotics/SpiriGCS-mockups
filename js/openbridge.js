@@ -223,7 +223,7 @@ import "@oicl/openbridge-webcomponents/dist/icons/icon-com-message-google.js";
 
   function alertItems() {
     // The repeat count is part of the key: a flapping alert folds into the
-    // row that is already there (see W.REALERT), so the list has to redraw
+    // row that is already there (see W.alertRules.realert), so the list has to redraw
     // even though no alert was added or acknowledged.
     const key = W.alerts.map((a) => a.id + (a.acked ? "a" : "") + (a.repeats ? "r" + a.repeats : "")).join();
     if (key === alertKey) return;

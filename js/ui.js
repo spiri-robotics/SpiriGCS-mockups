@@ -508,6 +508,13 @@
     root.innerHTML = "";
     const head = el("div", "panel-title");
     head.append(el("span", "", `Alerts · ${unacked.length}`));
+    // Which thresholds are deciding what reaches this list (W.ALERT_PROFILES).
+    const prof = W.ALERT_PROFILES.find((p) => p.id === W.alertProfile);
+    if (prof) {
+      const tag = el("span", "hint-inline", prof.name);
+      tag.title = `${prof.desc}\nBattery ${W.alertRules.batWarn}/${W.alertRules.batCrit}%, link under ${W.alertRules.linkWarn}, no route held ${W.alertRules.noRouteHold}s. Change it in the palette.`;
+      head.append(tag);
+    }
     const next = GCS.commands.get("alert.next");
     const g = bindingGlyph(next);
     if (g && unacked.length) {

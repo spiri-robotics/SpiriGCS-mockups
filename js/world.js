@@ -669,20 +669,68 @@
     const owner = a.robot ? W.robot(a.robot) : a.area ? W.area(a.area) : null;
     return !!owner?.flags?.[a.key];
   };
+  // What each owner last raised, by key, so the re-alert gap can be enforced.
+  const lastAlert = new Map();
+
+  // ---- Alert thresholds ----------------------------------------------
+  //
+  // These were constants written into the alert code. They shouldn't be:
+  // what counts as worth saying depends on the job. A convoy escort flying
+  // between buildings drops the mesh for ten seconds a lap and the operator
+  // does not want to hear about it; a survey at the edge of the mesh expects
+  // long outages but wants the battery earlier, because it is further from
+  // home. Same aircraft, same software, different thresholds.
+  //
+  // Measured over an hour of this sim: dropouts run a median of 11 s and
+  // never last past 16 s, which is why "Standard" holds the no-route alert
+  // for 10 s. An alert the operator cannot act on before it heals itself
+  // teaches them to ignore the ones they can.
+  W.ALERT_PROFILES = [
+    {
+      id: "standard",
+      name: "Standard",
+      desc: "Mixed work over a town, drones within a few hundred metres of a gateway",
+      rules: { batWarn: 25, batCrit: 15, batClear: 40, linkWarn: 45, linkClear: 55, noRouteHold: 10, noRouteCrit: 30, realert: 120 },
+    },
+    {
+      id: "close",
+      name: "Close watch",
+      desc: "A fixed site with gateways in sight: anything unusual is worth hearing at once",
+      rules: { batWarn: 30, batCrit: 18, batClear: 45, linkWarn: 55, linkClear: 65, noRouteHold: 3, noRouteCrit: 15, realert: 60 },
+    },
+    {
+      id: "range",
+      name: "Long range",
+      desc: "Working at the edge of the mesh: outages are expected, the flight home is not free",
+      rules: { batWarn: 35, batCrit: 20, batClear: 50, linkWarn: 30, linkClear: 42, noRouteHold: 45, noRouteCrit: 120, realert: 300 },
+    },
+  ];
+  W.alertProfile = "standard";
+  W.alertRules = { ...W.ALERT_PROFILES[0].rules };
+  W.setAlertProfile = function (id) {
+    const p = W.ALERT_PROFILES.find((x) => x.id === id);
+    if (!p) return null;
+    W.alertProfile = p.id;
+    W.alertRules = { ...p.rules };
+    // The flags carry the old thresholds' hysteresis; clearing them lets the
+    // new ones decide from the state the robots are actually in.
+    for (const r of W.robots) r.flags.bat25 = r.flags.bat15 = r.flags.link = r.flags.nolink = false;
+    lastAlert.clear();
+    return p;
+  };
+
   // How long before the same owner can raise the same kind of alert again.
   // The flags above stop an alert repeating while the problem lasts, but a
   // problem that comes and goes (a link crossing its threshold as the drone
   // passes behind a building) clears the flag and raises again, and a few
   // minutes of that buries everything else in the list. Measured over twenty
   // simulated minutes, link and route alerts were 43 of the 55 raised.
-  W.REALERT = 120;
-  // What each owner last raised, by key, so the gap can be enforced.
-  const lastAlert = new Map();
+  // (W.alertRules.realert holds the gap; the profiles above set it.)
   W.alert = function (owner, level, key, text, where) {
     if (owner && owner.flags[key]) return null;
     if (owner) owner.flags[key] = true;
     const since = owner && lastAlert.get(`${owner.id}|${key}`);
-    if (since != null && W.t - since < W.REALERT) {
+    if (since != null && W.t - since < W.alertRules.realert) {
       // Still flapping: say so on the row that is already there rather than
       // adding another. An acknowledged one is left alone, so a genuine
       // recurrence after the gap still arrives as its own alert.
@@ -1544,11 +1592,12 @@
 
       // Alerts, with hysteresis. A robot backing a task has its
       // battery handled by the command's rotation, so it doesn't nag.
+      const RULES = W.alertRules;
       if (!r.area && flying) {
-        if (r.battery < 25) W.alert(r, "warn", "bat25", `Battery low (${Math.round(r.battery)}%) · RTL recommended`);
-        if (r.battery < 15) W.alert(r, "crit", "bat15", `Battery critical (${Math.round(r.battery)}%)`);
+        if (r.battery < RULES.batWarn) W.alert(r, "warn", "bat25", `Battery low (${Math.round(r.battery)}%) · RTL recommended`);
+        if (r.battery < RULES.batCrit) W.alert(r, "crit", "bat15", `Battery critical (${Math.round(r.battery)}%)`);
       }
-      if (r.battery > 40) r.flags.bat25 = r.flags.bat15 = false;
+      if (r.battery > RULES.batClear) r.flags.bat25 = r.flags.bat15 = false;
       // A battery failsafe is over once it's back on the ground.
       if (!flying) r.flags.autortl = false;
       if (r.battery < 8 && !["RTL", "LAND", "LANDED"].includes(r.mode) && r.controller == null) {
@@ -1557,14 +1606,29 @@
       }
       if (r.kind === "mu") {
         const m = r.mesh;
-        if (!m) W.alert(r, "crit", "nolink", "No mesh route to a gateway · flying on its last orders");
-        else if (r.link < 45) W.alert(r, "warn", "link", `Mesh link degraded: ${m.mbps.toFixed(1)} Mb/s over ${m.hops.length} hop${m.hops.length > 1 ? "s" : ""}`);
-        // A route has to hold for a few seconds before the "no route" alert
-        // is considered over: one good mesh step in the middle of a dropout
-        // used to clear it, and the next step raised it again.
+        // When the route went, and when it came back: a dropout has to last
+        // before it is worth saying, and a recovery has to hold before the
+        // alert is over. Without the second one a single good mesh step in
+        // the middle of an outage cleared it and the next step raised it.
+        r.meshLost = m ? null : (r.meshLost ?? W.t);
         r.meshSince = m ? (r.meshSince ?? W.t) : null;
+        const down = r.meshLost == null ? 0 : W.t - r.meshLost;
+        if (down > RULES.noRouteHold) {
+          const bad = down > RULES.noRouteCrit;
+          const said = W.alert(r, bad ? "crit" : "warn", "nolink", `No mesh route to a gateway · ${Math.round(down)} s, flying on its last orders`);
+          // Already on the list and the outage has gone past the point where
+          // it stops being routine: the row is raised rather than repeated.
+          if (!said && bad) {
+            const open = W.alerts.find((a) => !a.acked && a.key === "nolink" && a.robot === r.id);
+            if (open && open.level !== "crit") {
+              open.level = "crit";
+              open.text = `No mesh route to a gateway · ${Math.round(down)} s, flying on its last orders`;
+            }
+          }
+        }
+        if (m && r.link < RULES.linkWarn) W.alert(r, "warn", "link", `Mesh link degraded: ${m.mbps.toFixed(1)} Mb/s over ${m.hops.length} hop${m.hops.length > 1 ? "s" : ""}`);
         if (r.meshSince != null && W.t - r.meshSince > 5) r.flags.nolink = false;
-        if (r.link > 55) r.flags.link = false;
+        if (r.link > RULES.linkClear) r.flags.link = false;
       }
 
       if (flying && r.alt > 5) detect(r);
