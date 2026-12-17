@@ -664,6 +664,27 @@
         ctx.stroke();
       }
 
+      // What plant-health surveys have read, as it comes in: a square per
+      // 12 m of ground, coloured by the reading. Drawn under everything
+      // else here because it is the ground, not a thing on it.
+      if (s.layers.health && W.health.size) {
+        const h = W.HEALTH_CELL / 2;
+        for (const c of W.health.values()) {
+          const a = P(c.x - h, c.y - h);
+          const b = P(c.x + h, c.y - h);
+          const d = P(c.x + h, c.y + h);
+          const e = P(c.x - h, c.y + h);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.lineTo(d.x, d.y);
+          ctx.lineTo(e.x, e.y);
+          ctx.closePath();
+          ctx.fillStyle = W.healthColour(c.v);
+          ctx.fill();
+        }
+      }
+
       // Where the mesh has failed. One mark per place rather than per
       // outage: the same spot goes again every lap, and twenty marks on top
       // of each other say less than one that says twenty. Clustered on a
@@ -1522,6 +1543,7 @@
     { group: "seen", id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
     { group: "seen", id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
     { group: "seen", id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
+    { group: "seen", id: "health", on: true, label: "Plant health (NDVI)", desc: "What a plant-health survey has read: red poor, yellow stressed, green healthy, grey not a plant" },
     { group: "radio", id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
     { group: "radio", id: "dropouts", label: "Where links drop", desc: "Every place the mesh has failed this session, grouped: the holes repeat" },
     { group: "tak", id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles", on: true },

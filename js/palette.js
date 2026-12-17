@@ -85,7 +85,7 @@
 
   function robotDesc(r) {
     if (r.kind === "ptz") return `PTZ camera · ${r.mode} · ${r.task}`;
-    return `${r.role ? r.role : r.mode} · ${Math.round(r.battery)}%${r.thermal ? " · thermal camera" : ""} · ${r.task}`;
+    return `${r.role ? r.role : r.mode} · ${Math.round(r.battery)}%${r.thermal ? " · thermal camera" : ""}${r.ndvi ? " · plant-health camera" : ""} · ${r.task}`;
   }
 
   function robotItem(r, run) {
@@ -197,6 +197,8 @@
         const usable = W.robots.filter((r) => ok(r) && r.mode !== "RTL" && (r.kind === "ptz" || r.battery > 25));
         const to = args.target?.obj ?? (args.point && { x: args.point.x, y: args.point.y }) ?? null;
         const anyThermal = usable.some((r) => r.thermal);
+        const anyNdvi = usable.some((r) => r.ndvi);
+        const wantNdvi = !!cmd.canSearch && !!A.health;
         // Thermal aircraft first, when there is a search for them to help
         // with. A tick box because it is a real choice: they are the only
         // two, and sending both to one park leaves none for the next call.
@@ -208,11 +210,23 @@
         // is on mains and cannot go anywhere.
         const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - (to ? Math.hypot(r.x - to.x, r.y - to.y) / 20 : 0);
         const ranked = [...usable].sort(
-          (a, b) => (a.kind === "ptz") - (b.kind === "ptz") || (wantThermal ? !!b.thermal - !!a.thermal : 0) || score(b) - score(a),
+          // The aircraft with the camera the job needs go first, whatever
+          // their battery: without one the job cannot be done at all.
+          (a, b) =>
+            (a.kind === "ptz") - (b.kind === "ptz") ||
+            (wantNdvi ? !!b.ndvi - !!a.ndvi : 0) ||
+            (wantThermal ? !!b.thermal - !!a.thermal : 0) ||
+            score(b) - score(a),
         );
         const aircraft = ranked.filter((r) => r.kind !== "ptz");
         const pool = cmd.canSearch ? aircraft : ranked;
         if (A.count == null) A.count = Math.min(pool.length, Math.max(A.chosen.size, cmd.canSearch ? 3 : 2));
+        // A plant-health map with nobody to find is a two-aircraft job, the
+        // two that can read it. Set once, when the chip is first lit.
+        if (wantNdvi && !searching && !A.countForHealth) {
+          A.countForHealth = true;
+          A.count = Math.min(pool.length, Math.max(1, usable.filter((r) => r.ndvi).length));
+        }
         A.hold = A.hold ?? 1;
         // Whoever was selected when the task was started goes first, then
         // the system fills the rest.
@@ -226,11 +240,12 @@
             r.kind === "ptz" ? "on mains" : `${Math.round(r.battery)}%`,
             r.kind === "ptz" ? "fixed mast" : r.alt > 0.2 ? "flying" : "on the pad",
             r.thermal ? "thermal camera" : null,
+            r.ndvi ? "plant-health camera" : null,
             to ? `${Math.round(Math.hypot(r.x - to.x, r.y - to.y))} m away` : null,
           ]
             .filter(Boolean)
             .join(" · ");
-        const job = searching ? "search" : name.toLowerCase();
+        const job = searching ? "search" : wantNdvi ? "plant-health survey" : name.toLowerCase();
         // The one button. Not a row: it lives in the palette's foot so it
         // is there however far the form is scrolled.
         items.push({
@@ -244,7 +259,7 @@
             const looking = [...look];
             const w = A.wanted;
             const wanted = w ? { top: [...w.top], bottom: [...w.bottom], pack: w.extras.has("pack"), hat: w.extras.has("hat") } : null;
-            C().execute(cmd, { ...args, robots, crew: { find: n, hold: looking.length ? hold : n }, searching: looking, wanted });
+            C().execute(cmd, { ...args, robots, crew: { find: n, hold: looking.length ? hold : n }, searching: looking, wanted, product: A.health ? "health" : null });
           },
         });
 
@@ -252,7 +267,7 @@
           // Tick boxes, one per kind of thing it could be looking for.
           // Ticking none is the mapping survey; ticking all is "anything
           // alive".
-          items.push({ type: "header", title: look.size ? "1 · Looking for" : "1 · Looking for · nothing ticked, so it only maps" });
+          items.push({ type: "header", title: look.size || A.health ? "1 · What for" : "1 · What for · nothing lit, so it only maps the ground" });
           const KINDS = [
             ["child", "A child"],
             ["adult", "An adult"],
@@ -260,8 +275,8 @@
           ];
           items.push({
             type: "chips",
-            title: "Who",
-            any: "nobody · mapping only",
+            title: "Find",
+            any: "nobody",
             chips: KINDS.map(([k, label]) => ({ label, on: look.has(k), run: () => (look.has(k) ? look.delete(k) : look.add(k)) })),
           });
           // Then how to tell that person from the others: the attributes a
@@ -284,6 +299,17 @@
           }
         }
 
+        if (cmd.canSearch) {
+          // A different job for the same survey: what the plants are
+          // doing, from the two aircraft with a multispectral camera.
+          items.push({
+            type: "chips",
+            title: "Map",
+            any: "",
+            note: anyNdvi ? "red poor to green healthy, laid on the map as it is flown" : "no aircraft with the camera is free",
+            chips: [{ label: "Plant health (NDVI)", on: !!A.health, run: () => (A.health = !A.health) }],
+          });
+        }
         items.push({ type: "header", title: `${cmd.canSearch ? "2 · " : ""}Who goes` });
         if (!A.manual) {
           items.push({

@@ -403,6 +403,17 @@
 </section>
 
 <section>
+  <h2>A second sensor: plant health</h2>
+  <div class="pair">
+    <figure><figcaption><b>New</b>: the plant-health camera over the Public Gardens</figcaption><img src="img/ndvi_cam.png" alt="The camera view in plant-health colours: grass light green, most tree crowns dark green, a scattering of orange and red crowns, water near black and the town flat grey. The mini map in the corner shows the same readings as coloured squares over the park."></figure>
+    <figure><figcaption><b>New</b>: asking a survey for it</figcaption><img src="img/ndvi_form.png" alt="The survey form with the Map row's Plant health (NDVI) chip lit, How many 2, Sending mu-6, mu-2, and a Start plant-health survey 2 robots button."></figure>
+  </div>
+  <p class="why">The same aircraft doing a different job. <strong>sim/mu-2 and sim/mu-6 carry a multispectral camera</strong>, and their camera key steps through daylight and plant health (on mu-7 and mu-8 it steps through daylight and thermal). The view is built the way the thermal one is: every surface carries how green it reads, NDVI, and the picture is painted from that. Grey is anything that is not a plant, then red through yellow to deep green. Each tree has its own health, most of them well, about one in ten stressed and a few dead, so there is something to find.</p>
+  <p class="why"><strong>A survey can be asked for a plant-health map</strong> with one chip on the form. The form then sends the two aircraft that can read it, and the readings are laid on the main map square by square as the lanes are flown, on a layer of their own that outlives the survey. When it finishes it says what it found: a run over the Public Gardens read 442 of 446 squares in 202 seconds and reported 92% healthy, 6% stressed, 2% bare or dead. An aircraft without the camera can still be put on the survey and flies its block, but reads nothing, and the task says so.</p>
+  <div class="q"><b>Open:</b> whether a multispectral payload is on the cards for the Mu at all. The numbers are invented: which trees are stressed is a fixed pattern, not a model of anything. The use it was added for is emergency management (flood damage, burn scars, a park after a storm), and it is off unless asked for, so a demo that is not about that never meets it.</div>
+</section>
+
+<section>
   <h2>Not shown here</h2>
   <ul class="rest">
     <li><b>Drones climb over buildings</b> instead of flying through them, using the map's building heights. Following the convoy downtown takes one from 35 m to 80 m and back.</li>

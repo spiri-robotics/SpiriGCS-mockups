@@ -278,25 +278,51 @@
     const x = Math.min(1, Math.max(0, h));
     return x * x * (3 - 2 * x) * 0.6 + x * 0.4;
   };
+  // ---- Plant health ----------------------------------------------------
+  //
+  // The same idea with a different question. A multispectral camera sees
+  // near-infrared, which healthy leaves reflect strongly and stressed ones
+  // do not, and NDVI is the index made from that: near zero for pavement,
+  // water and bare soil, high for dense healthy growth. So every surface
+  // also carries how green it reads (-0.1 to 0.9), and the plant-health
+  // view paints from that: grey for what is not a plant, then red through
+  // yellow to deep green.
+  const VEG = {
+    ground: 0.08, park: 0.68, cemetery: 0.62, wood: 0.78, pitch: 0.52, lot: 0.04, water: -0.05, pier: 0.03, road: 0.03, pad: 0.03,
+    grass: 0.66, gravel: 0.07, path: 0.06, wall: 0.04,
+  };
+  const NDVI_RAMP = [
+    [0.12, 150, 30, 30], [0.3, 215, 60, 40], [0.45, 245, 160, 60], [0.58, 240, 225, 110], [0.7, 150, 205, 95], [0.8, 60, 160, 70], [0.9, 15, 105, 50],
+  ];
+  const ndviRGB = (v) => {
+    // Not vegetation: a flat grey, a little lighter for brighter ground,
+    // so the town reads as "nothing to say here" and the parks stand out.
+    if (v < 0.12) return v < 0 ? [0.1, 0.13, 0.2] : [0.3 + v, 0.3 + v, 0.31 + v];
+    let i = 1;
+    while (i < NDVI_RAMP.length - 1 && NDVI_RAMP[i][0] < v) i++;
+    const [a, b] = [NDVI_RAMP[i - 1], NDVI_RAMP[i]];
+    const f = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0] || 1)));
+    return [1, 2, 3].map((k) => (a[k] + (b[k] - a[k]) * f) / 255);
+  };
   const palColor = (pal, h, out = new T.Color()) => {
-    const [r, g, b] = IR_PALETTES[pal].at(tone(h));
+    const [r, g, b] = pal === "ndvi" ? ndviRGB(h) : IR_PALETTES[pal].at(tone(h));
     return out.setRGB(r, g, b, T.SRGBColorSpace);
   };
   const therm = []; // plain materials: what colour by day, how warm
   const thermGeo = []; // vertex-coloured meshes: a heat per vertex
   const thermHide = []; // things with no business in a thermal picture
   const lambert = (color, o = {}) => {
-    const { heat = 0.5, ...rest } = o;
+    const { heat = 0.5, veg = 0.04, ...rest } = o;
     const m = new T.MeshLambertMaterial({ color, ...rest });
-    if (!rest.vertexColors) therm.push({ m, heat, day: m.color.clone() });
+    if (!rest.vertexColors) therm.push({ m, heat, veg, day: m.color.clone() });
     return m;
   };
-  const flat = (color, order, heat) => {
-    const m = lambert(color, { depthWrite: false, heat });
+  const flat = (color, order, heat, veg) => {
+    const m = lambert(color, { depthWrite: false, heat, veg });
     return [m, order];
   };
   {
-    const [m, o] = flat(DAY.ground, -50, HEAT.ground);
+    const [m, o] = flat(DAY.ground, -50, HEAT.ground, VEG.ground);
     const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), m);
     base.renderOrder = o;
     scene.add(base);
@@ -326,7 +352,7 @@
       byKind.get(g.kind).push(g.pts);
     }
     kinds.forEach((k, i) => {
-      const [m, o] = flat(DAY[k] ?? DAY.ground, -40 + i * 0.1, HEAT[k] ?? HEAT.ground);
+      const [m, o] = flat(DAY[k] ?? DAY.ground, -40 + i * 0.1, HEAT[k] ?? HEAT.ground, VEG[k] ?? VEG.ground);
       m.side = T.DoubleSide;
       const mesh = new T.Mesh(polys(byKind.get(k)), m);
       mesh.renderOrder = o;
@@ -339,6 +365,7 @@
     const pos = [];
     const col = [];
     const heat = [];
+    const veg = [];
     const c = new T.Color();
     let n = 0;
     for (const [kind, v] of Object.entries(W.hill)) {
@@ -350,6 +377,7 @@
           pos.push(v[i + j], v[i + j + 1], v[i + j + 2]);
           col.push(c.r, c.g, c.b);
           heat.push((HEAT[kind] ?? 0.5) + vary);
+          veg.push((VEG[kind] ?? 0.04) + (kind === "grass" ? vary * 6 : 0));
         }
       }
     }
@@ -357,13 +385,13 @@
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    thermGeo.push({ g, day: g.getAttribute("color"), heat, ir: {} });
+    thermGeo.push({ g, day: g.getAttribute("color"), heat, veg, ir: {} });
     scene.add(new T.Mesh(g, lambert(0xffffff, { vertexColors: true, side: T.DoubleSide, flatShading: true })));
   }
   // Flat things up on the hill (the landing pad on the parade square).
   for (const g of W.ground) {
     if (g.z == null) continue;
-    const m = lambert(DAY[g.kind], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, heat: HEAT[g.kind] });
+    const m = lambert(DAY[g.kind], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, heat: HEAT[g.kind], veg: VEG[g.kind] });
     scene.add(new T.Mesh(polys([g.pts], g.z + 0.02), m));
   }
   {
@@ -416,15 +444,30 @@
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
-    thermGeo.push({ g, day: g.getAttribute("color"), heat, ir: {} });
+    thermGeo.push({ g, day: g.getAttribute("color"), heat, veg: null, ir: {} });
     scene.add(new T.Mesh(g, lambert(0xffffff, { vertexColors: true, side: T.DoubleSide })));
   }
 
   // Trees: instanced canopies and trunks.
   let leafMat;
+  let leaf;
   {
-    leafMat = lambert(0x3d6133, { flatShading: true, heat: 0.26 });
-    const leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), leafMat, W.trees.length);
+    leafMat = lambert(0x3d6133, { flatShading: true, heat: 0.26, veg: 1 });
+    leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), leafMat, W.trees.length);
+    // One colour per crown, white except in the plant-health view, where
+    // each tree is painted by its own health: that a few of them are in
+    // trouble is the thing that view is for. (White rather than absent so
+    // the shader is the same one in every view.)
+    const plain = new Float32Array(W.trees.length * 3).fill(1);
+    const health = new Float32Array(W.trees.length * 3);
+    const c = new T.Color();
+    W.trees.forEach((t, i) => {
+      palColor("ndvi", W.treeHealth(t), c);
+      health.set([c.r, c.g, c.b], i * 3);
+    });
+    leaf.userData.plain = new T.InstancedBufferAttribute(plain, 3);
+    leaf.userData.health = new T.InstancedBufferAttribute(health, 3);
+    leaf.instanceColor = leaf.userData.plain;
     const trunkGeo = new T.CylinderGeometry(0.22, 0.3, 1, 6);
     trunkGeo.rotateX(Math.PI / 2);
     trunkGeo.translate(0, 0, 0.5);
@@ -671,11 +714,13 @@
   let irPal = null;
   const tmpC = new T.Color();
   function setIR(on, palette = "white") {
-    const want = on ? (IR_PALETTES[palette] ? palette : "white") : null;
+    const want = on ? (IR_PALETTES[palette] || palette === "ndvi" ? palette : "white") : null;
+    const by = want === "ndvi" ? "veg" : "heat";
     if (want === irPal) return;
     irPal = want;
     for (const t of therm) {
-      if (want) palColor(want, t.heat, t.m.color);
+      if (want === "ndvi" && t.m === leafMat) t.m.color.setRGB(1, 1, 1);
+      else if (want) palColor(want, t[by], t.m.color);
       else t.m.color.copy(t.day);
     }
     // Per-vertex surfaces: a second set of colours, made once per palette
@@ -684,7 +729,7 @@
       if (want && !t.ir[want]) {
         const arr = new Float32Array(t.heat.length * 3);
         for (let i = 0; i < t.heat.length; i++) {
-          palColor(want, t.heat[i], tmpC);
+          palColor(want, by === "veg" ? (t.veg ? t.veg[i] : 0.04) : t.heat[i], tmpC);
           arr[i * 3] = tmpC.r;
           arr[i * 3 + 1] = tmpC.g;
           arr[i * 3 + 2] = tmpC.b;
@@ -710,8 +755,10 @@
     // the thin part shows as a glow through it. The detection model counts
     // the same thing (THIN_LEAF in js/world.js), which is what lets a
     // thermal aircraft find someone the daylight one flies straight over.
-    leafMat.transparent = !!want;
-    leafMat.opacity = want ? 0.7 : 1;
+    const thermal = !!want && want !== "ndvi";
+    leafMat.transparent = thermal;
+    leafMat.opacity = thermal ? 0.7 : 1;
+    leaf.instanceColor = want === "ndvi" ? leaf.userData.health : leaf.userData.plain;
     // Heat does not come from where the light is. An even glow so a
     // surface shows at its own warmth, and a little from the sun's side
     // because the faces it has been on are the warmer ones.
@@ -722,9 +769,17 @@
     sun.intensity = want ? 0.55 : 3.1;
     sky.material.uniforms.ir.value = want ? 1 : 0;
     if (want) {
-      palColor(want, 0.0, sky.material.uniforms.irTop.value);
-      palColor(want, 0.16, sky.material.uniforms.irHor.value);
-      palColor(want, 0.3, scene.fog.color);
+      if (want === "ndvi") {
+        // No reading for the sky: the same flat grey as anything else
+        // that is not a plant.
+        sky.material.uniforms.irTop.value.setRGB(0.05, 0.05, 0.06);
+        sky.material.uniforms.irHor.value.setRGB(0.09, 0.09, 0.1);
+        scene.fog.color.setRGB(0.12, 0.12, 0.13);
+      } else {
+        palColor(want, 0.0, sky.material.uniforms.irTop.value);
+        palColor(want, 0.16, sky.material.uniforms.irHor.value);
+        palColor(want, 0.3, scene.fog.color);
+      }
     } else scene.fog.color.setHex(DAY.haze);
   }
 
@@ -901,11 +956,11 @@
       const lk = m ? `MESH ${m.hops.length}H ${m.mbps.toFixed(1)} Mb/s` : "NO MESH ROUTE";
       text(ctx, lk, 20, bl - 18, { color: !m ? "#ff5d5d" : r.link < 45 ? "#ffb547" : HUD });
     }
-    text(ctx, `${o.ir ? "IR" : r.thermal ? "EO+IR" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
+    text(ctx, `${o.ir ? (o.palette === "ndvi" ? "NDVI" : "IR") : r.thermal ? "EO+IR" : r.ndvi ? "EO+NDVI" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
     // Say which camera and which way round it is: in black-hot the warm
     // things are the dark ones, and nothing else on screen tells you.
     if (o.ir) {
-      const s2 = `THERMAL · ${IR_PALETTES[o.palette]?.name ?? "WHITE HOT"}`;
+      const s2 = o.palette === "ndvi" ? "PLANT HEALTH (NDVI) · RED POOR · GREEN GOOD · GREY NOT A PLANT" : `THERMAL · ${IR_PALETTES[o.palette]?.name ?? "WHITE HOT"}`;
       ctx.font = `700 13px ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, monospace`;
       const tw = ctx.measureText(s2).width;
       const by = bl - 82; // above the three status lines

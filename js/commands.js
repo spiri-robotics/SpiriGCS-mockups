@@ -641,12 +641,28 @@
     pointFrom: "reticle",
     run: (a) => byId.get("area.watch").run(a),
   });
+  const camsOf = (r) => ["eo", r?.thermal && "ir", r?.ndvi && "ndvi"].filter(Boolean);
+  // The camera after the one showing, or null when daylight is all it has.
+  const nextCam = (r) => {
+    const cams = camsOf(r);
+    if (cams.length < 2) return null;
+    return cams[(Math.max(0, cams.indexOf(S().cam ?? "eo")) + 1) % cams.length];
+  };
+  const fittedTo = () => {
+    const names = (k) => W.robots.filter((x) => x[k]).map((x) => x.name.replace(/^sim\//, "")).join(" and ");
+    return `thermal: ${names("thermal")} · plant health: ${names("ndvi")}`;
+  };
   define({
     id: "remote.ir",
     group: "Remote",
     icon: "◐",
-    title: () => (!watched()?.thermal ? "Thermal camera · not fitted to this one" : S().ir ? "Switch to daylight camera" : "Switch to thermal camera"),
-    desc: () => (watched()?.thermal ? "" : `Fitted to ${W.robots.filter((r) => r.thermal).map((r) => r.name).join(" and ")}`),
+    // One key steps through the cameras this aircraft carries: daylight,
+    // then thermal or plant-health if it has one, then back.
+    title: () => {
+      const next = nextCam(watched());
+      return next == null ? "Other cameras · none fitted to this one" : { eo: "Switch to daylight camera", ir: "Switch to thermal camera", ndvi: "Switch to plant-health camera (NDVI)" }[next];
+    },
+    desc: () => (nextCam(watched()) == null ? fittedTo() : ""),
     modes: ["remote"],
     keys: ["I"],
     pad: ["Left"],
@@ -654,8 +670,10 @@
     // and is dead on the next reads as broken.
     run: () => {
       const r = watched();
-      if (!r?.thermal) return `${r?.name ?? "This one"} has no thermal camera · ${W.robots.filter((x) => x.thermal).map((x) => x.name).join(" and ")} do`;
-      S().ir = !S().ir;
+      const next = nextCam(r);
+      if (next == null) return `${r?.name ?? "This one"} has only the daylight camera · ${fittedTo()}`;
+      S().cam = next;
+      S().ir = next === "ir";
     },
   });
   define({
@@ -666,7 +684,7 @@
     desc: "White hot, black hot, ironbow",
     modes: ["remote"],
     keys: ["Shift+I"],
-    when: (s) => s.ir && !!watched()?.thermal,
+    when: (s) => s.cam === "ir" && !!watched()?.thermal,
     run: () => {
       const order = Object.keys(GCS.fpv.IR_PALETTES);
       S().irPalette = order[(order.indexOf(S().irPalette) + 1) % order.length];
@@ -772,8 +790,8 @@
     canSearch: true,
     check: (s, a) => all(freeCheck(s, a, "survey"), !a.robots.length || drones(a.robots).length ? true : "A survey needs drones"),
     keys: ["Shift+S"],
-    run: ({ robots, polygon, crew, searching, wanted }) => {
-      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew, searching, wanted });
+    run: ({ robots, polygon, crew, searching, wanted, product }) => {
+      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew, searching, wanted, product });
       app().selectArea(a.id);
       return `${a.id} survey: ${names(robots)}`;
     },

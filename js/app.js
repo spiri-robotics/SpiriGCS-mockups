@@ -57,6 +57,10 @@
     // grey picture, and switching to it from daylight reads as "the colour
     // went off" rather than "this is a different camera".
     irPalette: "iron",
+    // Which camera the remote view is on: "eo" daylight, "ir" thermal,
+    // "ndvi" plant health. An aircraft without the one asked for shows
+    // daylight, and the setting is kept for when you step back.
+    cam: "eo",
     pick: null, // { prompt, cb, from, kind: point|line|polygon, pts, cursor }
     recent: [],
     history: [], // commands run from the palette, newest first
@@ -354,6 +358,7 @@
     } else letGo(r);
     state.mode = "overview";
     state.possessed = null;
+    state.cam = "eo";
     state.observing = false;
     state.camOnly = false;
     state.precision = false;
@@ -1032,7 +1037,10 @@
     // Thermal is a camera some aircraft carry, not a filter on any picture:
     // step from one that has it to one that does not and you are back in
     // daylight, with the setting kept for when you step back.
-    const irNow = state.mode === "remote" && state.ir && !!W.robot(state.possessed)?.thermal;
+    const seenBy = state.mode === "remote" ? W.robot(state.possessed) : null;
+    const ndviNow = state.cam === "ndvi" && !!seenBy?.ndvi;
+    const irNow = (state.cam === "ir" && !!seenBy?.thermal) || ndviNow;
+    const palNow = ndviNow ? "ndvi" : state.irPalette;
     document.body.classList.toggle("ir", irNow);
 
     if (state.mode === "overview") {
@@ -1058,14 +1066,14 @@
     } else {
       const r = W.robot(state.possessed);
       const { w, h } = sized(fpvRenderer);
-      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: irNow, palette: state.irPalette });
+      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: irNow, palette: palNow });
       const hud = fit($("hud"));
       hud.ctx.clearRect(0, 0, hud.w, hud.h);
       state.hopFlash = Math.max(0, state.hopFlash - dt);
       const linkNoise = r.kind === "mu" && r.link < 45 ? (45 - r.link) / 45 : 0;
       // The video as H.264 over a bad link would decode it (the HUD on top stays clean).
       GCS.codec.apply(hud.ctx, fpvRenderer.domElement, hud.w, hud.h, Math.min(1, Math.max(linkNoise, state.hopFlash * 4)), dt);
-      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: irNow, palette: state.irPalette, precision: state.precision });
+      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: irNow, palette: palNow, precision: state.precision });
       if (state.hopFlash > 0) {
         hud.ctx.fillStyle = `rgba(0,0,0,${state.hopFlash * 2})`;
         hud.ctx.fillRect(0, 0, hud.w, hud.h);

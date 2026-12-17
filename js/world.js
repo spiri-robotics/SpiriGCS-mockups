@@ -225,6 +225,80 @@
   // above these has nothing left to hit and need not be walked.
   W.treeTop = Math.max(0, ...W.trees.map((t) => t.z + t.h * 0.62 + t.r * 1.2));
   W.coverTop = Math.max(W.treeTop, ...W.buildings.map((b) => b.base + b.h));
+
+  // ---- Plant health -----------------------------------------------------
+  //
+  // What a multispectral camera would read off the ground: NDVI, roughly
+  // -0.1 (water) to 0.9 (dense healthy canopy). Made up, but made up the
+  // same way every time and with structure a survey can find: most trees
+  // are well, about one in ten is stressed and a few are dead, and the
+  // grass has worn and dry patches.
+  const hash = (a, b) => {
+    const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return v - Math.floor(v);
+  };
+  W.treeHealth = function (t) {
+    const h = hash(Math.round(t.x), Math.round(t.y));
+    if (h < 0.035) return 0.16 + h * 2; // dead or dying
+    if (h < 0.13) return 0.36 + (h - 0.035) * 1.4; // stressed
+    return 0.74 + hash(t.y, t.x) * 0.14;
+  };
+  const GREEN = { park: 0.68, cemetery: 0.62, wood: 0.78, pitch: 0.52, grass: 0.66, water: -0.05 };
+  const inPoly = (pts, x, y) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i];
+      const [xj, yj] = pts[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  W.ndviAt = function (x, y) {
+    // Under a crown the camera reads the crown.
+    for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+      const cell = TG.get(`${Math.floor(x / TCELL) + (k % 3) - 1},${Math.floor(y / TCELL) + Math.floor(k / 3) - 1}`);
+      if (!cell) continue;
+      for (const t of cell) if (Math.hypot(t.x - x, t.y - y) < t.r) return W.treeHealth(t);
+    }
+    let base = 0.06;
+    for (const g of GCS.citadel.ground) if (GREEN[g.kind] != null && inPoly(g.pts, x, y)) base = GREEN[g.kind];
+    if (base < 0.3) return base;
+    // Slow variation across the grass, and worn patches where it dips.
+    const drift = Math.sin(x * 0.021 + 1.3) * Math.sin(y * 0.017 + 0.4) * 0.08;
+    const patch = Math.sin(x * 0.047 + 2.1) * Math.sin(y * 0.053 + 5.2);
+    return Math.max(0.14, base + drift - (patch > 0.72 ? (patch - 0.72) * 1.6 : 0));
+  };
+  // What a plant-health survey has read so far, on a 12 m grid. Kept on the
+  // world and not on the task, so the map outlives the survey that made it.
+  W.HEALTH_CELL = 12;
+  W.health = new Map();
+  // The map's colours for a reading, the same ramp the camera view uses.
+  const RAMP = [
+    [0.12, 150, 30, 30], [0.3, 215, 60, 40], [0.45, 245, 160, 60], [0.58, 240, 225, 110], [0.7, 150, 205, 95], [0.8, 60, 160, 70], [0.9, 15, 105, 50],
+  ];
+  W.healthColour = function (v, alpha = 0.78) {
+    if (v < 0.12) return `rgba(120,120,124,${alpha * 0.55})`;
+    let i = 1;
+    while (i < RAMP.length - 1 && RAMP[i][0] < v) i++;
+    const [a, b] = [RAMP[i - 1], RAMP[i]];
+    const f = Math.min(1, Math.max(0, (v - a[0]) / (b[0] - a[0] || 1)));
+    const c = [1, 2, 3].map((k) => Math.round(a[k] + (b[k] - a[k]) * f));
+    return `rgba(${c[0]},${c[1]},${c[2]},${alpha})`;
+  };
+  W.healthBand = (v) => (v < 0.12 ? "none" : v < 0.3 ? "bare" : v < 0.56 ? "stressed" : "healthy");
+  // The share of each kind over an area, of the plant cells read so far.
+  W.healthSummary = function (a) {
+    const n = { healthy: 0, stressed: 0, bare: 0 };
+    let read = 0;
+    for (const c of W.health.values()) {
+      if (!W.inArea(a, c.x, c.y)) continue;
+      read++;
+      const b = W.healthBand(c.v);
+      if (b !== "none") n[b]++;
+    }
+    const plants = n.healthy + n.stressed + n.bare || 1;
+    return { read, total: a.healthCells ?? 0, healthy: n.healthy / plants, stressed: n.stressed / plants, bare: n.bare / plants };
+  };
   const inCanopy = (x, y, z) => {
     const ci = Math.floor(x / TCELL);
     const cj = Math.floor(y / TCELL);
@@ -419,6 +493,8 @@
     gimbal: -80,
   });
   robot("mu-2", {
+    // One of two with a multispectral camera, for plant-health surveys.
+    ndvi: true,
     x: PLACES.perimeter[0][0],
     y: PLACES.perimeter[0][1],
     alt: 40,
@@ -458,6 +534,7 @@
     hand: { path: shore.concat(shore.slice(1, -1).reverse()), idx: 1, alt: 28, loop: true, speed: 6 },
   });
   robot("mu-6", {
+    ndvi: true,
     mode: "LANDED",
     x: W.home.x + 8,
     y: W.home.y + 2,
@@ -1083,7 +1160,7 @@
     GCS.emit("areas");
   };
 
-  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching, wanted }) {
+  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching, wanted, product }) {
     const a = {
       id: `TK-${++areaSeq}`,
       kind,
@@ -1122,6 +1199,17 @@
     a.wanted = a.searching && any && (look.includes("child") || look.includes("adult")) ? { top: wanted.top ?? [], bottom: wanted.bottom ?? [], pack: !!wanted.pack, hat: !!wanted.hat } : null;
     a.passed = 0;
     if (kind === "survey") a.lanes = lanes(geom.pts, 40);
+    // A survey can also be asked for a plant-health map. It needs an
+    // aircraft with the multispectral camera on it; the others still fly
+    // their blocks and read nothing.
+    if (kind === "survey" && product === "health") {
+      a.product = "health";
+      const xs = geom.pts.map((q) => q[0]);
+      const ys = geom.pts.map((q) => q[1]);
+      const S = W.HEALTH_CELL;
+      a.healthCells = 0;
+      for (let x = Math.floor(Math.min(...xs) / S) * S + S / 2; x < Math.max(...xs); x += S) for (let y = Math.floor(Math.min(...ys) / S) * S + S / 2; y < Math.max(...ys); y += S) if (W.inArea(a, x, y)) a.healthCells++;
+    }
     W.areas.push(a);
     for (const r of robots) W.assign(r, a);
     GCS.emit("areas");
@@ -1660,6 +1748,12 @@
     if (a.done) {
       for (const r of drones) if (r.role === "station" || r.role === "relief") (setRole(r, a, "returning"), (r.mode = "RTL"));
       a.status = "Complete";
+      if (a.product === "health") {
+        const hs = W.healthSummary(a);
+        const pc = (v) => `${Math.round(v * 100)}%`;
+        a.status = hs.read ? `Complete · ${pc(hs.healthy)} healthy · ${pc(hs.stressed)} stressed · ${pc(hs.bare)} bare` : "Complete · no plant-health camera flew it";
+        W.alert(a, "info", "done", hs.read ? `${a.name} complete · plant health: ${pc(hs.healthy)} healthy, ${pc(hs.stressed)} stressed, ${pc(hs.bare)} bare or dead` : `${a.name} complete · no plant-health reading, no aircraft with the camera flew it`);
+      } else
       W.alert(a, "info", "done", `${a.name} complete`);
       if (a.keep === "until done") {
         W.removeArea(a);
@@ -1753,6 +1847,24 @@
     if (rel) parts.push(`${rel.name} en route`);
     if (watchingCams.length) parts.push(watchingCams.map((c) => c.name).join(", "));
     if (a.kind === "survey") parts.push(`${Math.round(a.progress * 100)}%`);
+    if (a.product === "health") {
+      // Whatever is under an aircraft with the camera gets read, a swath
+      // as wide as the lanes are apart.
+      const S = W.HEALTH_CELL;
+      const readers = drones.filter((r) => r.ndvi && r.role === "station" && r.alt > 5);
+      for (const r of readers) {
+        for (let x = Math.floor((r.x - 22) / S) * S + S / 2; x < r.x + 22; x += S) {
+          for (let y = Math.floor((r.y - 22) / S) * S + S / 2; y < r.y + 22; y += S) {
+            const k = `${x},${y}`;
+            if (W.health.has(k) || Math.hypot(x - r.x, y - r.y) > 22 || !W.inArea(a, x, y)) continue;
+            W.health.set(k, { x, y, v: W.ndviAt(x, y), t: W.t, by: r.id });
+          }
+        }
+      }
+      const hs = W.healthSummary(a);
+      if (!drones.some((r) => r.ndvi)) parts.push("no plant-health camera on it");
+      else if (hs.read) parts.push(`plant health ${Math.round((hs.read / (hs.total || 1)) * 100)}% read`);
+    }
     // People it decided were not who you are looking for. Worth saying:
     // a search that quietly skipped eleven people is a search you would
     // want to know had skipped eleven people.
