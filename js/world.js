@@ -230,15 +230,34 @@
     return false;
   };
   W.clearView = function (ax, ay, az, bx, by, bz) {
+    return W.sightQuality(ax, ay, az, bx, by, bz) > 0;
+  };
+
+  // How well a camera at a can see b, from 0 (nothing) to 1 (clear).
+  // A building is opaque: a roof on the line and there is no view at all.
+  // Foliage is not. It used to be treated the same way, and the result was
+  // that a person under trees was either reported at full confidence or not
+  // reported at all, flickering between the two as the drone moved. Here the
+  // canopy on the line is counted instead, and what comes back is a fraction
+  // of the subject the camera can actually make out, which is what a
+  // detector would have to work from.
+  W.sightQuality = function (ax, ay, az, bx, by, bz) {
     const len = Math.hypot(bx - ax, by - ay, bz - az);
+    let n = 0;
+    let leaf = 0;
     for (let d = 2; d < len - 1.5; d += 1.5) {
       const f = d / len;
       const x = ax + (bx - ax) * f;
       const y = ay + (by - ay) * f;
       const z = az + (bz - az) * f;
-      if (W.roofZ(x, y) > z || inCanopy(x, y, z)) return false;
+      if (W.roofZ(x, y) > z) return 0;
+      n++;
+      if (inCanopy(x, y, z)) leaf++;
     }
-    return true;
+    if (!n) return 1;
+    // A metre and a half of leaves is a branch to see past; ten metres of it
+    // is a tree. The fall-off is steep rather than linear for that reason.
+    return clamp(1 - (leaf / n) * 3.2, 0, 1);
   };
 
   // Where a robot is in the world. Its ground follows the terrain smoothly
@@ -538,6 +557,16 @@
       p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
       p.x += Math.sin(p.hdg) * p.wander * dt;
       p.y += Math.cos(p.hdg) * p.wander * dt;
+      // Someone a scenario has put in one place stays in it: they turn back
+      // at the edge rather than drifting out of the area being searched.
+      const b = p.keepIn;
+      if (b) {
+        if (p.x < b.x0 || p.x > b.x1 || p.y < b.y0 || p.y > b.y1) {
+          p.x = clamp(p.x, b.x0, b.x1);
+          p.y = clamp(p.y, b.y0, b.y1);
+          p.hdg += Math.PI * 0.6;
+        }
+      }
       return;
     }
     const w = p.walk;
@@ -1633,6 +1662,10 @@
 
       if (flying && r.alt > 5) detect(r);
     }
+
+    // A running scenario watches the same world everyone else does and
+    // decides when its story is over (js/scenarios.js).
+    GCS.scenarios?.tick();
   };
 
   let detSeq = 0;
@@ -1654,7 +1687,14 @@
     // to it, past the buildings and trees (it used to go by distance alone,
     // and "detected" people on the far side of a building).
     const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
-    if (!W.clearView(r.x, r.y, camZ, p.x, p.y, W.groundZ(p.x, p.y) + (kind === "Person" ? 0.9 : 0.7))) return;
+    const q = W.sightQuality(r.x, r.y, camZ, p.x, p.y, W.groundZ(p.x, p.y) + (kind === "Person" ? 0.9 : 0.7));
+    // Too little of them in view to call it anything. Below this the sim
+    // reports nothing rather than guessing, which is the honest version of
+    // what a detector does and the reason a search over woodland takes
+    // several passes.
+    if (q < 0.3) return;
+    // What the detector would make of that much of a subject.
+    const want = clamp((0.71 + R() * 0.25) * (0.5 + 0.5 * q), 0.3, 0.96);
     let det = detOf.get(p.id);
     if (!det && W.t - (dismissed.get(p.id) ?? -1e9) < 60) return;
     if (!det) {
@@ -1663,7 +1703,7 @@
         subject: p.id,
         ...(kind === "Person" ? { person: p.id } : { car: p.id }),
         kind,
-        conf: 0.71 + R() * 0.25,
+        conf: want,
         by: r.id,
         x: p.x + rand(-4, 4),
         y: p.y + rand(-4, 4),
@@ -1682,6 +1722,10 @@
     }
     det.x += (p.x - det.x) * 0.1;
     det.y += (p.y - det.y) * 0.1;
+    // Confidence follows the view: a subject walking under trees is held
+    // less and less certainly rather than vanishing at full confidence.
+    det.conf += (want - det.conf) * 0.08;
+    det.sight = q;
     det.t = W.t;
     det.by = r.id;
   }

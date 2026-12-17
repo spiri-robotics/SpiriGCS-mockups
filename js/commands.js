@@ -1303,6 +1303,32 @@
     });
   }
 
+  // Scenarios (js/scenarios.js): the mockup arranged into a situation, for
+  // showing someone what the thing is for rather than what it can do.
+  define({
+    id: "scenario.lostChild",
+    group: "Alerts",
+    icon: "⚲",
+    title: "Scenario: missing child",
+    desc: "A child lost in the park; the fleet sweeps the trees and the detections come back weak",
+    run: () => {
+      const r = GCS.scenarios.lostChild();
+      return `Search started over the park: ${W.area(r.search)?.robots.length ?? 0} aircraft`;
+    },
+  });
+  define({
+    id: "scenario.clear",
+    group: "Alerts",
+    icon: "⌫",
+    title: "Scenario: end",
+    desc: "Remove the scenario's people and tasks; the fleet goes back to what it was doing",
+    check: () => (GCS.scenarios.state() ? true : "No scenario running"),
+    run: () => {
+      GCS.scenarios.clear();
+      return "Scenario ended";
+    },
+  });
+
   // ---- Map & view ------------------------------------------------------------
 
   define({

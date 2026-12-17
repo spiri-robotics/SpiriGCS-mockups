@@ -826,9 +826,22 @@
           continue;
         }
         const ahead = P(car.x + Math.sin(car.hdg) * 30, car.y + Math.cos(car.hdg) * 30);
-        headingArrow(ctx, p.x, p.y, Math.atan2(ahead.y - p.y, ahead.x - p.x), GCS.colors.tak);
+        const aim = Math.atan2(ahead.y - p.y, ahead.x - p.x);
+        headingArrow(ctx, p.x, p.y, aim, GCS.colors.tak);
         drawMil(ctx, milSymbol(GCS.MIL.convoy), p.x, p.y);
-        contactLabels.push({ s: "CONVOY", x: p.x + 17, y: p.y - 5 });
+        // The name goes on whichever side the arrow isn't: it used to sit at
+        // a fixed offset to the right and spent every eastbound leg lying
+        // across the heading, which is the one thing the arrow is there to
+        // show. Below the symbol when the arrow is level, so the two never
+        // share a line.
+        const right = Math.cos(aim) < 0.25;
+        const level = Math.abs(Math.sin(aim)) < 0.4;
+        contactLabels.push({
+          s: "CONVOY",
+          x: p.x + (right ? 17 : -17),
+          y: p.y + (level ? 22 : -5),
+          align: right ? "left" : "right",
+        });
       }
       // Names go on after all the icons, and stack: where one would land on
       // another (two of a team standing together), it drops a line, so you
@@ -836,8 +849,11 @@
       ctx.font = "700 11px ui-monospace, monospace";
       for (const l of contactLabels) {
         const lw = ctx.measureText(l.s).width;
-        const y = bookSpace(l.x, l.y - 9, lw, 12) + 9;
-        label(ctx, l.s, l.x, y, { size: 11, weight: 700, color: "#ffffff" });
+        const align = l.align ?? "left";
+        // Book the space the text will actually cover, which is to the left
+        // of the anchor when the text ends there.
+        const y = bookSpace(align === "right" ? l.x - lw : l.x, l.y - 9, lw, 12) + 9;
+        label(ctx, l.s, l.x, y, { size: 11, weight: 700, color: "#ffffff", align });
       }
 
 

@@ -26,5 +26,6 @@ import "./taskdata.js";
 import "./assistant.js";
 import "./palette.js";
 import "./input.js";
+import "./scenarios.js";
 import "./app.js";
 import "./openbridge.js";
