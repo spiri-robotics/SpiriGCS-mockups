@@ -498,6 +498,51 @@ body[data-mode="remote"] #roster {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* The tag for an extra camera. Its own two colours, taken from the views
+   themselves (the purple of the thermal palette, the green of healthy
+   growth) and used nowhere else, so they are not read as status. */
+/* Across the foot of the card's picture, where there is always room.
+   Beside the name it squeezed "sim/mu-7" down to "sim/…", and on the
+   battery line it wrapped the line on a card that had a relief count. */
+.card {
+  position: relative;
+}
+.card .sensors {
+  position: absolute;
+  /* The picture's own bottom-left corner: card border and padding in, and
+     the picture's height less the tag's down. */
+  left: 11px;
+  top: 41px;
+  display: flex;
+  gap: 3px;
+  pointer-events: none;
+}
+.card .sensors:empty {
+  display: none;
+}
+.card .sensor {
+  pointer-events: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font: 700 9px var(--mono);
+  letter-spacing: 0.04em;
+  line-height: 15px;
+  color: #fff;
+}
+.card .sensor i {
+  font-style: normal;
+  font-size: 10px;
+}
+.card .sensor.thermal {
+  background: #7a3fb0;
+}
+.card .sensor.ndvi {
+  background: #2f7d4f;
+}
 .card .num {
   font: 10px var(--mono);
   color: var(--muted);

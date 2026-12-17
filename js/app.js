@@ -595,6 +595,17 @@
     const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Confirmed · following" });
     hold.name = "Confirmed · following";
     hold.alt = 34;
+    // Circling was for the closer look: getting round to the side for a
+    // view of who it is. Once you have said who it is, it goes back to
+    // trailing them. It used to keep circling, because "Closer look" turned
+    // it on and nothing ever turned it off.
+    for (const id of hold.robots) {
+      const r = W.robot(id);
+      if (r?.circle) {
+        r.circle = false;
+        W.sayCircling(r);
+      }
+    }
     const sent = W.standDown(area, area.crew?.hold ?? 0);
     if (!area.robots.length) W.removeArea(area);
     const back = sent.filter((m) => m.to).length;

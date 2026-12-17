@@ -107,7 +107,19 @@
     return query.trim().split(/\s+/).filter(Boolean).every((w) => wordRe(w).test(text));
   }
   const taskHay = (a) => [a.id, a.name, a.kind, W.typeOf(a.kind), a.status, a.keep, a.paused && "paused", !a.covered && "uncovered", ...a.robots];
-  const robotHay = (r) => [r.id, r.kind === "ptz" ? "camera ptz" : "drone mu", r.mode, r.task, r.role, r.controller, ...W.areas.filter((a) => a.robots.includes(r.id)).map((a) => a.id)];
+  // The extra camera an aircraft carries, as a small tag on its card. Most
+  // have only the daylight one and get nothing, so the two kinds that do
+  // stand out when you are choosing who to send. Words, not just a glyph:
+  // nobody should have to learn what a half-moon means.
+  const SENSORS = [
+    ["thermal", "◐", "THERMAL", "Carries a thermal camera beside the daylight one: finds people under trees"],
+    ["ndvi", "❋", "NDVI", "Carries a plant-health (NDVI) camera beside the daylight one"],
+  ];
+  const sensorBadge = (r) =>
+    SENSORS.filter(([k]) => r[k])
+      .map(([k, glyph, word, tip]) => `<span class="sensor ${k}" title="${tip}"><i>${glyph}</i>${word}</span>`)
+      .join("");
+  const robotHay = (r) => [r.id, r.kind === "ptz" ? "camera ptz" : "drone mu", r.thermal && "thermal ir infrared", r.ndvi && "ndvi plant health multispectral", r.mode, r.task, r.role, r.controller, ...W.areas.filter((a) => a.robots.includes(r.id)).map((a) => a.id)];
 
   // What the map keeps lit while the open list is filtered; the rest is dimmed.
   // Filtering tasks keeps their robots lit; filtering robots keeps their tasks.
@@ -393,6 +405,7 @@
         c.style.setProperty("--c", r.color);
         c.innerHTML = `
           <canvas class="thumb"></canvas>
+          <span class="sensors">${sensorBadge(r)}</span>
           <div class="info">
             <div class="row1"><span class="num">${r.num}</span><b class="name">${r.name}</b><span class="mode"></span></div>
             <div class="task"></div>
