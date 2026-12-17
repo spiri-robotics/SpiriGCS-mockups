@@ -42,12 +42,19 @@
     DET_EXPIRE: 1800,
     // Losing someone: once nobody has seen them for LOST_AFTER seconds,
     // where they are is no longer a point. It is a circle around the last
-    // sighting that grows at walking pace, LOST_SPEED, until the search is
+    // sighting that grows at the pace they were going, until the search is
     // hopeless at LOST_MAX. (A person follows streets rather than spreading
     // out as a disc, so the truthful shape is smaller than this; the roads
     // are in the data if we ever want to draw it properly.)
-    LOST_AFTER: 25,
-    LOST_SPEED: 1.4,
+    // Longer than it was: a camera now loses sight of somebody under trees
+    // for a few seconds at a time as a matter of course, and treating every
+    // one of those as a lost subject sent the aircraft off to search for
+    // a child who was directly below it.
+    LOST_AFTER: 40,
+    // The circle grows at the speed the subject was last seen moving, not
+    // at a flat walking pace. Somebody ambling under a tree does not become
+    // a two-hundred-metre search area because the canopy closed over them.
+    LOST_MIN_SPEED: 0.35,
     LOST_MAX: 400,
     markers: [],
     alerts: [],
@@ -619,7 +626,11 @@
   W.lostRadius = function (o) {
     if (!o || !W.isDetection(o)) return 0;
     const age = W.t - o.t;
-    return age < W.LOST_AFTER ? 0 : Math.min(age * W.LOST_SPEED, W.LOST_MAX);
+    if (age < W.LOST_AFTER) return 0;
+    // From zero at the moment they count as lost, rather than jumping to
+    // whatever the age happened to be.
+    const spread = Math.max(W.LOST_MIN_SPEED, (o.v ?? 1) * 1.3);
+    return Math.min((age - W.LOST_AFTER) * spread, W.LOST_MAX);
   };
   W.trackable = (ref) => W.trackables().find((t) => t.ref === ref)?.obj ?? null;
   W.trackableName = (ref) => W.trackables().find((t) => t.ref === ref)?.name ?? ref;
@@ -1521,6 +1532,7 @@
             flyToward(r, o.x + Math.sin(ang) * band, o.y + Math.cos(ang) * band, Math.max(r.trackAlt ?? 35, 45), 15, dt);
             aimAt(r, { x: r.x + (o.x - r.x) * 0.3, y: r.y + (o.y - r.y) * 0.3 }, dt, 2.5);
             r.task = `lost · searching ${Math.round(lost)} m`;
+            r.lostSpread = o.v;
             W.alert(r, "warn", "lost", `lost ${W.trackableName(r.track)} · searching ${Math.round(lost)} m around the last sighting`, { x: o.x, y: o.y });
             break;
           }
@@ -1742,6 +1754,16 @@
         al.det = det.id;
         al.snap = det.snap;
       }
+    }
+    // How fast they are actually going, from the track itself: it decides
+    // how far they could have got once the camera loses them. Measured over
+    // a couple of seconds rather than frame to frame, because the fix
+    // wobbles and a wobble divided by a tenth of a second reads as running.
+    det.va = det.va ?? { x: det.x, y: det.y, t: W.t };
+    if (W.t - det.va.t > 2) {
+      const v = Math.min(3, Math.hypot(det.x - det.va.x, det.y - det.va.y) / (W.t - det.va.t));
+      det.v = det.v == null ? v : det.v + (v - det.v) * 0.4;
+      det.va = { x: det.x, y: det.y, t: W.t };
     }
     // A tracker holding somebody in clear view closes on where they
     // actually are; one catching glimpses through branches does not.
