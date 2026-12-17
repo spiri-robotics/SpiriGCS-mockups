@@ -481,6 +481,91 @@
   }
   GCS.on("detection", snapshot);
 
+  // ---- A search asks ------------------------------------------------------
+  //
+  // A survey marked as looking for somebody puts what it finds in front of
+  // the operator rather than deciding anything: a fresh frame, what the
+  // detector makes of it, and three answers. Yes puts an aircraft on them
+  // and stands the search down to the crew the task says it wants once
+  // found, which sends the rest back to the jobs they were taken off. A
+  // mapping survey has this flag off and stays quiet, because a survey over
+  // a park that asks about every passer-by is a survey nobody runs twice.
+  const ASK_CONF = 0.45;
+  const asked = new Map(); // detection id -> when we last asked
+
+  function askAbout(det, area) {
+    asked.set(det.id, Infinity);
+    snapshot(det);
+    const by = W.robot(det.by);
+    GCS.ui.askConfirm({
+      title: `Possible match · ${Math.round(det.conf * 100)}%`,
+      sub: `${by ? by.name : "GCS"} · ${area.name} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of them in view` : "partly obscured"}`,
+      img: det.snap,
+      actions: [
+        { label: "Yes", kind: "yes", run: () => confirmFound(det, area) },
+        {
+          label: "Closer look",
+          kind: "",
+          run: () => {
+            const r = W.robot(det.by);
+            if (r) {
+              if (!W.areas.some((a) => a.kind === "follow" && a.geom.ref === det.id)) {
+                const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: [r], name: "Unconfirmed contact" });
+                a.alt = 34;
+              }
+              r.circle = true;
+              W.sayCircling(r);
+            }
+            asked.set(det.id, W.t + 20);
+          },
+        },
+        {
+          label: "No",
+          kind: "no",
+          run: () => {
+            const held = W.areas.find((a) => a.kind === "follow" && a.geom.ref === det.id && a.name === "Unconfirmed contact");
+            if (held) W.removeArea(held);
+            W.removeMark(det);
+            W.alert(null, "info", `ruled-out-${det.id}`, `${det.id} ruled out by the operator · ${area.name} continues`, { x: det.x, y: det.y });
+          },
+        },
+      ],
+    });
+  }
+
+  function confirmFound(det, area) {
+    const by = W.robot(det.by);
+    const held = W.areas.find((a) => a.kind === "follow" && a.geom.ref === det.id);
+    const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Confirmed · following" });
+    hold.name = "Confirmed · following";
+    hold.alt = 34;
+    const sent = W.standDown(area, area.crew?.hold ?? 0);
+    if (!area.robots.length) W.removeArea(area);
+    const back = sent.filter((m) => m.to).length;
+    W.alert(by, "crit", `confirmed-${det.id}`, `Confirmed by the operator · ${by ? by.name : "GCS"} holding`, { x: det.x, y: det.y });
+    if (sent.length) toast(`${area.name} stood down · ${sent.length} released${back ? `, ${back} back on their previous tasks` : ""}`, "ok");
+    selectArea(hold.id, { fly: true });
+    GCS.scenarios?.onConfirmed?.(det, hold);
+  }
+
+  // Watched on the clock rather than only when a detection first appears:
+  // the first sighting of somebody under trees is usually too poor to ask
+  // about, and the one worth asking about comes a few seconds later.
+  // asked holds the earliest time we may ask about a detection again:
+  // Infinity once it has been answered, a few seconds out after a closer
+  // look, absent if it has never come up.
+  GCS.on("tick", () => {
+    if (GCS.ui.confirmOpen()) return;
+    for (const d of W.detections) {
+      if (!d.person || d.conf < ASK_CONF || W.t - d.t > 3) continue;
+      if (W.t < (asked.get(d.id) ?? -1)) continue;
+      const area = W.searchAreaAt(d.x, d.y);
+      if (!area) continue;
+      askAbout(d, area);
+      return;
+    }
+  });
+
   // ---- Alerts --------------------------------------------------------------------
 
   const LEVEL = { crit: 0, warn: 1, info: 2 };

@@ -87,13 +87,6 @@
     return out;
   }
 
-  // Good enough to be worth a person's attention, and nothing more than
-  // that. Nothing here confirms anything on its own: one good frame through
-  // a gap in the branches is not a confirmation, and a system that treats it
-  // as one is the system that sends a search team to a deer. Above this the
-  // operator gets the picture and the question.
-  const ASK = 0.45;
-
   let run = null;
 
   function clear() {
@@ -182,6 +175,7 @@
         // Two each while it is looking, none once she is found: one aircraft
         // holds her and the rest go back to the jobs they were taken off.
         crew: { find: crew.length, hold: 0 },
+        searching: true,
       });
       // Lower than a mapping survey: the camera has to see under the canopy,
       // not photograph the top of it.
@@ -200,67 +194,6 @@
     return run;
   }
 
-  // Put the picture in front of the operator. A fresh frame, not the one
-  // taken when the detection was first made: by now the aircraft may have a
-  // better angle, and if it does not, that is worth seeing too.
-  function ask(det) {
-    GCS.app?.snapshot?.(det);
-    const by = W.robot(det.by);
-    const away = Math.round(W.t - (run.started ?? W.t));
-    GCS.ui?.askConfirm?.({
-      title: `Possible match · ${Math.round(det.conf * 100)}%`,
-      sub: `${by ? by.name : "GCS"} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of the subject in view` : "partly obscured"} · ${Math.floor(away / 60)}:${String(away % 60).padStart(2, "0")} into the search`,
-      img: det.snap,
-      actions: [
-        { label: "Yes", kind: "yes", run: () => (run.confirmed = det.id) },
-        {
-          label: "Closer look",
-          kind: "",
-          run: () => {
-            // A maybe means stay on them. Sending the aircraft round for a
-            // better angle is no use if the subject has walked out of the
-            // frame by the time it gets there, so the aircraft holds what it
-            // has while it works out what it is looking at. The task says
-            // unconfirmed, because that is what it is.
-            const r = W.robot(det.by);
-            if (r) {
-              if (!run.hold) {
-                const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: [r], name: "Unconfirmed contact" });
-                a.alt = 34;
-                run.areas.push(a.id);
-                run.hold = a.id;
-              }
-              r.circle = true;
-              W.sayCircling?.(r);
-            }
-            run.asked = null;
-            run.askAgain = W.t + 20;
-          },
-        },
-        {
-          label: "No",
-          kind: "no",
-          run: () => {
-            // Let go of it as well as ruling it out: an aircraft held on
-            // something the operator has just said is not the child is an
-            // aircraft not searching.
-            if (run.hold) {
-              const a = W.area(run.hold);
-              if (a) W.removeArea(a);
-              run.areas = run.areas.filter((x) => x !== run.hold);
-              run.hold = null;
-            }
-            W.removeMark?.(det);
-            W.alert(null, "info", `scenario-ruled-out-${det.id}`, `${det.id} ruled out by the operator · search continues`, { x: det.x, y: det.y });
-            run.asked = null;
-          },
-        },
-      ],
-    });
-  }
-
-  // Runs with the simulator. Watches what the detector makes of the child
-  // and decides when the search is over.
   function tick() {
     if (!run) return;
     if (run.kind === "wander-off") return tickWanderOff();
@@ -272,34 +205,22 @@
       W.alert(W.robot(det.by), "warn", "child-contact", `Possible contact in the search area (${Math.round(det.conf * 100)}%) · not confirmed`, { x: det.x, y: det.y });
     }
     run.best = Math.max(run.best, det.conf);
+  }
 
-    // Worth putting in front of a person, not worth acting on. The ground
-    // station does not get to decide this: it has a partly obscured figure
-    // under a tree at sixty per cent, and the question of whether that is
-    // the child is the operator's. So it shows the picture and asks.
-    if (run.askAgain && W.t > run.askAgain) run.askAgain = null;
-    if (det.conf >= ASK && !run.asked && !run.askAgain && !GCS.ui?.confirmOpen?.()) {
-      run.asked = det.id;
-      ask(det);
-    }
-    if (!run.confirmed) return;
-
-    // Confirmed by a person. The aircraft that has the best look stays on
-    // them and the rest keep sweeping, because a single camera on a moving
-    // child is one tree away from losing them again.
+  // The asking, the confirming and the standing down belong to the ground
+  // station now, not to this scenario: the sectors are surveys marked as
+  // looking for somebody, which is a thing any search can be. What is left
+  // here is the story around it.
+  function onConfirmed(det, hold) {
+    if (!run || run.found || det.person !== run.child) return;
     run.found = true;
-    const by = W.robot(det.by);
-    // If a closer look already put an aircraft on them, that is the task;
-    // it only needed a name it could stand behind.
-    const held = run.hold && W.area(run.hold);
-    const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Child found" });
     hold.name = "Child found";
     hold.crew = { find: 1, hold: 1 };
-    if (!held) run.areas.push(hold.id);
+    if (!run.areas.includes(hold.id)) run.areas.push(hold.id);
+    const by = W.robot(det.by);
 
-    // The search is over. Everything that was looking stands down to what
-    // the task says it wants now, and each aircraft goes back to whatever
-    // it was doing before the search borrowed it.
+    // The sector she was found in has already stood down; the rest of the
+    // search goes with it.
     const sent = [];
     for (const id of run.areas) {
       const a = W.area(id);
@@ -310,9 +231,8 @@
     run.areas = run.areas.filter((id) => W.area(id));
     const back = sent.filter((m) => m.to).length;
     if (sent.length)
-      W.alert(null, "info", "scenario-standdown", `Search stood down · ${sent.length} aircraft released${back ? `, ${back} back on their previous tasks` : ""}`, { x: det.x, y: det.y });
+      W.alert(null, "info", "scenario-standdown", `Rest of the search stood down · ${sent.length} aircraft released${back ? `, ${back} back on their previous tasks` : ""}`, { x: det.x, y: det.y });
     W.alert(by, "crit", "child-found", `Child found (${Math.round(det.conf * 100)}%) · ${by ? by.name : "GCS"} holding, ${Math.round((W.t - run.started) / 60)} min into the search`, { x: det.x, y: det.y });
-    GCS.app?.selectArea?.(hold.id, { fly: true });
     toast(`Found: ${Math.round(det.conf * 100)}% after ${Math.round(W.t - run.started)} s of searching.`, "ok");
   }
 
@@ -616,7 +536,7 @@
 
   const ALL = { "lost-child": lostChild, "wander-off": wanderOff };
 
-  GCS.scenarios = { lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), ALL, wood };
+  GCS.scenarios = { lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your

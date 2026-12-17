@@ -749,10 +749,11 @@
     shapeFirst: true,
     allowNone: true,
     robotFilter: areaRobots("survey"),
+    canSearch: true,
     check: (s, a) => all(freeCheck(s, a, "survey"), !a.robots.length || drones(a.robots).length ? true : "A survey needs drones"),
     keys: ["Shift+S"],
-    run: ({ robots, polygon, crew }) => {
-      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew });
+    run: ({ robots, polygon, crew, searching }) => {
+      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew, searching });
       app().selectArea(a.id);
       return `${a.id} survey: ${names(robots)}`;
     },

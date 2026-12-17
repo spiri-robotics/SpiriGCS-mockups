@@ -193,7 +193,7 @@
             const robots = [...st.ask.chosen].map(W.robot);
             const hold = Math.min(st.ask.hold, robots.length);
             close();
-            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold } });
+            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold }, searching: !!st.ask.searching });
           },
         });
         // How many stay once the task has done what it was for. The rest go
@@ -209,6 +209,23 @@
             desc: "Click to change. The released ones return to what they were doing",
             run: () => {
               st.ask.hold = (st.ask.hold + 1) % (n + 1);
+              render();
+            },
+          });
+        }
+        // A survey that is looking for somebody asks about what it finds; a
+        // survey that is mapping stays quiet. The difference is the job, not
+        // the shape, so it is asked here rather than guessed.
+        if (cmd.canSearch) {
+          items.push({
+            type: "action",
+            icon: st.ask.searching ? "◉" : "○",
+            title: st.ask.searching ? "Looking for someone" : "Mapping, not looking for anyone",
+            desc: st.ask.searching
+              ? "A person found inside it is put in front of you with a picture, and a yes stands the search down"
+              : "Click if this is a search: it will ask you about the people it finds",
+            run: () => {
+              st.ask.searching = !st.ask.searching;
               render();
             },
           });

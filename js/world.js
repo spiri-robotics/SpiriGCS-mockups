@@ -853,7 +853,7 @@
     GCS.emit("areas");
   };
 
-  W.addArea = function ({ kind, geom, robots, keep, name, crew }) {
+  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching }) {
     const a = {
       id: `TK-${++areaSeq}`,
       kind,
@@ -873,6 +873,7 @@
       progress: 0,
     };
     if (crew) a.crew = { find: crew.find ?? robots.length, hold: crew.hold ?? 1 };
+    a.searching = !!searching;
     if (kind === "survey") a.lanes = lanes(geom.pts, 40);
     W.areas.push(a);
     for (const r of robots) W.assign(r, a);
@@ -881,6 +882,24 @@
   };
 
   W.area = (id) => W.areas.find((a) => a.id === id) ?? null;
+
+  // Is a point inside a task's shape? Areas only; anything else is false.
+  W.inArea = function (a, x, y) {
+    const pts = a?.geom?.type === "area" ? a.geom.pts : null;
+    if (!pts) return false;
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i];
+      const [xj, yj] = pts[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+
+  // A survey that is looking for somebody rather than mapping: it asks the
+  // operator about the people it finds. Mapping surveys stay quiet, which
+  // is why this is a flag and not a rule about surveys.
+  W.searchAreaAt = (x, y) => W.areas.find((a) => a.searching && !a.done && W.inArea(a, x, y)) ?? null;
 
   W.assign = function (r, a) {
     if (r.area === a.id) return;
@@ -1742,6 +1761,9 @@
     // A running scenario watches the same world everyone else does and
     // decides when its story is over (js/scenarios.js).
     GCS.scenarios?.tick();
+    // Anything else that has to look at the world every step: a search
+    // task deciding whether to put something in front of the operator.
+    GCS.emit("tick");
   };
 
   let detSeq = 0;
