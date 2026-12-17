@@ -442,7 +442,20 @@
     ctx.drawImage(thumbRenderer.domElement, 0, 0, c.width, c.height);
     // Something in the way (trees, a building, the hill) gives a flat square
     // of one colour that reads as a broken picture. Say so instead.
-    d.snapBlank = isFlat(ctx, c.width);
+    //
+    // And so does a frame with something in it that is not the subject. A
+    // detection is good for a few seconds, and the picture is taken now,
+    // from where the aircraft has got to: she walks under a tree in between
+    // and the photo sent with "is this her?" is the tree. The same test the
+    // detector uses, asked again at the moment of the photo.
+    let hidden = false;
+    if (!view.at) {
+      const v = W.bodyView(r.x, r.y, camZ, p, d.car ? "Vehicle" : d.animal ? "Animal" : "Person");
+      hidden = r.thermal && d.thermal ? v.warm < 0.1 : v.clear < 0.3;
+      // How much of them this frame has, for whoever wants a better one.
+      d.snapView = v.clear;
+    }
+    d.snapBlank = hidden || isFlat(ctx, c.width);
     if (d.snapBlank) drawNoView(ctx, c.width, !!d.car);
     d.snap = c.toDataURL("image/jpeg", 0.85);
     d.snapImg = new Image();

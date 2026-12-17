@@ -377,13 +377,44 @@
     const d = Math.hypot(p.x - ax, p.y - ay) || 1;
     const sx = (-(p.y - ay) / d) * half;
     const sy = ((p.x - ax) / d) * half;
+    // Trunks too, the ones right beside them: somebody standing against a
+    // tree is behind it from one side, and the picture shows the tree.
+    const trunks = [];
+    // (Not for cars: a trunk does not hide one, and there can be two
+    // thousand of them.)
+    if (kind !== "Vehicle") {
+      for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 8]) {
+        const cell = TG.get(`${Math.floor(p.x / TCELL) + (k % 3) - 1},${Math.floor(p.y / TCELL) + Math.floor(k / 3) - 1}`);
+        if (cell) for (const t of cell) if (Math.hypot(t.x - p.x, t.y - p.y) < 5) trunks.push(t);
+      }
+    }
+    const behindTrunk = (bx, by, bz) => {
+      const dx = ax - bx;
+      const dy = ay - by;
+      const L = Math.hypot(dx, dy) || 1;
+      for (const t of trunks) {
+        // Closest the line gets to the trunk, on the camera's side of them.
+        // Standing in it, which the walkers' routes do allow: hidden from
+        // every side.
+        if (Math.hypot(t.x - bx, t.y - by) < 0.38 && bz < t.z + t.h * 0.56) return true;
+        const along = ((t.x - bx) * dx + (t.y - by) * dy) / L;
+        if (along <= 0) continue;
+        const off = Math.abs((t.x - bx) * dy - (t.y - by) * dx) / L;
+        const z = bz + ((az - bz) * along) / L;
+        if (off < 0.38 && z < t.z + t.h * 0.56) return true;
+      }
+      return false;
+    };
     let clear = 0;
     let warm = 0;
     // A car is a box: three lines across its roof say as much as nine.
     const ups = kind === "Vehicle" ? [0.9] : [0.15, 0.5, 0.9];
     for (const side of [-1, 0, 1]) {
       for (const up of ups) {
-        const leaf = leafOnLine(ax, ay, az, p.x + sx * side, p.y + sy * side, gz + tall * up);
+        const bx = p.x + sx * side;
+        const by = p.y + sy * side;
+        if (trunks.length && behindTrunk(bx, by, gz + tall * up)) continue;
+        const leaf = leafOnLine(ax, ay, az, bx, by, gz + tall * up);
         if (leaf === 0) clear++;
         if (leaf <= THIN_LEAF) warm++;
       }
@@ -401,13 +432,17 @@
     // tree they are standing under, so the blocked lines stop early. Fine
     // steps while there could be leaves, long ones once the line is above
     // the trees and only a building could be in the way.
-    for (let d = 1; d < len - 2; ) {
+    // Leaves are checked from right beside the subject: some crowns come
+    // down to head height, and somebody standing in the edge of one is in
+    // it. Roofs from a metre out, so a person is not hidden by the wall
+    // they are standing against.
+    for (let d = 0.3; d < len - 2; ) {
       const f = 1 - d / len;
       const x = ax + (bx - ax) * f;
       const y = ay + (by - ay) * f;
       const z = az + (bz - az) * f;
       if (z > W.coverTop) break; // above every roof and tree from here up
-      if (W.roofZ(x, y) > z) return Infinity;
+      if (d >= 1 && W.roofZ(x, y) > z) return Infinity;
       if (z > W.treeTop) {
         d += 2.4;
         continue;

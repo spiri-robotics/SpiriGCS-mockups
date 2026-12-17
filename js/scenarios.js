@@ -95,6 +95,11 @@
       const a = W.area(id);
       if (a) W.removeArea(a);
     }
+    // The scenario's car, if it put one on the road.
+    if (run.car) {
+      W.traffic = W.traffic.filter((c) => c.id !== run.car);
+      for (const d of [...W.detections]) if (d.car === run.car) W.detections.splice(W.detections.indexOf(d), 1);
+    }
     for (const id of run.people ?? [run.child]) {
       const i = W.people.findIndex((p) => p.id === id);
       if (i >= 0) W.people.splice(i, 1);
@@ -401,6 +406,20 @@
     return d && W.t - d.t < 5 ? d : null;
   };
 
+  // A picture of it, or no question yet. A decision asked over a blank
+  // frame is a guess; the next tick will have another go from wherever the
+  // aircraft has got to.
+  // And a decent one, when there is time: a pair of legs under a tree is
+  // enough for the detector and not much to decide on. It waits up to
+  // twelve seconds for nearly all of the figure, then takes what it has.
+  function photo(det) {
+    GCS.app?.snapshot?.(det);
+    if (det.snapBlank) return false;
+    run.photoSince = run.photoSince ?? {};
+    const since = (run.photoSince[det.id] = run.photoSince[det.id] ?? W.t);
+    return (det.snapView ?? 1) >= 0.85 || W.t - since > 12;
+  }
+
   function say(key, level, text, where, det) {
     if (run.said[key]) return;
     run.said[key] = W.t;
@@ -421,7 +440,9 @@
     if (!(dt > 0)) return;
     const child = W.people.find((p) => p.id === run.child);
     const adult = W.people.find((p) => p.id === run.adult);
-    if (!child || !adult) return;
+    // Once they are in the car there is nobody on foot to move.
+    const onFoot = !["in-car", "driving", "stopped", "done"].includes(run.phase);
+    if (onFoot && (!child || !adult)) return;
     const route = run.leg.route;
     const head = bearing(route);
 
@@ -436,9 +457,21 @@
     }
 
     if (run.phase === "walking") {
-      run.s = Math.min(route.L - 26, run.s + PACE.child * dt);
-      const q = at(route, run.s);
-      place(child, q, Math.atan2(q.ux, q.uy));
+      // Off the grounds on her own feet first. She used to be on the
+      // playground one moment and seventy metres down the street the next,
+      // and the first anybody was asked about it there was no picture.
+      const start = at(route, 0);
+      const toStart = Math.hypot(start.x - child.x, start.y - child.y);
+      if (!run.onStreet && toStart > 1.5) {
+        child.x += ((start.x - child.x) / toStart) * PACE.child * dt;
+        child.y += ((start.y - child.y) / toStart) * PACE.child * dt;
+        child.hdg = Math.atan2(start.x - child.x, start.y - child.y);
+      } else {
+        run.onStreet = true;
+        run.s = Math.min(route.L - 26, run.s + PACE.child * dt);
+        const q = at(route, run.s);
+        place(child, q, Math.atan2(q.ux, q.uy));
+      }
       const gone = Math.hypot(child.x - PREMISES.x, child.y - PREMISES.y);
       if (gone > PREMISES.r) {
         const seen = inView(run.child);
@@ -446,12 +479,11 @@
         // The hand-off. The aircraft is over the grounds and she is walking
         // away from them, and whether anything follows her is a decision
         // with a person's name on it, not a threshold.
-        if (seen && !run.askedFollow && !GCS.ui?.confirmOpen?.()) {
+        if (seen && !run.askedFollow && !GCS.ui?.confirmOpen?.() && photo(seen)) {
           run.askedFollow = true;
-          GCS.app?.snapshot?.(seen);
           GCS.ui?.askConfirm?.({
             title: "Child leaving the grounds",
-            sub: `${Math.round(gone)} m out, walking ${compass(head)} on ${run.leg.name}. Overwatch is on the grounds, not on her.`,
+            sub: `${Math.round(gone)} m out, walking ${compass(head)} on ${run.leg.name}. Overwatch is on the grounds, not on her.\nNothing follows her unless you say so.`,
             img: seen.snap,
             actions: [
               {
@@ -464,11 +496,13 @@
                   a.alt = 34;
                   run.areas.push(a.id);
                   run.following = a.id;
+                  run.follower = r.id;
                   GCS.app?.selectArea?.(a.id, { fly: true });
+                  decide(`follow the child with ${r.name}`, child);
                   toast(`${r.name} following. The grounds are no longer watched.`, "warn");
                 },
               },
-              { label: "Stay on the grounds", kind: "no", run: () => toast("Overwatch held on the grounds.", "ok") },
+              { label: "Stay on the grounds", kind: "no", run: () => (decide("stay on the grounds, do not follow", child), toast("Overwatch held on the grounds.", "ok")) },
             ],
           });
         }
@@ -535,8 +569,200 @@
         { x: child.x, y: child.y },
         inView(run.child),
       );
-      if (run.aw >= path.L - 3) run.phase = "gone";
+      if (run.aw >= path.L - 3) {
+        run.phase = "boarding";
+        putCar(at(path, path.L - 2));
+      }
+      return;
     }
+
+    const car = W.traffic.find((c) => c.id === run.car);
+    if (run.phase === "boarding" && car) {
+      // The last few metres, to the car at the kerb.
+      const dx = car.x - child.x;
+      const dy = car.y - child.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 2.4) {
+        for (const [p, off] of [[child, 0], [adult, 1.4]]) {
+          p.x += (dx / d) * PACE.pair * dt + (off ? 0 : 0);
+          p.y += (dy / d) * PACE.pair * dt;
+          p.hdg = Math.atan2(dx, dy);
+        }
+        return;
+      }
+      // In the car. They are no longer something a camera can see, which
+      // is exactly how it would be: what is left to follow is a vehicle.
+      const seenIn = inView(run.child);
+      run.lastSeen = { x: child.x, y: child.y };
+      for (const id of [run.child, run.adult]) {
+        const i = W.people.findIndex((p) => p.id === id);
+        if (i >= 0) W.people.splice(i, 1);
+      }
+      run.phase = "in-car";
+      run.boardedAt = W.t;
+      // Whatever was following her now has nobody to follow. It holds over
+      // the spot rather than starting a widening search for someone who
+      // has not gone missing: the operator is about to be asked.
+      const cd = W.detections.find((x) => x.person === run.child);
+      if (cd) {
+        W.removeMark(cd);
+        const fa = run.following && W.area(run.following);
+        if (fa) fa.name = "Holding where she was last on foot";
+      }
+      if (seenIn) {
+        run.sawBoarding = true;
+        say("car", "crit", `Child and the adult have got into a vehicle on ${run.drive.name}`, { x: car.x, y: car.y }, seenIn);
+      }
+      return;
+    }
+
+    if ((run.phase === "in-car" || run.phase === "driving") && car) {
+      const route = run.drive.route;
+      if (run.phase === "in-car" && W.t - run.boardedAt > 6) {
+        run.phase = "driving";
+        run.ds = 0;
+        run.dv = 0;
+      }
+      if (run.phase === "driving") {
+        // Pulls away gently and slows for the end, like a car and not a
+        // dot on a line.
+        const left = route.L - 4 - run.ds;
+        run.dv = Math.max(0, Math.min(run.dv + 1.6 * dt, 9, Math.sqrt(Math.max(0, 2 * 1.8 * left))));
+        run.ds = Math.min(route.L - 4, run.ds + run.dv * dt);
+        const q = at(route, run.ds);
+        car.x = q.x;
+        car.y = q.y;
+        car.hdg = Math.atan2(q.ux, q.uy);
+      }
+      const carSeen = W.detections.find((x) => x.car === run.car && W.t - x.t < 5) ?? null;
+      // Only what something has eyes on. If nobody watched them get in,
+      // nobody is told they did.
+      if (run.sawBoarding && carSeen && run.phase === "driving") {
+        say("moving", "crit", `Vehicle moving off ${compass(bearing(route))} on ${run.drive.name} with the child inside`, { x: car.x, y: car.y }, carSeen);
+      }
+      // The second hand-off, and the one that matters most. An aircraft
+      // that goes from a child on foot to tailing a car through town on its
+      // own is the picture people are right to be afraid of. So it does
+      // not. It holds where she was last seen and asks, and the answer goes
+      // in the log with the operator's name on it.
+      if (run.sawBoarding && carSeen && !run.askedCar && !GCS.ui?.confirmOpen?.() && photo(carSeen)) {
+        run.askedCar = true;
+        const fa = run.following && W.area(run.following);
+        const fr = W.robot(run.follower);
+        GCS.ui?.askConfirm?.({
+          title: "She is in a vehicle now",
+          sub: `Got in with the adult on ${run.drive.name}. ${fr ? fr.name : "The aircraft"} is holding where she was last on foot.\nFollowing a vehicle through town is your decision. It will not do it on its own.`,
+          img: carSeen.snap,
+          actions: [
+            {
+              label: "Follow the vehicle",
+              kind: "yes",
+              run: () => {
+                if (fa) {
+                  fa.kind = "follow";
+                  fa.name = "Following the vehicle";
+                  W.reshapeArea(fa, { type: "object", ref: carSeen.id });
+                  GCS.app?.selectArea?.(fa.id, { fly: true });
+                }
+                run.onCar = true;
+                decide(`follow the vehicle${fr ? ` with ${fr.name}` : ""}`, car);
+              },
+            },
+            { label: "Hold here", kind: "", run: () => decide("hold at the place she was last seen, do not follow the vehicle", car) },
+            { label: "End the follow", kind: "no", run: () => endFollow("ended the follow when she got into a vehicle", car) },
+          ],
+        });
+      }
+      if (run.phase === "driving" && run.ds >= route.L - 4.5) {
+        run.phase = "stopped";
+        run.stoppedAt = W.t;
+      }
+      return;
+    }
+
+    if (run.phase === "stopped" && car) {
+      const carSeen = W.detections.find((x) => x.car === run.car && W.t - x.t < 5) ?? null;
+      if (!carSeen || !run.onCar) return;
+      say("stopped", "warn", `Vehicle has stopped on ${run.drive.name}, ${Math.round(run.drive.route.L)} m from where she got in`, { x: car.x, y: car.y }, carSeen);
+      // And the end of it is a person's call as well: a follow that nobody
+      // closes is a drone parked over somebody's car.
+      if (!run.askedEnd && W.t - run.stoppedAt > 4 && !GCS.ui?.confirmOpen?.() && photo(carSeen)) {
+        run.askedEnd = true;
+        GCS.ui?.askConfirm?.({
+          title: "Vehicle stopped",
+          sub: `On ${run.drive.name}. This is where a ground team takes over.\nThe aircraft stays until you end the follow.`,
+          img: carSeen.snap,
+          actions: [
+            { label: "End · hand to ground team", kind: "yes", run: () => endFollow("ended the follow and handed the location to the ground team", car) },
+            { label: "Keep watching", kind: "", run: () => decide("keep the aircraft on the stopped vehicle", car) },
+          ],
+        });
+      }
+    }
+  }
+
+  // Every choice the operator makes, said back as a line in the alert log
+  // with who made it. The aircraft did nothing here that is not on this
+  // list, which is the point of the list.
+  function decide(what, where) {
+    const who = GCS.state?.me ?? "Operator";
+    run.decisions = run.decisions ?? [];
+    run.decisions.push({ t: W.t, who, what });
+    W.alert(null, "info", `scenario-decision-${run.decisions.length}`, `${who} decided: ${what}`, where ? { x: where.x, y: where.y } : undefined);
+  }
+
+  function endFollow(what, where) {
+    decide(what, where);
+    const a = run.following && W.area(run.following);
+    if (a) W.removeArea(a);
+    run.following = null;
+    run.phase = "done";
+    const n = run.decisions.length;
+    toast(`Follow ended. ${n} decision${n > 1 ? "s" : ""} in the log, each one ${run.decisions[0].who}'s. The aircraft is on its way back.`, "ok");
+  }
+
+  // The car they leave in: parked at the kerb where the walk ends, on the
+  // street it will drive away down. It goes in with the traffic so it is
+  // drawn and detected like any other car, and is moved from here.
+  function putCar(from) {
+    const near = (r) => Math.min(...r.pts.map((q) => Math.hypot(q[0] - from.x, q[1] - from.y)));
+    const road = W.roads
+      .filter((r) => r.pts && r.pts.length > 1 && r.car && near(r) < 70)
+      .map((r) => ({ r, m: measure(r.pts) }))
+      .sort((a, b) => b.m.L - a.m.L)[0];
+    let route = null;
+    let name = "the street";
+    if (road) {
+      let s0 = 0;
+      let best = Infinity;
+      for (let s = 0; s <= road.m.L; s += 4) {
+        const q = at(road.m, s);
+        const d = Math.hypot(q.x - from.x, q.y - from.y);
+        if (d < best) (best = d), (s0 = s);
+      }
+      // Away from the grounds, whichever way that is along this street.
+      const end = (s) => at(road.m, s);
+      const far = (q) => Math.hypot(q.x - PREMISES.x, q.y - PREMISES.y);
+      const forward = far(end(road.m.L)) > far(end(0));
+      const pts = [];
+      for (let k = 0; k <= 700; k += 8) {
+        const s = forward ? s0 + k : s0 - k;
+        if (s < 0 || s > road.m.L) break;
+        const q = at(road.m, s);
+        const side = ((road.r.w ?? 8) / 4) * (forward ? 1 : -1);
+        pts.push([q.x + q.uy * side, q.y - q.ux * side]);
+      }
+      if (pts.length > 6) {
+        route = measure(pts);
+        name = road.r.name || name;
+      }
+    }
+    if (!route) route = measure([[from.x + 3, from.y], [from.x + 160, from.y + 40], [from.x + 320, from.y + 60]]);
+    const q = at(route, 0);
+    const car = { id: "V-scn", x: q.x, y: q.y, hdg: Math.atan2(q.ux, q.uy), moving: false, scripted: true };
+    W.traffic.push(car);
+    run.car = car.id;
+    run.drive = { route, name };
   }
 
   const ALL = { "lost-child": lostChild, "wander-off": wanderOff };

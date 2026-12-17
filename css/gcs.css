@@ -673,6 +673,8 @@ body[data-mode="remote"] #roster {
   font-size: 11px;
   opacity: 0.75;
   margin-bottom: 8px;
+  /* Subs are written as a few short lines, not one paragraph. */
+  white-space: pre-line;
 }
 #confirm img {
   display: block;
