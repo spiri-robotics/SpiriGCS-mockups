@@ -618,6 +618,10 @@
     const root = $("hopbar");
     root.hidden = s.mode !== "remote";
     if (root.hidden) return;
+    // It is rebuilt on every update, so where it was scrolled to has to be
+    // carried over, or a strip too long for the window snaps back to the
+    // start each time.
+    const at = root.scrollLeft;
     root.innerHTML = "";
     const prev = GCS.commands.get("remote.hopPrev");
     const next = GCS.commands.get("remote.hopNext");
@@ -627,13 +631,22 @@
       const st = GCS.map.statusOf(r);
       const chip = el("button", `hop ${r.id === s.possessed ? "current" : ""} ${st}`);
       chip.style.setProperty("--c", r.color);
-      chip.append(el("b", "", r.name), el("span", "", r.kind === "ptz" ? "PTZ" : `${Math.round(r.battery)}%`));
+      // Without the "sim/" every name here starts with: it is the same for
+      // all of them, and dropping it is most of what lets eleven fit.
+      chip.title = r.name;
+      chip.append(el("b", "", r.name.replace(/^[^/]+\//, "")), el("span", "", r.kind === "ptz" ? "PTZ" : `${Math.round(r.battery)}%`));
       if (r.controller && r.controller !== s.me) chip.append(el("span", "ctl", r.controller));
       chip.onpointerdown = () => r.id !== s.possessed && GCS.app.hop(r);
       root.append(chip);
     }
     const gn = bindingGlyph(next);
     if (gn) root.append(gn);
+    root.scrollLeft = at;
+    // The one you are on is always in view, even when the strip scrolls.
+    const cur = root.querySelector(".hop.current");
+    if (cur && (cur.offsetLeft < root.scrollLeft || cur.offsetLeft + cur.offsetWidth > root.scrollLeft + root.clientWidth)) {
+      root.scrollLeft = cur.offsetLeft - (root.clientWidth - cur.offsetWidth) / 2;
+    }
   }
 
   // ---- Hint bar ----------------------------------------------------------------

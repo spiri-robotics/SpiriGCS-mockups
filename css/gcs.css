@@ -913,11 +913,22 @@ body[data-mode="remote"] #alerts {
 #remote-banner .ctl.observing {
   color: var(--warn);
 }
+/* The strip of robots across the foot of the camera view. It was centred
+   on the screen at whatever width eleven robots came to, which on a
+   laptop ran under the status lines on the left and under the mini map on
+   the right. It now has a lane of its own: from the right of the status
+   lines to the edge, centred in that when it fits and scrolling sideways
+   when it does not. The mini map sits above it. */
 #hopbar {
   position: absolute;
   bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 200px;
+  right: 14px;
+  width: fit-content;
+  max-width: calc(100% - 214px);
+  margin: 0 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -927,6 +938,7 @@ body[data-mode="remote"] #alerts {
   z-index: 6;
 }
 .hop {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -961,7 +973,8 @@ body[data-mode="remote"] #alerts {
 #minimap {
   position: absolute;
   right: 14px;
-  bottom: 14px;
+  /* Clear of the robot strip below it. */
+  bottom: 96px;
   width: 250px;
   height: 250px;
   border-radius: 50%;
