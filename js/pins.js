@@ -206,6 +206,22 @@
       // and the task's own circle already says where the subject is.
       const vTop = toCam(cam, c.x, c.y, z + (c.kind === "air" ? 1.2 : 2.2));
       const pTop = (vTop && vTop[2] >= NEAR && proj(cam, vTop)) || [p[0], p[1] - 14];
+      // The peek draws no task geometry, so in the small window the symbol
+      // floated with nothing under it: against dark ground a person is
+      // invisible and the symbol looks unrelated to anything. The subject of
+      // this camera's own follow gets the ring the big view's task circle
+      // gives it, in the task's colour, and nothing else does.
+      if (c.ref && c.ref === self.track) {
+        const a = W.area(self.area);
+        g.strokeStyle = "rgba(0,0,0,0.6)";
+        g.lineWidth = 4;
+        g.beginPath();
+        g.ellipse(p[0], p[1], 15, 9, 0, 0, Math.PI * 2);
+        g.stroke();
+        g.strokeStyle = a && !a.covered ? GCS.colors.taskOpen : GCS.colors.taskCovered;
+        g.lineWidth = 2;
+        g.stroke();
+      }
       icon(g, [pTop[0], Math.min(pTop[1], p[1] - 18) - 16], c);
     }
   }
