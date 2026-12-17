@@ -250,6 +250,36 @@
 </section>
 
 <section>
+  <h2>Who to staff a task with</h2>
+  <div class="pair">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/suggested.png" alt="Now: the robot chooser with a suggested crew at the top, naming two aircraft and why."></figure>
+  </div>
+  <p class="why">Staffing a task meant reading a fleet list to find whoever happened to be idle, which is the operator doing by eye what the dispatcher already knows. <strong>The chooser now offers the crew the task would pick for itself</strong>, with the reasoning on the line below: 100%, on the pad, 136 m away, with the second one to relieve it. One click ticks both. The score is the dispatcher's own, battery and already-flying and distance, so the suggestion is what the task would do anyway rather than a second opinion. Anything under 25%, returning to launch, or being flown by somebody else is left out.</p>
+  <p class="why">One thing that came out of building it, which says something about the fleet model: the first version suggested two mast cameras. They are on mains and never land, so they win on battery and on being up already, and they cannot go anywhere. Aircraft sort ahead of masts now regardless of the numbers.</p>
+</section>
+
+<section>
+  <h2>What the dot means</h2>
+  <p class="why">A robot card carried one amber dot that lit for an unacknowledged alert, a battery under 25, <em>or</em> a link under 45. So a weak link and a flat battery looked identical, and the link clause fired constantly: an aircraft passing behind a building dips under 45 for a few seconds every lap. The common, self-healing problem was lighting the mark most of the time, and the rare hard one looked the same as it. <strong>A link reaches the dot the way everything else does now, through an alert</strong>, which holds and clears on the profile's thresholds. Battery stays a direct check because it is a hard limit rather than something that comes back by itself. NO LINK is still on the card in amber. And hovering the name says what the dot is for: <em>Battery low (17%)</em>, <em>No mesh route to a gateway · 38 s</em>.</p>
+</section>
+
+<section>
+  <h2>A fix is not the subject</h2>
+  <div class="pair">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/peek_one.png" alt="Now: the peek window marking only the subject this camera is following, with the symbol directly above its ring."></figure>
+  </div>
+  <p class="why">Three separate faults were sitting on top of each other here, all of which looked like "the marker is in the wrong place". <strong>The peek was marking every contact in frame</strong>, so with two detections live the only symbol you could see might belong to somebody this aircraft was not tasked with; when a camera is following something the peek now marks that and nothing else. <strong>A detection was created up to five and a half metres from the subject</strong> and closed on them at ten per cent a tick, which in a view from 35 m is most of the frame; the error now follows the quality of the look, within a metre in clear view and several through branches, which is what a tracker actually knows. And <strong>a fix that has stopped being updated now goes grey and broken, grows as it ages, and says how long ago it was</strong>, rather than sitting there claiming to be on somebody who has walked out from under it.</p>
+</section>
+
+<section>
+  <h2>One for the record: the same glyph, two pixel ratios</h2>
+  <div class="pair">
+    <figure><figcaption>On a 2× display, before</figcaption><img src="img/dpr_pair.png" alt="Left: the silhouette up and to the left of the ring on a Retina display. Right: the same frame with the silhouette directly above the ring."></figure>
+  </div>
+  <p class="why">Worth writing down because it cost most of an evening and it will happen again. The detection silhouette was drawn with <code>setTransform</code>, which replaces the canvas matrix outright, including the device-pixel-ratio scale the canvas was set up with. Everything else on that overlay goes through a 2× matrix on a Retina screen; that one glyph went through a 1× matrix, so it landed at half its screen position, up and to the left, by more the further it was from the corner. On a 1× display the two matrices are identical and it looks perfect, which is where it was being checked every time. <strong>Use <code>transform</code>, which multiplies into what is already there</strong>, and check canvas overlays at 2×. Both frames above are at 2×; the left one is what it looked like for four hours.</p>
+</section>
+
+<section>
   <h2>Not shown here</h2>
   <ul class="rest">
     <li><b>Drones climb over buildings</b> instead of flying through them, using the map's building heights. Following the convoy downtown takes one from 35 m to 80 m and back.</li>
@@ -272,7 +302,7 @@
   </ul>
 </section>
 
-<footer>Shot from the mockup at commit e6c49bd (before) and main at 24a9ba6 (now), both in the simulator at the same point in its run.</footer>
+<footer>Shot from the mockup at commit e6c49bd (before) and main at ed8d386 (now), both in the simulator at the same point in its run.</footer>
 
 </div>
 </body>
