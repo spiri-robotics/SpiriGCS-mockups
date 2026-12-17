@@ -132,9 +132,14 @@
     clear();
     // Off the paths, in the trees, drifting slowly the way a lost child
     // does rather than walking a route the way everyone else here does.
-    const poly = wood();
-    const spot = hidingPlace(poly);
-    const child = {
+    // She is already out there: the child who lives in these parks. The
+    // scenario searches for her where she is rather than adding a second
+    // one, which would have two children under the same trees and the
+    // search confirming the wrong one.
+    const resident = W.people.find((q) => q.id === "child" && q.roam);
+    const poly = resident ? resident.roam.parks[resident.roam.at] : wood();
+    const spot = resident ? { x: resident.x, y: resident.y, q: null } : hidingPlace(poly);
+    const child = resident ?? {
       id: "lost-child",
       x: spot.x,
       y: spot.y,
@@ -146,7 +151,7 @@
       child: true,
       clothes: [214, 69, 54],
     };
-    W.people.push(child);
+    if (!resident) W.people.push(child);
 
     // A task here puts one aircraft on station and holds the rest as relief:
     // assigning four drones to one survey does not make four of them search,
@@ -188,7 +193,7 @@
     // be nothing, so the thresholds go to the profile that says so.
     W.setAlertProfile?.("close");
 
-    run = { kind: "lost-child", child: child.id, people: [child.id], areas: areas.map((a) => a.id), search: search.id, best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q };
+    run = { kind: "lost-child", child: child.id, people: resident ? [] : [child.id], areas: areas.map((a) => a.id), search: search.id, best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q };
     GCS.app?.selectArea?.(search.id, { fly: true });
     toast("Scenario: a child is missing in the park. The fleet is sweeping it. Watch the detections: under the trees they come back weak.", "warn");
     return run;

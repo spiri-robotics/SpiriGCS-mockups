@@ -754,16 +754,19 @@
   W.people.push({ id: "p2", x: -610, y: 190, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
   W.people.push({ id: "p3", x: 60, y: 150, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
 
-  // A child on the Commons, in the world from the start rather than put
-  // there by a scenario: she wanders one of the two big parks, and every
-  // few minutes crosses Cogswell Street to the other one. Somebody small
+  // A child in the wooded parks, in the world from the start rather than
+  // put there by a scenario: she wanders Camp Hill or the Public Gardens,
+  // and every few minutes crosses the road between them to the other one. Somebody small
   // and slow who does not stay where you last saw her is what a search is
   // actually for, and the mockup should have one without anybody having to
   // arrange it.
   {
     const park = (name) => GCS.citadel.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]) ?? null;
-    const a = park("Halifax North Common");
-    const b = park("Halifax Central Common");
+    // The two wooded parks, not the open Commons: the place where a camera
+    // has trouble is the place that needs somebody in it. On the Commons
+    // she was found on the first pass every time, and the woods were empty.
+    const a = park("Public Gardens");
+    const b = park("Camp Hill Cemetery");
     if (a && b) {
       const mid = (pts) => {
         const xs = pts.map((q) => q[0]);
