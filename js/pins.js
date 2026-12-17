@@ -119,14 +119,19 @@
   // Both paths are in milsymbol's own 200-unit grid, so the figure is the
   // same one the map stamps inside the frame.
   const CAR = "M70,52 L130,52 Q141,52 142,63 L147,120 Q148,148 130,148 L70,148 Q52,148 53,120 L58,63 Q59,52 70,52 Z M75,67 L125,67 L128,97 L72,97 Z";
-  function detGlyph(g, x, y, which, colour, size) {
-    const k = size / 152.5;
+  // Sized by how tall it should actually be on screen. Scaling by the
+  // viewBox instead drew the figure at twelve pixels, which is a speck in
+  // the peek window: the shape has to be read, not just noticed.
+  const GLYPH = { person: { span: 61, cy: 97 }, vehicle: { span: 96, cy: 100 } };
+  function detGlyph(g, x, y, which, colour, px) {
+    const spec = GLYPH[which] ?? GLYPH.person;
+    const k = px / spec.span;
     const path = new Path2D(which === "vehicle" ? CAR : GCS.map.FIGURE);
     g.save();
-    g.setTransform(k, 0, 0, k, x - 100 * k, y - 100 * k);
+    g.setTransform(k, 0, 0, k, x - 100 * k, y - spec.cy * k);
     g.lineJoin = "round";
     g.strokeStyle = "rgba(0,0,0,0.85)";
-    g.lineWidth = 13;
+    g.lineWidth = 11;
     g.stroke(path);
     g.fillStyle = colour;
     g.fill(path);
@@ -135,7 +140,7 @@
 
   function icon(g, [x, y], c) {
       if (c.det && GCS.map?.FIGURE) {
-        detGlyph(g, x, y, c.det, c.stale ? "#9d9d8c" : AFF.u, c.count ? 36 : 31);
+        detGlyph(g, x, y, c.det, c.stale ? "#9d9d8c" : AFF.u, c.count ? 32 : 28);
         if (c.count) countBadge(g, x + 14, y - 14, c.count);
         return;
       }
