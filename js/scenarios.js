@@ -268,8 +268,17 @@
   // How far she gets before the meeting. Whatever the street actually
   // offers, up to this: Cogswell gives about 270 m from the Common, which
   // is three blocks and four and a half minutes at a child's pace.
-  const WALK = 430;
-  const PACE = { child: 1.15, pair: 1.65 };
+  //
+  // Cut down from the first version, which gave her the whole 270 m of
+  // Cogswell Street and ran seven and a half minutes, four of them walking.
+  // Nobody watches a demo that long. Every leg is now as short as it can be
+  // and still read as what it is: about sixty metres of street, thirty with
+  // the adult, a car a few steps away, and a drive of under 300 m. The whole
+  // thing is inside three minutes.
+  const WALK = 60;
+  const AWAY = 30;
+  const DRIVE = 280;
+  const PACE = { child: 1.3, pair: 1.65 };
 
   // A polyline with its cumulative lengths, so a walker can be put at a
   // distance along it.
@@ -452,7 +461,7 @@
       child.x = PREMISES.x + Math.sin(W.t * 0.4) * 11;
       child.y = PREMISES.y + Math.cos(W.t * 0.52) * 9;
       child.hdg = W.t * 0.4;
-      if (W.t - run.t0 > 10) run.phase = "walking";
+      if (W.t - run.t0 > 6) run.phase = "walking";
       return;
     }
 
@@ -534,7 +543,7 @@
           { x: child.x, y: child.y },
           inView(run.child),
         );
-        if (W.t - run.metAt > 9) {
+        if (W.t - run.metAt > 4) {
           run.phase = "away";
           run.aw = 0;
           // Nothing to turn onto: they go back the way she came, which is
@@ -557,7 +566,8 @@
       // first version fell back to the street they came down and sent them
       // back to the playground to do it again.
       const path = run.away ?? run.back;
-      run.aw = Math.min(path.L - 2, run.aw + PACE.pair * dt);
+      const far = Math.min(path.L - 2, AWAY);
+      run.aw = Math.min(far, run.aw + PACE.pair * dt);
       const q = at(path, run.aw);
       place(child, q, Math.atan2(q.ux, q.uy));
       place(adult, { x: q.x + 1.6 * q.uy, y: q.y - 1.6 * q.ux }, Math.atan2(q.ux, q.uy));
@@ -569,9 +579,9 @@
         { x: child.x, y: child.y },
         inView(run.child),
       );
-      if (run.aw >= path.L - 3) {
+      if (run.aw >= far - 0.5) {
         run.phase = "boarding";
-        putCar(at(path, path.L - 2));
+        putCar(at(path, far));
       }
       return;
     }
@@ -618,7 +628,7 @@
 
     if ((run.phase === "in-car" || run.phase === "driving") && car) {
       const route = run.drive.route;
-      if (run.phase === "in-car" && W.t - run.boardedAt > 6) {
+      if (run.phase === "in-car" && W.t - run.boardedAt > 4) {
         run.phase = "driving";
         run.ds = 0;
         run.dv = 0;
@@ -686,7 +696,7 @@
       say("stopped", "warn", `Vehicle has stopped on ${run.drive.name}, ${Math.round(run.drive.route.L)} m from where she got in`, { x: car.x, y: car.y }, carSeen);
       // And the end of it is a person's call as well: a follow that nobody
       // closes is a drone parked over somebody's car.
-      if (!run.askedEnd && W.t - run.stoppedAt > 4 && !GCS.ui?.confirmOpen?.() && photo(carSeen)) {
+      if (!run.askedEnd && W.t - run.stoppedAt > 3 && !GCS.ui?.confirmOpen?.() && photo(carSeen)) {
         run.askedEnd = true;
         GCS.ui?.askConfirm?.({
           title: "Vehicle stopped",
@@ -726,10 +736,12 @@
   // drawn and detected like any other car, and is moved from here.
   function putCar(from) {
     const near = (r) => Math.min(...r.pts.map((q) => Math.hypot(q[0] - from.x, q[1] - from.y)));
-    const road = W.roads
+    // The nearest street with room to drive away down, so the walk to the
+    // car is a few steps and not another block.
+    const roads = W.roads
       .filter((r) => r.pts && r.pts.length > 1 && r.car && near(r) < 70)
-      .map((r) => ({ r, m: measure(r.pts) }))
-      .sort((a, b) => b.m.L - a.m.L)[0];
+      .map((r) => ({ r, m: measure(r.pts), d: near(r) }));
+    const road = roads.filter((x) => x.m.L > 200).sort((a, b) => a.d - b.d)[0] ?? roads.sort((a, b) => b.m.L - a.m.L)[0];
     let route = null;
     let name = "the street";
     if (road) {
@@ -745,7 +757,7 @@
       const far = (q) => Math.hypot(q.x - PREMISES.x, q.y - PREMISES.y);
       const forward = far(end(road.m.L)) > far(end(0));
       const pts = [];
-      for (let k = 0; k <= 700; k += 8) {
+      for (let k = 0; k <= DRIVE; k += 8) {
         const s = forward ? s0 + k : s0 - k;
         if (s < 0 || s > road.m.L) break;
         const q = at(road.m, s);
