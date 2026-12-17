@@ -180,87 +180,96 @@
         return items;
       }
       if (what === "robots") {
-        const n = st.ask.chosen.size;
-        st.ask.hold = st.ask.hold ?? 1;
+        // ---- Crewing a task: a short form, not a list to work through ----
+        //
+        // This was one flat list that mixed three things: settings (who to
+        // look for, how many to keep), a button (Continue, at the top), and
+        // every robot in the fleet with a tick box. You had to read all of
+        // it to start anything. Now it reads top to bottom as a form: what
+        // the task is looking for, how many aircraft, how many stay once it
+        // is found, and who the system would send. The fleet list is one
+        // click away for when its pick is wrong, and Start is a button that
+        // does not scroll off.
+        const A = st.ask;
+        const look = (A.looking = A.looking ?? new Set());
+        const searching = !!cmd.canSearch && look.size > 0;
+        const ok = (r) => (!cmd.robotFilter || cmd.robotFilter(r, s, args)) && (!r.controller || r.controller === s.me);
+        const usable = W.robots.filter((r) => ok(r) && r.mode !== "RTL" && (r.kind === "ptz" || r.battery > 25));
+        const to = args.target?.obj ?? (args.point && { x: args.point.x, y: args.point.y }) ?? null;
+        const anyThermal = usable.some((r) => r.thermal);
+        // Thermal aircraft first, when there is a search for them to help
+        // with. A tick box because it is a real choice: they are the only
+        // two, and sending both to one park leaves none for the next call.
+        if (A.thermal == null) A.thermal = true;
+        const wantThermal = searching && anyThermal && A.thermal;
+        // The same score the dispatcher uses when it puts somebody on
+        // station: battery, already flying, how far it has to come.
+        // Aircraft before mast cameras whatever the numbers say: a camera
+        // is on mains and cannot go anywhere.
+        const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - (to ? Math.hypot(r.x - to.x, r.y - to.y) / 20 : 0);
+        const ranked = [...usable].sort(
+          (a, b) => (a.kind === "ptz") - (b.kind === "ptz") || (wantThermal ? !!b.thermal - !!a.thermal : 0) || score(b) - score(a),
+        );
+        const aircraft = ranked.filter((r) => r.kind !== "ptz");
+        const pool = cmd.canSearch ? aircraft : ranked;
+        if (A.count == null) A.count = Math.min(pool.length, Math.max(A.chosen.size, cmd.canSearch ? 3 : 2));
+        A.hold = A.hold ?? 1;
+        // Whoever was selected when the task was started goes first, then
+        // the system fills the rest.
+        const pinned = [...A.chosen].map(W.robot).filter((r) => r && usable.includes(r));
+        const auto = [...pinned, ...pool.filter((r) => !pinned.includes(r))].slice(0, A.count);
+        const robots = A.manual ? [...A.chosen].map(W.robot).filter(Boolean) : auto;
+        const n = robots.length;
+        const hold = Math.min(A.hold, n);
+        const why = (r) =>
+          [
+            r.kind === "ptz" ? "on mains" : `${Math.round(r.battery)}%`,
+            r.kind === "ptz" ? "fixed mast" : r.alt > 0.2 ? "flying" : "on the pad",
+            r.thermal ? "thermal camera" : null,
+            to ? `${Math.round(Math.hypot(r.x - to.x, r.y - to.y))} m away` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        const job = searching ? "search" : name.toLowerCase();
+        // The one button. Not a row: it lives in the palette's foot so it
+        // is there however far the form is scrolled.
         items.push({
           type: "action",
-          title: n ? `Continue with ${n} robot${n > 1 ? "s" : ""}` : cmd.allowNone ? "Create it with no robots yet" : "Choose robots below",
-          desc: !n && cmd.allowNone ? "Staff it later: Add robots to the task" : undefined,
-          icon: "✓",
+          hidden: true,
           primary: true,
-          disabled: n || cmd.allowNone ? null : "Tick at least one",
+          title: n ? `Start ${job} · ${n} robot${n > 1 ? "s" : ""}` : cmd.allowNone ? `Create ${job} with no robots yet` : "Choose at least one robot",
+          disabled: n || cmd.allowNone ? null : "Choose at least one robot",
           run: () => {
-            const robots = [...st.ask.chosen].map(W.robot);
-            const hold = Math.min(st.ask.hold, robots.length);
             close();
-            const looking = [...(st.ask.looking ?? [])];
-            const w = st.ask.wanted;
+            const looking = [...look];
+            const w = A.wanted;
             const wanted = w ? { top: [...w.top], bottom: [...w.bottom], pack: w.extras.has("pack"), hat: w.extras.has("hat") } : null;
-            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold: looking.length ? hold : robots.length }, searching: looking, wanted });
+            C().execute(cmd, { ...args, robots, crew: { find: n, hold: looking.length ? hold : n }, searching: looking, wanted });
           },
         });
-        // How many stay once the task has done what it was for. The rest go
-        // back to the jobs they were taken off, which is the whole reason a
-        // search can borrow the fleet without someone having to put it back
-        // together afterwards.
-        // Only where "found" means something: a search. On a watch or a
-        // mapping survey nothing ever fires it, and a line that promises
-        // what never happens is worse than no line.
-        if (n > 1 && cmd.canSearch && st.ask.looking?.size) {
-          const hold = Math.min(st.ask.hold, n);
-          items.push({
-            type: "action",
-            icon: "⇄",
-            title: `Once found, keep ${hold === 0 ? "none" : hold} · release ${n - hold}`,
-            desc: "Click to change. The released ones return to what they were doing",
-            run: () => {
-              st.ask.hold = (st.ask.hold + 1) % (n + 1);
-              render();
-            },
-          });
-        }
-        // A survey that is looking for somebody asks about what it finds; a
-        // survey that is mapping stays quiet. The difference is the job, not
-        // the shape, so it is asked here rather than guessed.
+
         if (cmd.canSearch) {
-          // Tick boxes, one per kind of thing it could be looking for. This
-          // was a single line you clicked to step through nobody, anyone,
-          // a child, an adult: four clicks to find out what the choices
-          // were, and no way to say "a child or a dog". Ticking none is the
-          // mapping survey; ticking all is "anything alive".
-          const look = (st.ask.looking = st.ask.looking ?? new Set());
-          items.push({ type: "header", title: look.size ? "Looking for" : "Looking for · nothing ticked, so it only maps" });
+          // Tick boxes, one per kind of thing it could be looking for.
+          // Ticking none is the mapping survey; ticking all is "anything
+          // alive".
+          items.push({ type: "header", title: look.size ? "1 · Looking for" : "1 · Looking for · nothing ticked, so it only maps" });
           const KINDS = [
-            ["child", "A child", "Adults it can clearly identify are passed over and counted"],
-            ["adult", "An adult", "Children it can clearly identify are passed over and counted"],
-            ["animal", "An animal", "A dog or other animal. Left unticked, the ones it is sure of are passed over"],
+            ["child", "A child"],
+            ["adult", "An adult"],
+            ["animal", "An animal"],
           ];
-          for (const [k, title, desc] of KINDS) {
-            items.push({
-              type: "action",
-              title,
-              desc,
-              check: look.has(k),
-              run: () => {
-                look.has(k) ? look.delete(k) : look.add(k);
-                render();
-              },
-            });
-          }
-          // Then how to tell that person from the others, for a search for
-          // a person: the attributes a detector's second stage reports.
-          // Each row is a line of chips, since eighteen more tick rows
-          // would push the robots off the screen. Nothing lit on a row
-          // means any.
+          items.push({
+            type: "chips",
+            title: "Who",
+            any: "nobody · mapping only",
+            chips: KINDS.map(([k, label]) => ({ label, on: look.has(k), run: () => (look.has(k) ? look.delete(k) : look.add(k)) })),
+          });
+          // Then how to tell that person from the others: the attributes a
+          // detector's second stage reports. Nothing lit on a row means any.
           if (look.has("child") || look.has("adult")) {
-            const w = (st.ask.wanted = st.ask.wanted ?? { top: new Set(), bottom: new Set(), extras: new Set() });
+            const w = (A.wanted = A.wanted ?? { top: new Set(), bottom: new Set(), extras: new Set() });
             const colours = (set) =>
-              Object.entries(W.COLOURS).map(([name, swatch]) => ({
-                label: name,
-                swatch,
-                on: set.has(name),
-                run: () => (set.has(name) ? set.delete(name) : set.add(name)),
-              }));
+              Object.entries(W.COLOURS).map(([c, swatch]) => ({ label: c, swatch, on: set.has(c), run: () => (set.has(c) ? set.delete(c) : set.add(c)) }));
             items.push({ type: "chips", title: "Top", any: "any colour", chips: colours(w.top) });
             items.push({ type: "chips", title: "Bottoms", any: "any colour", chips: colours(w.bottom) });
             items.push({
@@ -274,8 +283,91 @@
             });
           }
         }
-        items.push({ type: "header", title: `${name}: which robots?` });
-      } else items.push({ type: "header", title: `${name}: which robot?` });
+
+        items.push({ type: "header", title: `${cmd.canSearch ? "2 · " : ""}Who goes` });
+        if (!A.manual) {
+          items.push({
+            type: "stepper",
+            title: "How many",
+            value: A.count,
+            min: cmd.allowNone ? 0 : 1,
+            max: pool.length,
+            set: (v) => (A.count = v),
+            note: pool.length ? `of ${pool.length} available` : "none available",
+          });
+        }
+        // How many stay once the task has done what it was for. Only where
+        // "found" means something: a search.
+        if (searching && n > 1) {
+          items.push({
+            type: "stepper",
+            title: "Stay once found",
+            value: hold,
+            min: 0,
+            max: n,
+            set: (v) => (A.hold = v),
+            note: n - hold === 0 ? "all of them stay" : n - hold === 1 ? "the other one goes back to what it was doing" : `the other ${n - hold} go back to what they were doing`,
+          });
+        }
+        if (searching && anyThermal && !A.manual) {
+          items.push({
+            type: "chips",
+            title: "Thermal",
+            any: "",
+            note: "two carry a thermal camera beside the daylight one",
+            chips: [{ label: "Send them first", on: !!A.thermal, run: () => (A.thermal = !A.thermal) }],
+          });
+        }
+        if (!A.manual && !words.length) {
+          items.push({
+            type: "chips",
+            title: "Sending",
+            text: n ? robots.map((r) => r.name.replace(/^sim\//, "")).join(", ") : "nobody yet",
+            any: "",
+            chips: [
+              {
+                label: "Choose them myself",
+                on: false,
+                run: () => {
+                  A.manual = true;
+                  A.chosen = new Set(robots.map((r) => r.id));
+                },
+              },
+            ],
+          });
+          return items;
+        }
+        // The fleet, for when its pick is wrong.
+        if (!A.manual) {
+          A.manual = true;
+          A.chosen = new Set(auto.map((r) => r.id));
+        }
+        items.push({
+          type: "action",
+          icon: "↺",
+          title: "Back to the suggested crew",
+          desc: `${A.chosen.size} chosen by hand`,
+          run: () => {
+            A.manual = false;
+            A.chosen = new Set(pinned.map((r) => r.id));
+            render();
+          },
+        });
+        const order = to ? [...W.robots].sort((a, b) => Math.hypot(a.x - to.x, a.y - to.y) - Math.hypot(b.x - to.x, b.y - to.y)) : W.robots;
+        for (const r of order) {
+          if (cmd.robotFilter && !cmd.robotFilter(r, s, args)) continue;
+          if (words.length && !matches(`${r.name} ${r.task} ${r.mode} ${r.kind}`.toLowerCase(), words)) continue;
+          const it = robotItem(r, () => {
+            A.chosen.has(r.id) ? A.chosen.delete(r.id) : A.chosen.add(r.id);
+            render();
+          });
+          it.check = A.chosen.has(r.id);
+          if (r.controller && r.controller !== s.me) it.disabled = `${r.controller} is flying it`;
+          items.push(it);
+        }
+        return items;
+      }
+      items.push({ type: "header", title: `${name}: which robot?` });
       // Nearest first once we know where they'd be going: picking the drone
       // that can be there soonest is the usual answer, and it saves reading
       // the whole list to work out which one that is.
@@ -301,7 +393,7 @@
       const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - (to ? Math.hypot(r.x - to.x, r.y - to.y) / 20 : 0) + (cmd.canSearch && r.thermal ? 35 : 0);
       const suggested = [...usable]
         .sort((a, b) => (a.kind === "ptz") - (b.kind === "ptz") || score(b) - score(a))
-        .slice(0, what === "robots" ? 2 : 1);
+        .slice(0, 1);
       const why = (r) =>
         [
           r.kind === "ptz" ? "on mains" : `${Math.round(r.battery)}%`,
@@ -312,20 +404,7 @@
           .filter(Boolean)
           .join(" · ");
       if (suggested.length && !words.length) {
-        if (what === "robots") {
-          const already = suggested.every((r) => st.ask.chosen.has(r.id));
-          if (!already)
-            items.push({
-              type: "action",
-              title: `Suggested: ${suggested.map((r) => r.name).join(" and ")}`,
-              desc: suggested.length > 1 ? `${why(suggested[0])}, with ${suggested[1].name} to relieve it` : why(suggested[0]),
-              icon: "★",
-              run: () => {
-                for (const r of suggested) st.ask.chosen.add(r.id);
-                render();
-              },
-            });
-        } else {
+        {
           const r = suggested[0];
           const a = { ...args, robot: r };
           const ok = cmd.check?.(s, a) ?? true;
@@ -342,16 +421,7 @@
       for (const r of choices) {
         if (cmd.robotFilter && !cmd.robotFilter(r, s, args)) continue;
         if (words.length && !matches(`${r.name} ${r.task} ${r.mode} ${r.kind}`.toLowerCase(), words)) continue;
-        if (what === "robots") {
-          const it = robotItem(r, () => {
-            const c = st.ask.chosen;
-            c.has(r.id) ? c.delete(r.id) : c.add(r.id);
-            render();
-          });
-          it.check = st.ask.chosen.has(r.id);
-          if (r.controller && r.controller !== s.me) it.disabled = `${r.controller} is flying it`;
-          items.push(it);
-        } else {
+        {
           const a = { ...args, robot: r };
           const ok = cmd.check?.(s, a) ?? true;
           const it = robotItem(r, () => (close(), C().execute(cmd, a)));
@@ -458,7 +528,7 @@
 
   // ---- Rendering -----------------------------------------------------------
 
-  const selectable = (it) => it && !["header", "empty"].includes(it.type);
+  const selectable = (it) => it && !it.hidden && !["header", "empty"].includes(it.type);
 
   function render() {
     const s = S();
@@ -513,14 +583,45 @@
 
     listEl.innerHTML = "";
     st.items.forEach((it, i) => {
+      // Kept in the list so the keys can find it (Ctrl+Enter), drawn as the
+      // button in the foot. An empty node keeps the row indices in step.
+      if (it.hidden) return listEl.append(el("span", "pal-none"));
       if (it.type === "header") return listEl.append(el("div", "pal-header", it.title));
       if (it.type === "empty") return listEl.append(el("div", "pal-empty", it.title));
       const row = el("div", `pal-row ${i === st.sel ? "sel" : ""} ${it.disabled ? "disabled" : ""} ${it.danger ? "danger" : ""} ${it.primary ? "primary" : ""} ${it.type === "chips" ? "chips" : ""}`);
       // A line of small toggles: click one, or with the keys move along
       // the line with left and right and press Enter.
+      if (it.type === "stepper") {
+        row.classList.add("chips");
+        row.append(el("span", "chips-title", it.title));
+        const line = el("div", "chips-line");
+        const btn = (label, d) => {
+          const b = el("button", "chip step", label);
+          const v = it.value + d;
+          b.disabled = v < it.min || v > it.max;
+          b.onclick = (e) => {
+            e.stopPropagation();
+            st.sel = i;
+            if (!b.disabled) it.set(v);
+            render();
+          };
+          return b;
+        };
+        line.append(btn("−", -1), el("span", "step-value", String(it.value)), btn("+", 1));
+        if (it.note) line.append(el("span", "chips-any", it.note));
+        row.append(line);
+        row.onpointerenter = () => {
+          if (st.sel !== i) {
+            st.sel = i;
+            paintSel();
+          }
+        };
+        return listEl.append(row);
+      }
       if (it.type === "chips") {
         row.append(el("span", "chips-title", it.title));
         const line = el("div", "chips-line");
+        if (it.text) line.append(el("span", "chips-text", it.text));
         it.chips.forEach((c, j) => {
           const b = el("button", `chip ${c.on ? "on" : ""} ${j === Math.min(st.chip ?? 0, it.chips.length - 1) ? "at" : ""}`);
           if (c.swatch) {
@@ -538,7 +639,8 @@
           };
           line.append(b);
         });
-        if (!it.chips.some((c) => c.on)) line.append(el("span", "chips-any", it.any));
+        if (it.note) line.append(el("span", "chips-any", it.note));
+        else if (it.any && !it.chips.some((c) => c.on)) line.append(el("span", "chips-any", it.any));
         row.append(line);
         row.onpointerenter = () => {
           if (st.sel !== i) {
@@ -584,18 +686,32 @@
       f(U.padGlyph("Up"), "/");
       f(U.padGlyph("Down"), "move");
       f(U.padGlyph("A"), multi ? "tick" : "run");
-      if (multi) f(U.padGlyph("Y"), "continue");
+      if (multi) f(U.padGlyph("Y"), "start");
       f(U.padGlyph("B"), nested ? "back" : "close");
       if (!st.ask && !st.confirming) f(U.padGlyph("LB"), "/ RB tabs");
     } else {
       f(U.keyGlyph("ArrowUp"), "/");
       f(U.keyGlyph("ArrowDown"), "move");
-      if (st.items[st.sel]?.type === "chips") f(U.keyGlyph("ArrowLeft"), "/"), f(U.keyGlyph("ArrowRight"), "along the row");
+      const kind = st.items[st.sel]?.type;
+      if (kind === "chips") f(U.keyGlyph("ArrowLeft"), "/"), f(U.keyGlyph("ArrowRight"), "along the row");
+      if (kind === "stepper") f(U.keyGlyph("ArrowLeft"), "/"), f(U.keyGlyph("ArrowRight"), "fewer or more");
       f(U.keyGlyph("Enter"), multi ? "tick" : "run");
-      if (multi) f(U.keyGlyph("Ctrl+Enter"), "continue");
+      if (multi) f(U.keyGlyph("Ctrl+Enter"), "start");
       f(U.keyGlyph("Escape"), nested ? "back" : "close");
       if (!st.ask && !st.confirming) f(U.keyGlyph("Tab"), "tabs");
     }
+    // The form's one button, where it cannot scroll away.
+    const go = st.items.find((it) => it.hidden && it.primary);
+    if (go) {
+      const b = el("button", `pal-go ${go.disabled ? "disabled" : ""}`, go.title);
+      b.onclick = () => activate2(go);
+      footEl.append(b);
+    }
+  }
+  // Hidden rows are not selectable, so they do not go through activate().
+  function activate2(it) {
+    if (it.disabled) return GCS.app.toast(it.disabled, "warn");
+    it.run();
   }
 
   function paintSel() {
@@ -608,6 +724,10 @@
       it.chips[Math.min(st.chip ?? 0, it.chips.length - 1)].run();
       return render();
     }
+    if (it.type === "stepper") {
+      it.set(it.value >= it.max ? it.min : it.value + 1);
+      return render();
+    }
     if (it.disabled) return GCS.app.toast(it.disabled, "warn");
     it.run();
   }
@@ -616,11 +736,12 @@
     const sel = st.items.map((it, i) => (selectable(it) ? i : -1)).filter((i) => i >= 0);
     if (!sel.length) return;
     const k = sel.indexOf(st.sel);
-    const was = st.items[st.sel]?.type === "chips";
+    const rowKeys = (it) => it?.type === "chips" || it?.type === "stepper";
+    const was = rowKeys(st.items[st.sel]);
     st.sel = sel[(k + d + sel.length) % sel.length];
     // The footer's key hints differ on a chips row, and it is drawn by
     // render(), so coming onto or off one redraws.
-    if (was || st.items[st.sel]?.type === "chips") return render();
+    if (was || rowKeys(st.items[st.sel])) return render();
     paintSel();
     listEl.children[st.sel]?.scrollIntoView({ block: "nearest" });
   }
@@ -647,7 +768,7 @@
 
   function continueMulti() {
     const it = st.items.find((i) => i.primary);
-    if (it) activate(it);
+    if (it) it.hidden ? activate2(it) : activate(it);
   }
 
   // ---- API -------------------------------------------------------------------
@@ -663,8 +784,6 @@
     input.value = "";
     root.hidden = false;
     render();
-    // Multi-select starts on the first robot, not on Continue.
-    if (st.ask?.what === "robots") move(1);
     input.focus();
   }
 
@@ -676,7 +795,11 @@
 
   function onKey(e, k) {
     const cur = st.items[st.sel];
-    if (cur?.type === "chips" && (k === "ArrowLeft" || k === "ArrowRight") && !input.value) {
+    if (cur?.type === "stepper" && (k === "ArrowLeft" || k === "ArrowRight") && !input.value) {
+      const v = cur.value + (k === "ArrowRight" ? 1 : -1);
+      if (v >= cur.min && v <= cur.max) cur.set(v);
+      render();
+    } else if (cur?.type === "chips" && (k === "ArrowLeft" || k === "ArrowRight") && !input.value) {
       st.chip = ((st.chip ?? 0) + (k === "ArrowRight" ? 1 : -1) + cur.chips.length) % cur.chips.length;
       render();
     } else if (k === "ArrowDown") move(1);

@@ -268,17 +268,20 @@ body[data-look="openbridge"] .pal-row.sel {
   --k-ff9a9a: var(--on-selected-active-color);
   --k-77818b: var(--on-selected-active-color);
 }
-/* Chips sit on the row's fill; on the solid blue they need light edges. */
-body[data-look="openbridge"] .pal-row.sel .chip {
+/* Form rows (chips, steppers) are not things you pick, so the solid blue
+   "selected" fill is too loud for them: every row lit up as the mouse
+   crossed it. A tint and the accent bar say where the keys are. */
+body[data-look="openbridge"] .pal-row.chips.sel {
+  --text: inherit;
+  --fg-strong: inherit;
+  --muted: inherit;
+  color: var(--text);
+  background: color-mix(in srgb, var(--selected-enabled-background-color) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--selected-enabled-background-color);
+}
+body[data-look="openbridge"] .pal-go {
+  background: var(--selected-enabled-background-color);
   color: var(--on-selected-active-color);
-  border-color: color-mix(in srgb, var(--on-selected-active-color) 55%, transparent);
-}
-body[data-look="openbridge"] .pal-row.sel .chip.on {
-  background: color-mix(in srgb, var(--on-selected-active-color) 28%, transparent);
-  border-color: var(--on-selected-active-color);
-}
-body[data-look="openbridge"] .pal-row.sel .chip.at {
-  outline-color: var(--on-selected-active-color);
 }
 /* Key and button labels on a selected row: white text needs a see-through
    key cap, or in day it's white on white. */
