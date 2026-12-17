@@ -673,7 +673,11 @@
       // own is the picture people are right to be afraid of. So it does
       // not. It holds where she was last seen and asks, and the answer goes
       // in the log with the operator's name on it.
-      if (run.sawBoarding && carSeen && !run.askedCar && !GCS.ui?.confirmOpen?.() && photo(carSeen)) {
+      // Only when there is a follow to hand off. If the operator chose to
+      // stay on the grounds and some other aircraft happens to see them get
+      // in, that is an alert, which fires above, and not a question about a
+      // follow that was never started.
+      if (run.following && run.sawBoarding && carSeen && !run.askedCar && !GCS.ui?.confirmOpen?.() && photo(carSeen)) {
         run.askedCar = true;
         const fa = run.following && W.area(run.following);
         const fr = W.robot(run.follower);
