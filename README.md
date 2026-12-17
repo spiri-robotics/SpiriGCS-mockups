@@ -16,6 +16,11 @@ Live demo: <https://spiri-robotics.github.io/SpiriGCS-mockups/>, rebuilt by
 [.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to
 `main`.
 
+**Before and after:** the changes below, shown side by side with the
+screenshots, live at
+[spiri-robotics.github.io/SpiriGCS-mockups/before-after/](https://spiri-robotics.github.io/SpiriGCS-mockups/before-after/).
+It ships with the site, so it is current whenever main is.
+
 ## What's in it
 
 One page, two modes, about a minute of scripted activity.

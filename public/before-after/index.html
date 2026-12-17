@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpiriGCS mockup: before and after</title>
+<style>
+  :root {
+    --ink: #16242e;
+    --mute: #55646f;
+    --line: #d9dfe4;
+    --bg: #eef1f3;
+    --acc: #1e4f8a;
+    --q-bg: #fff1cf;
+    --q-line: #e2b24a;
+    --q-ink: #7a4a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 72px; }
+  header { margin-bottom: 36px; }
+  h1 { margin: 0 0 10px; font-size: 30px; line-height: 1.2; font-weight: 700; }
+  .lede { margin: 0; max-width: 72ch; color: var(--mute); font-size: 17px; }
+  .lede + .lede { margin-top: 12px; }
+  section {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px 26px 26px;
+    margin-bottom: 22px;
+  }
+  h2 { margin: 0 0 4px; font-size: 20px; font-weight: 650; }
+  .sub { margin: 0 0 18px; color: var(--mute); font-size: 15px; max-width: 76ch; }
+  .pair { display: flex; flex-wrap: wrap; gap: 18px; }
+  .pair > figure { flex: 1 1 420px; min-width: 0; margin: 0; }
+  .pair.small > figure { flex: 0 1 auto; }
+  figcaption {
+    font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--mute); margin-bottom: 7px;
+  }
+  figcaption b { color: var(--ink); }
+  img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+  .pair.small img { width: auto; max-width: 100%; }
+  .why { margin: 18px 0 0; max-width: 78ch; }
+  .why strong { font-weight: 650; }
+  .q {
+    margin: 16px 0 0; padding: 13px 16px;
+    background: var(--q-bg); border: 1px solid var(--q-line); border-radius: 9px;
+    color: var(--q-ink); font-size: 15px; max-width: 78ch;
+  }
+  .q b { font-weight: 700; }
+  .num { display: flex; flex-wrap: wrap; gap: 22px; margin: 16px 0 0; }
+  .num div { font-size: 15px; }
+  .num span { display: block; font-size: 26px; font-weight: 700; line-height: 1.2; }
+  .rest { color: var(--mute); font-size: 15px; }
+  .rest li { margin-bottom: 5px; }
+  footer { color: var(--mute); font-size: 14px; margin-top: 8px; }
+  @media (max-width: 720px) { .pair > figure { flex: 1 1 100%; } h1 { font-size: 25px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>SpiriGCS mockup: before and after</h1>
+  <p class="lede">Left is the mockup as it stood before this round of changes. Right is main as it is now. Both are the same simulator at the same moment, shot the same way, so the differences are the changes and not the weather.</p>
+  <p class="lede">Each one says what it was, what it is, and why. Where something is still an open question, it's in amber at the bottom of the section.</p>
+</header>
+
+<section>
+  <h2>The map at a glance</h2>
+  <p class="sub">The same view, a few minutes into the run, with nothing selected.</p>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><img src="img/map_old.png" alt="The map before: robots in several different colours, with an open label box and a camera thumbnail over each robot, camera and task."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/map_new.png" alt="The map now: robots as numbered arrows in one colour, with labels off and the ground visible."></figure>
+  </div>
+  <p class="why">Every robot used to have its own colour, so colour couldn't also mean anything else, and every robot, camera and task carried an open label box with a thumbnail, which covered most of the ground. <strong>Robots are now one colour with their number on the arrow</strong>, so colour is free to mean status: an outline for what it's doing and who's flying it, a dot for battery. Labels, thumbnails and task badges each have a layer toggle, and J hides all of them at once. The map opens with tasks, mesh links, drones, fixed cameras, contacts, people, vehicles and buildings on, and everything else off.</p>
+  <div class="q"><b>Open:</b> drones are still arrows rather than anything drone-shaped. An arrow shows heading at a glance and a quadcopter outline doesn't, but it's worth a look at both.</div>
+</section>
+
+<section>
+  <h2>Contacts</h2>
+  <p class="sub">The TAK team on the left of each strip, the convoy on the right.</p>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><img src="img/cont_old.png" alt="Before: VIPER-2 as a plain dot, the convoy hidden behind a label box, large black boxes over the map."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/cont_new.png" alt="Now: the team as a circle with TL in it and a count badge, the convoy as a military vehicle symbol with a heading arrow."></figure>
+  </div>
+  <p class="why">The convoy was a box with a cross through it, which reads as a missing icon, and the team were dots. The convoy is now <strong>the MIL-STD-2525 friendly ground vehicle symbol with the standard's direction-of-movement arrow</strong> for the way it's driving, and detections carry the unknown-ground symbols, matching what the contact pins already do in the camera view. The team are <strong>circles in their team colour with the member's role letter</strong>, which is how the ATAK manual says ATAK draws other TAK users: TL for team lead, FO for forward observer, + for medic and so on. A 2525 unit frame would have said what kind of unit they are, which we don't know. VIPER-1 and VIPER-2 are a team lead and a forward observer in the simulator so there's something to read. Contacts are drawn over the robots now, so an escort overhead doesn't cover what it's escorting, and names stack when two would land on each other.</p>
+  <div class="q"><b>Open:</b> ATAK puts a diagonal line through a teammate's circle when that device has no GPS fix. The mockup has no idea of a contact whose position is stale. Worth showing?</div>
+</section>
+
+<section>
+  <h2>Tasks on the map</h2>
+  <p class="sub">The ferry watch task, same place in both, with nothing selected.</p>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><img src="img/task_old.png" alt="Before: two dark panels naming the task and its status, covering the ground around it."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/task_new.png" alt="Now: a small mint ring with a dark halo where the task is."></figure>
+  </div>
+  <p class="why">A task carried a dark panel with its name and status wherever it sat, which covered the ground it was about. With task labels off it became the same panel with the words taken out, so it read as a black square with something small in it. A task now shows <strong>what kind of task it is as a drawn symbol</strong>: a ring for a watch, two arrows for a patrol, a grid for a survey, a wave for a follow. <strong>Mint means a robot is on it, amber means nothing is.</strong> The full panel is still there when task labels are on or the task is selected. Both colours come from the colour panel, which now reaches the shape on the ground as well, and the halo under the symbol is dark rather than white because mint and amber are both light.</p>
+  <div class="q"><b>Open:</b> a task goes amber the moment the drone on station leaves and stays amber until the relief arrives, so a battery swap reads the same as nobody assigned. The code already knows someone is en route. Is that worth a third state?</div>
+</section>
+
+<section>
+  <h2>A detected person</h2>
+  <p class="sub">The first person a camera finds, in each version.</p>
+  <div class="pair small">
+    <figure><figcaption>Before</figcaption><img src="img/person_old.png" alt="Before: a small dark diamond with a question mark and an open label box."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/person_new.png" alt="Now: the yellow unknown-ground symbol with a small figure inside it."></figure>
+  </div>
+  <p class="why">A detection was a small diamond with a question mark and a label box. It now carries <strong>the 2525 unknown-ground symbol with a small figure inside it</strong>. The standard has no icon for an unidentified person: its unknown frame is the same empty quatrefoil whatever the camera saw, so a person read as nothing more than something unknown, while a detected vehicle got the civilian vehicle marking. The frame itself is untouched and the figure is drawn inside it, from one path shared by the map and the camera view so the two can't drift apart.</p>
+  <p class="why">The three people in the simulator used to drift on the spot at about half a metre a second, so a follow task had nothing to follow and a camera never got a second look at anyone. <strong>Each now walks a street</strong>, the longest road near where they started, turning round at the ends the way the TAK team do.</p>
+  <div class="q"><b>Open:</b> should any of them go indoors, or cross between streets, rather than walking one road end to end?</div>
+</section>
+
+<section>
+  <h2>A detection in the camera view</h2>
+  <p class="sub">Left is this morning's build, not the original: this part changed twice today.</p>
+  <div class="pair">
+    <figure><figcaption>This morning</figcaption><img src="img/cam_old.png" alt="This morning: a framed symbol sitting on the person, reading as a small tick box."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/cam_new.png" alt="Now: the figure standing above the person, the person clear inside the task's own circle, nothing drawn across them."></figure>
+  </div>
+  <p class="why">The symbol was drawn on the subject, so the marker covered the person it was marking, and at pin size the 2525 frame was all you could see: a rounded box with a speck in it, which reads as a tick box rather than a person. <strong>The frame is gone from the camera view</strong>, where it only ever said "unknown", which you already knew from the colour; a person is the figure itself and a vehicle is a car in plan. <strong>The symbol stands above the subject with nothing joining the two</strong>: a stem is one more line across the thing being watched, and the follow task already draws a circle round its subject in the colour that says whose it is, so a second ring on the same person was a ring too many. The map keeps the full symbols, where friendly aircraft, TAK contacts and detections sit together and the frame is how you tell them apart.</p>
+</section>
+
+<section>
+  <h2>When the camera loses them</h2>
+  <p class="sub">New; there was nothing like it before.</p>
+  <div class="pair small">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/lost_circle.png" alt="Now: a dashed circle growing around the last place the subject was seen, with the drone searching its band."></figure>
+  </div>
+  <p class="why">A follow task used to fly to the last known position and hover there indefinitely, with the mark still drawn as though it were a live track, which is the interface telling you something it doesn't know. Twenty-five seconds after the last sighting the mark now carries <strong>a circle that grows at walking pace</strong> around where the subject was last actually seen, 42 m after half a minute, 170 m after two, capped at 400. Its label says how long ago rather than who saw it. The drone <strong>flies the band of that circle</strong> instead of sitting over an empty spot, and one alert says it has lost contact. A fresh sighting collapses the circle and the follow resumes by itself.</p>
+  <div class="q"><b>Open:</b> a person follows streets rather than spreading out as a disc, so the truthful search area is a shape along the road network and a good deal smaller than this circle. The roads are in the data. Worth doing properly in the product?</div>
+</section>
+
+<section>
+  <h2>Labels on the map</h2>
+  <p class="sub">Left is this morning's build. A drone following something, map locked onto it.</p>
+  <div class="pair">
+    <figure><figcaption>This morning</figcaption><img src="img/labels_old.jpg" alt="This morning: the robot card, the contact name and the mesh readout drawn on top of each other."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/labels_new.png" alt="Now: each label on its own line, nothing overlapping."></figure>
+  </div>
+  <p class="why">Only the contact names knew about each other, which is why two VIPERs standing together stacked neatly while a robot's card, a task badge and the mesh readout would land on the same few pixels and smear. Everything that writes words on the map now <strong>books its space first</strong>, in one register per frame: whoever draws first keeps the spot and the next drops below it. Contacts are drawn before robot cards, so the thing you are looking for keeps its place and the aircraft's card is what moves.</p>
+</section>
+
+<section>
+  <h2>What a camera actually sees</h2>
+  <p class="sub">The snapshot saved with the first detection of a person, in each version.</p>
+  <div class="pair small">
+    <figure><figcaption>Before</figcaption><img src="img/snap_old.png" alt="Before: the detection snapshot is dark foliage, with no person visible."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/snap_new.png" alt="Now: the detection snapshot shows the person standing on grass."></figure>
+  </div>
+  <p class="why">A drone counted as having detected someone whenever they were within range, whether or not anything stood in the way, so it would report a person on the far side of a building and the snapshot would be a picture of the wall or, here, of the trees. <strong>A camera now only detects what it has a clear line to</strong>, past the buildings and trees. Over ten simulated minutes, two of the three people are found at the same moment as before and their snapshots show them. The third walks a stretch no camera has a clear line to and is never found.</p>
+  <div class="q"><b>Open:</b> should a drone that is near someone it can't see change height or position to get a look? And would it help to show on the map where the cameras can't see?</div>
+</section>
+
+<section>
+  <h2>The hint bar</h2>
+  <p class="sub">A 860 px wide window, one robot selected.</p>
+  <div class="pair">
+    <figure><figcaption>Before</figcaption><img src="img/hint_old.png" alt="Before: the hint bar runs off the edge of the window, cutting a hint off mid-word."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/hint_new.png" alt="Now: the hint bar fits, ending in a question-mark key and the words 3 more."></figure>
+  </div>
+  <p class="why">The bar was about twice the width of the window and simply ran off the edge. The wording is now short and leaves out names, so <strong>"Peek at sim/mu-2's camera" is "Peek camera"</strong>, since what's selected is in plain view on the map. The hints are in order of importance, so the ones that still don't fit drop off the end and the bar says how many, with the key that shows them all. Clicking to select and right-clicking for actions moved to the controls sheet, the first because it needs no telling and the second because it repeated the hint beside it. The palette's two hints now say what they are, "All commands" and "Actions for this", and the second only appears when something is selected.</p>
+</section>
+
+<section>
+  <h2>The brilliance slider</h2>
+  <p class="sub">The brilliance menu, night palette.</p>
+  <div class="pair small">
+    <figure><figcaption>Before</figcaption><img src="img/bril_old.png" alt="Before: a thin slider with four arrow buttons under it."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/bril_new.png" alt="Now: a single wide slider that can be dragged, with no buttons."></figure>
+  </div>
+  <p class="why">The slider was never broken, it was display only: the OpenBridge component shows the value and changes it with the four arrow buttons underneath. Dragging it did nothing, which reads as a control that doesn't work. <strong>The component's other variant gives a slider you drag</strong>, and that's what's in now. It takes the arrow buttons away with it.</p>
+  <div class="q"><b>Open:</b> the buttons are probably the default for a reason. Are they better with gloves, or on something that's moving?</div>
+</section>
+
+<section>
+  <h2>Status</h2>
+  <p class="sub">The Robots list after sixteen simulated minutes.</p>
+  <div class="pair small">
+    <figure><figcaption>Before</figcaption><img src="img/roster_old.png" alt="Before: the Robots list with warning dots on most robots."></figure>
+    <figure><figcaption><b>Now</b></figcaption><img src="img/roster_new.png" alt="Now: the Robots list with warning dots only on the robots that currently have a problem."></figure>
+  </div>
+  <div class="num">
+    <div><span>5 of 8</span>flagged before</div>
+    <div><span>2 of 8</span>flagged now</div>
+  </div>
+  <p class="why">A robot stayed marked for as long as it had an alert nobody had acknowledged, even after the thing that raised the alert was over: a link that came back, a drone that had landed. A couple of minutes in, nearly everything was flagged and the status stopped telling you anything. <strong>Status now follows the problems a robot has at that moment.</strong> Alerts nobody has acknowledged are still in the Alerts list; they just don't keep the robot marked once the cause is gone.</p>
+  <div class="q"><b>Open:</b> is there a reason an operator would want a robot to stay marked for a problem that has already fixed itself? If so it probably wants its own quieter mark rather than the same one as a live problem.</div>
+</section>
+
+<section>
+  <h2>Not shown here</h2>
+  <ul class="rest">
+    <li><b>Drones climb over buildings</b> instead of flying through them, using the map's building heights. Following the convoy downtown takes one from 35 m to 80 m and back.</li>
+    <li><b>The compass button</b> toggles flat and tilted both ways; it used to only go flat.</li>
+    <li><b>Selection:</b> the selected robot's number box in the Robots list glows like its arrow on the map, and clicking a robot that has only its glow left brings its details back.</li>
+    <li><b>Detection snapshots</b> that are one flat colour show a grey stand-in captioned "No clear view" rather than a blank square.</li>
+    <li><b>Task colours:</b> the mint and amber were Alex's old constants, carried over when the task states became palette roles. They are jade and gold now, chosen to sit in the scheme rather than a hair off the robot turquoise and the battery orange.</li>
+    <li><b>An area's symbol sits on its edge</b>, on the line, rather than in the middle of the ground the task is about.</li>
+    <li><b>A drone looks like a drone:</b> body, four arms with motor pods and a rotor disc over each, instead of a 35 cm box with two crossed sticks that rendered as nothing at any distance. An aircraft's symbol also stands clear of the aircraft now, rather than hiding it.</li>
+    <li><b>The peek window has an overlay at all:</b> it was raw video with nothing drawn on it. It now carries the symbols and the follow ring, no labels.</li>
+    <li><b>A key that starts something stops it:</b> O stops an orbit as well as starting one and takes back the point picker; L takes a camera off its point, which previously had no key at all.</li>
+    <li><b>Circling:</b> a following drone can fly round its subject (Shift+O in the camera view) instead of trailing it, for every side rather than one.</li>
+    <li><b>A robot that lands drops to the bottom of the list</b> with the other spares, and the robot chooser offers the nearest drone first once it knows where they would be going.</li>
+    <li><b>Daylight:</b> the fill light was nearly as strong as the sun and the haze started 150 m out, so every face came back the same tone. The sun carries the picture now, haze starts at 400 m, and the ground runs from dark asphalt to pale concrete. Cast shadows are the real fix and are not in yet.</li>
+    <li><b>People walk pavements</b>, offset by the street's own width, rather than down the middle of the road.</li>
+    <li><b>Letting go:</b> a second click on a selected task, marker, detection or contact lets go of it, the way a robot already worked.</li>
+    <li><b>Detections age:</b> one greys out a minute after the last sighting rather than twenty seconds, and leaves the map after thirty minutes, so a long shift doesn't bury the map in things that were true half an hour ago.</li>
+    <li><b>Two blues:</b> our robots in one blue because we fly them, everything arriving over the TAK bridge in another because we don't.</li>
+    <li><b>Small things:</b> readable key labels on selected rows, a black background beyond the map data, the Layers box closing when you click outside it, the infrared tag on camera views, a height gauge labelled for a fixed mast, and detection captions that say who saw it.</li>
+  </ul>
+</section>
+
+<footer>Shot from the mockup at commit e6c49bd (before) and main at 471a1ba (now), both in the simulator at the same point in its run.</footer>
+
+</div>
+</body>
+</html>
