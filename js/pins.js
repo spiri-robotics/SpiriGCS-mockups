@@ -128,7 +128,13 @@
     const k = px / spec.span;
     const path = new Path2D(which === "vehicle" ? CAR : GCS.map.FIGURE);
     g.save();
-    g.setTransform(k, 0, 0, k, x - 100 * k, y - spec.cy * k);
+    // transform, not setTransform. setTransform replaces the whole matrix,
+    // including the device-pixel-ratio scale the canvas was set up with, so
+    // on a 2x display this one glyph was drawn through a 1x matrix and
+    // landed at half its screen position: up and to the left of everything
+    // else, by more the further it was from the corner. Invisible on a 1x
+    // screen, which is where it was being checked.
+    g.transform(k, 0, 0, k, x - 100 * k, y - spec.cy * k);
     g.lineJoin = "round";
     g.strokeStyle = "rgba(0,0,0,0.85)";
     g.lineWidth = 11;
