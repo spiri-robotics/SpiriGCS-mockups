@@ -195,6 +195,52 @@
 </section>
 
 <section>
+  <h2>The peek window, where there is no task drawn</h2>
+  <div class="pair">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/peek_ring.png" alt="Now: the followed subject ringed in the task colour in the small peek camera, the symbol directly above it."></figure>
+  </div>
+  <p class="why">The section above says a second ring on the subject was a ring too many, and in the full camera view it still is: the follow task draws its own circle there. The peek draws no task geometry at all, and without it the symbol floated with nothing under it &mdash; against dark ground a person is a few near-black pixels, so the symbol looked unrelated to anything in the frame. <strong>In the peek the subject of that camera's own follow gets a ring in the task's colour</strong>, jade when the task is covered and amber when it isn't, and nothing else does, so the ring means "this is the one it is on". The symbol hangs directly off the ring rather than off its own geometry: it used to be projected from a point two metres over the subject's head, which is more correct and which reads as unrelated when the subject is hidden.</p>
+</section>
+
+<section>
+  <h2>Where the convoy is going</h2>
+  <div class="pair">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/convoy_arrow.png" alt="Now: a thick blue arrow leaving the convoy symbol in the direction of travel."></figure>
+  </div>
+  <p class="why">The symbol already carried the standard's direction-of-movement arrow, and nobody could see it: at the size these symbols are drawn it is a hairline, and the name sat across it on every eastbound leg. <strong>The arrow is drawn rather than left to the symbol set</strong>, and <strong>the name goes on whichever side the arrow isn't</strong>, dropping below the symbol when the arrow is level so the two never share a line. The angle is measured on screen from a point projected ahead of the vehicle, not from its bearing, because the map is pitched and a compass bearing drawn flat is wrong by the pitch. The probe is thirty metres rather than five: five projects to two or three pixels and the angle taken from that jitters.</p>
+  <div class="pair">
+    <figure><figcaption>Four headings, including due east, the one that used to be covered</figcaption><img src="img/convoy_labels.png" alt="The convoy at four headings, the name moving to clear the arrow each time."></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Alerts that stop crying wolf</h2>
+  <div class="pair">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/alerts_repeat.png" alt="Now: the alert list with a repeat count folded into a row rather than the same alert listed again."></figure>
+  </div>
+  <p class="why">Over twenty simulated minutes the mockup raised 55 alerts and 43 of them were the mesh link crossing its threshold and coming back. An operator stops reading the panel by minute five, and then stops reading the ones that matter too. <strong>The same aircraft cannot raise the same kind of alert twice inside two minutes</strong>; while it is still happening it folds into the row already there with a count, <code>&times;3</code>, rather than adding another. <strong>A recovered route has to hold for five seconds</strong> before the no-route alert is considered over, because one good mesh step in the middle of a dropout used to clear it and the next step raised it again. Link alerts fell from 33 to 18 over the same run.</p>
+  <p class="why">Worth a look from your side: the dropouts are periodic, not random. One aircraft loses its route at 29, 228, 426, 627 and 824 seconds, another at 106, 330, 554, 778 and 1002. That is once per lap, to the second, which says there is a hole in the mesh that both of those routes fly through rather than noise. Five identical rows in a list cannot tell you that; it belongs on the map.</p>
+</section>
+
+<section>
+  <h2>Thresholds as mission configuration</h2>
+  <p class="why">Battery warn at 25 and crit at 15, link degraded under 45, the re-alert gap, how long a dropout runs before anyone is told: all of those were numbers written into the code, and all of them depend on the job. A convoy escort between buildings drops the mesh for ten seconds a lap and nobody wants to hear about it; a survey at the edge of the mesh expects long outages but wants the battery earlier, because it is further from home. Same aircraft, same software, different thresholds. <strong>They are now a profile picked for the job</strong>, Standard, Close watch or Long range, in the palette. Over the same half hour of flying: Standard 58 alerts and 3 crits, Close watch 69 and 2, Long range 31, 1 and no no-route alerts at all, because every dropout healed inside its hold. If this isn't something you would back with real config, it is one thing to delete.</p>
+  <p class="why">The measurement behind the defaults, in case it is useful: over an hour with eight aircraft airborne, a complete loss of route ran a median of 11.4 seconds and never passed 16, and the degraded-but-routed state a median of 6 seconds with a worst case of 40. Nothing stays down. That is why Standard holds the no-route alert for ten seconds and only escalates it to crit at thirty: an alert that heals itself before anyone can act on it teaches people to ignore the ones that don't.</p>
+</section>
+
+<section>
+  <h2>Seeing through trees</h2>
+  <p class="why">A camera's line to a person was stepped every metre and a half, and anything on it &mdash; a roof, a tree &mdash; meant no detection. A building is opaque and that is right. Foliage is not, and treating it the same way meant a person under trees was either reported at full confidence or not reported at all, flickering between the two as the aircraft moved. <strong>The canopy on the line is now counted rather than treated as a wall</strong>, and what comes back is a fraction of the subject the camera can make out. Confidence follows it: a subject walking under trees is held less and less certainly instead of vanishing at 90%. Below a third in view the mockup reports nothing rather than guessing. In the open it is unchanged.</p>
+</section>
+
+<section>
+  <h2>Scenarios</h2>
+  <p class="why">Two of these now, in the palette, and openable by link: <code>?scenario=lost-child</code> and <code>?scenario=wander-off</code> put the mockup straight into one, which matters when there is somebody watching over your shoulder. Neither adds machinery. The people, the survey task, the detector, the follow task and the alerts are all the mockup's own; a scenario decides where everyone starts and what counts as the end.</p>
+  <p class="why"><strong>A missing child</strong> puts her under the thickest cover on the map, around Camp Hill and the Public Gardens, in a spot chosen by measuring what a camera forty metres up would make of it rather than by eye. The park is cut into three sectors with a sweep each, because one task puts one aircraft on station and holds the rest as relief, so four drones on one survey is one searching and three waiting. First contact comes in around fifty seconds as something too weak to act on, and confirmation needs the confidence to hold above 75% for four seconds, so a glimpse through a gap in the branches doesn't call it.</p>
+  <p class="why"><strong>Wandered off the grounds</strong> starts with one aircraft over a playground on the Common. The child leaves, walks down Cogswell Street, and is joined by an adult; then both move off at an adult's pace, turning off the street. The GCS raises what it can see and nothing more: the alerts about the meeting and the walk away only fire while an aircraft actually has them in view, so doing nothing after the first alert makes the story go quiet, which is what would happen. <strong>It never puts an aircraft onto anybody by itself.</strong> Following a person across a town on a machine's own judgement is the version of this that ends up in a newspaper, and it is also the version that is wrong, so the hand-off to a human is the thing the scenario is built to show.</p>
+</section>
+
+<section>
   <h2>Not shown here</h2>
   <ul class="rest">
     <li><b>Drones climb over buildings</b> instead of flying through them, using the map's building heights. Following the convoy downtown takes one from 35 m to 80 m and back.</li>
@@ -217,7 +263,7 @@
   </ul>
 </section>
 
-<footer>Shot from the mockup at commit e6c49bd (before) and main at 471a1ba (now), both in the simulator at the same point in its run.</footer>
+<footer>Shot from the mockup at commit e6c49bd (before) and main at 82e38a6 (now), both in the simulator at the same point in its run.</footer>
 
 </div>
 </body>

@@ -201,11 +201,14 @@
       if (!v || v[2] < NEAR) continue;
       const p = proj(cam, v);
       if (!p || p[0] < 8 || p[0] > w - 8 || p[1] < 8 || p[1] > h - 8) continue;
-      // The symbol stands above the subject's head, with nothing joining the
-      // two: a stem is another line drawn across the thing you are watching,
-      // and the task's own circle already says where the subject is.
-      const vTop = toCam(cam, c.x, c.y, z + (c.kind === "air" ? 1.2 : 2.2));
-      const pTop = (vTop && vTop[2] >= NEAR && proj(cam, vTop)) || [p[0], p[1] - 14];
+      // The symbol stands above the subject, with nothing joining the two: a
+      // stem is another line drawn across the thing you are watching, and
+      // the ring below already says where the subject is. It used to be
+      // projected from a point two metres over their head, which is more
+      // correct and which reads as unrelated when the subject is hidden: a
+      // symbol and a ring that belong to the same contact have to look like
+      // it, so the symbol hangs off the ring rather than off its own
+      // geometry.
       // The peek draws no task geometry, so in the small window the symbol
       // floated with nothing under it: against dark ground a person is
       // invisible and the symbol looks unrelated to anything. The subject of
@@ -222,7 +225,7 @@
         g.lineWidth = 2;
         g.stroke();
       }
-      icon(g, [pTop[0], Math.min(pTop[1], p[1] - 18) - 16], c);
+      icon(g, [p[0], p[1] - 34], c);
     }
   }
 

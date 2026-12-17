@@ -1317,6 +1317,17 @@
     },
   });
   define({
+    id: "scenario.wanderOff",
+    group: "Alerts",
+    icon: "⚲",
+    title: "Scenario: wandered off the grounds",
+    desc: "A child leaves a playground and walks seven blocks; the GCS raises what it sees and waits for you",
+    run: () => {
+      const r = GCS.scenarios.wanderOff();
+      return r ? "Overwatch on the grounds. Watch the alerts." : "Could not start";
+    },
+  });
+  define({
     id: "scenario.clear",
     group: "Alerts",
     icon: "⌫",

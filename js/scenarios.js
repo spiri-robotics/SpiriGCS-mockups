@@ -41,9 +41,11 @@
       const a = W.area(id);
       if (a) W.removeArea(a);
     }
-    const i = W.people.findIndex((p) => p.id === run.child);
-    if (i >= 0) W.people.splice(i, 1);
-    for (const d of [...W.detections]) if (d.person === run.child) W.detections.splice(W.detections.indexOf(d), 1);
+    for (const id of run.people ?? [run.child]) {
+      const i = W.people.findIndex((p) => p.id === id);
+      if (i >= 0) W.people.splice(i, 1);
+      for (const d of [...W.detections]) if (d.person === id) W.detections.splice(W.detections.indexOf(d), 1);
+    }
     run = null;
   }
 
@@ -128,7 +130,7 @@
     // be nothing, so the thresholds go to the profile that says so.
     W.setAlertProfile?.("close");
 
-    run = { child: child.id, areas: areas.map((a) => a.id), search: search.id, best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q };
+    run = { kind: "lost-child", child: child.id, people: [child.id], areas: areas.map((a) => a.id), search: search.id, best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q };
     GCS.app?.selectArea?.(search.id, { fly: true });
     toast("Scenario: a child is missing in the park. The fleet is sweeping it. Watch the detections: under the trees they come back weak.", "warn");
     return run;
@@ -137,7 +139,9 @@
   // Runs with the simulator. Watches what the detector makes of the child
   // and decides when the search is over.
   function tick() {
-    if (!run || run.found) return;
+    if (!run) return;
+    if (run.kind === "wander-off") return tickWanderOff();
+    if (run.found) return;
     const det = W.detections.find((d) => d.person === run.child);
     if (!det) return;
     if (!run.firstSeen) {
@@ -169,9 +173,282 @@
     toast(`Found: ${Math.round(det.conf * 100)}% after ${Math.round(W.t - run.started)} s of searching.`, "ok");
   }
 
-  const ALL = { "lost-child": lostChild };
+  // ---- Wandered off the grounds -------------------------------------------
+  //
+  // The second one, for police and for anyone running a school, a day camp
+  // or a care home. A child leaves a playground on the Common and walks
+  // seven blocks down Cogswell Street. Somebody is waiting; they stop
+  // together, and then both move off at an adult's pace.
+  //
+  // What this is built to show is the hand-off, not the chase. The GCS
+  // raises what it can see and a person decides what to do about it; it
+  // never puts an aircraft onto anybody by itself. Following someone across
+  // a town on a machine's own judgement is the version of this that ends up
+  // in a newspaper, and it is also the version that is wrong.
+  //
+  // It is honest about what it knows, too: the alerts about the meeting and
+  // the walk away only fire while an aircraft actually has them in view. Do
+  // nothing after the first alert and the story goes quiet, which is what
+  // would happen.
 
-  GCS.scenarios = { lostChild, clear, tick, state: () => run, start: (id) => ALL[id]?.(), ALL, WOOD };
+  const PREMISES = { x: -553, y: 95, r: 58, name: "the playground" };
+  // How far she gets before the meeting. Whatever the street actually
+  // offers, up to this: Cogswell gives about 270 m from the Common, which
+  // is three blocks and four and a half minutes at a child's pace.
+  const WALK = 430;
+  const PACE = { child: 1.15, pair: 1.65 };
+
+  // A polyline with its cumulative lengths, so a walker can be put at a
+  // distance along it.
+  function measure(pts) {
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    return { pts, cum, L: cum[cum.length - 1] };
+  }
+  function at(route, s) {
+    const { pts, cum } = route;
+    const d = Math.max(0, Math.min(s, route.L));
+    let i = 1;
+    while (i < cum.length - 1 && cum[i] < d) i++;
+    const f = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+    const x = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f;
+    const y = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f;
+    const dx = pts[i][0] - pts[i - 1][0];
+    const dy = pts[i][1] - pts[i - 1][1];
+    const L = Math.hypot(dx, dy) || 1;
+    return { x, y, ux: dx / L, uy: dy / L };
+  }
+  const bearing = (route) => {
+    const a = at(route, 0);
+    const b = at(route, route.L);
+    return Math.atan2(b.x - a.x, b.y - a.y);
+  };
+  const COMPASS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+  const compass = (hdg) => COMPASS[Math.round((((hdg * 180) / Math.PI + 360) % 360) / 45) % 8];
+
+  // The street they walk down: the longest one that comes near the grounds,
+  // taken in the direction that leads away from them.
+  function streetFrom(p) {
+    const near = (r) => Math.min(...r.pts.map((q) => Math.hypot(q[0] - p.x, q[1] - p.y)));
+    const road = W.roads
+      .filter((r) => r.pts && r.pts.length > 2 && r.car && near(r) < 110)
+      .map((r) => ({ r, m: measure(r.pts), d: near(r) }))
+      .sort((a, b) => b.m.L - a.m.L)[0];
+    if (!road) return null;
+    // Where on it they join, and which way is away.
+    let s0 = 0;
+    let best = Infinity;
+    for (let s = 0; s <= road.m.L; s += 5) {
+      const q = at(road.m, s);
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
+      if (d < best) (best = d), (s0 = s);
+    }
+    const forward = road.m.L - s0 > s0;
+    const pts = [];
+    for (let k = 0; k <= WALK; k += 10) {
+      const s = forward ? s0 + k : s0 - k;
+      if (s < 0 || s > road.m.L) break;
+      const q = at(road.m, s);
+      // On the pavement, not down the middle of the road.
+      const side = (road.r.w ?? 8) / 2 + 1.8;
+      pts.push([q.x + q.uy * side, q.y - q.ux * side]);
+    }
+    return pts.length > 3 ? { route: measure(pts), name: road.r.name || "the street" } : null;
+  }
+
+  // Where they go once they are together: a street off the one they are on,
+  // so the change of direction is something you can see rather than a line
+  // in an alert.
+  function turnOff(from, heading) {
+    const near = (r) => Math.min(...r.pts.map((q) => Math.hypot(q[0] - from.x, q[1] - from.y)));
+    for (const r of W.roads.filter((x) => x.pts && x.pts.length > 1 && near(x) < 65).sort((a, b) => near(a) - near(b))) {
+      const m = measure(r.pts);
+      if (m.L < 70) continue;
+      for (const dir of [1, -1]) {
+        const a = at(m, dir > 0 ? 0 : m.L);
+        const b = at(m, dir > 0 ? m.L : 0);
+        const h = Math.atan2(b.x - a.x, b.y - a.y);
+        let diff = Math.abs(((h - heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (diff < 0.9 || diff > 2.3) continue;
+        const pts = [];
+        for (let k = 0; k <= Math.min(m.L, 260); k += 10) pts.push([at(m, dir > 0 ? k : m.L - k).x, at(m, dir > 0 ? k : m.L - k).y]);
+        return measure(pts);
+      }
+    }
+    return null;
+  }
+
+  function wanderOff() {
+    clear();
+    const leg = streetFrom(PREMISES);
+    if (!leg) {
+      toast("No street near the grounds to walk down: scenario not started.", "warn");
+      return null;
+    }
+    const child = { id: "child", x: PREMISES.x + 14, y: PREMISES.y - 10, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54] };
+    // Waiting where the walk ends, which is where the story turns.
+    const meet = at(leg.route, leg.route.L - 26);
+    const adult = { id: "stranger", x: meet.x + 7, y: meet.y + 5, hdg: 0, wander: 0, clothes: [38, 38, 44] };
+    W.people.push(child, adult);
+
+    // One aircraft over the grounds, which is all anybody would have: the
+    // point of the demo is what happens when the thing being watched leaves
+    // the thing being watched.
+    const r = W.robots
+      .filter((x) => x.kind === "mu" && x.battery > 45 && x.controller == null && x.mode !== "RTL")
+      .sort((a, b) => b.battery - a.battery)[0];
+    const watch = W.addArea({
+      kind: "watch",
+      geom: { type: "point", x: PREMISES.x, y: PREMISES.y },
+      robots: r ? [r] : [],
+      name: "Overwatch: grounds",
+    });
+    watch.alt = 38;
+
+    W.setAlertProfile?.("close");
+    run = {
+      kind: "wander-off",
+      child: child.id,
+      adult: adult.id,
+      people: [child.id, adult.id],
+      areas: [watch.id],
+      leg,
+      away: turnOff(meet, bearing(leg.route)),
+      phase: "onsite",
+      s: 0,
+      t0: W.t,
+      lastT: W.t,
+      said: {},
+    };
+    GCS.app?.selectArea?.(watch.id, { fly: true });
+    toast(`Scenario: a child is on ${PREMISES.name} with one aircraft overhead. Watch what the GCS does when she leaves, and what it waits for you to decide.`, "warn");
+    return run;
+  }
+
+  // Does anything actually have eyes on them right now? The alerts below
+  // depend on it: a ground station that narrates what it cannot see is
+  // worse than one that says nothing.
+  const inView = (id) => {
+    const d = W.detections.find((x) => x.person === id);
+    return d && W.t - d.t < 5 ? d : null;
+  };
+
+  function say(key, level, text, where, det) {
+    if (run.said[key]) return;
+    run.said[key] = W.t;
+    const a = W.alert(null, level, `scenario-${key}`, text, where);
+    if (a && det) a.det = det.id;
+    return a;
+  }
+
+  function place(p, q, hdg) {
+    p.x = q.x;
+    p.y = q.y;
+    p.hdg = hdg;
+  }
+
+  function tickWanderOff() {
+    const dt = W.t - run.lastT;
+    run.lastT = W.t;
+    if (!(dt > 0)) return;
+    const child = W.people.find((p) => p.id === run.child);
+    const adult = W.people.find((p) => p.id === run.adult);
+    if (!child || !adult) return;
+    const route = run.leg.route;
+    const head = bearing(route);
+
+    if (run.phase === "onsite") {
+      // On the grounds, going nowhere in particular, for long enough that
+      // whoever is watching has settled into thinking nothing is happening.
+      child.x = PREMISES.x + Math.sin(W.t * 0.4) * 11;
+      child.y = PREMISES.y + Math.cos(W.t * 0.52) * 9;
+      child.hdg = W.t * 0.4;
+      if (W.t - run.t0 > 10) run.phase = "walking";
+      return;
+    }
+
+    if (run.phase === "walking") {
+      run.s = Math.min(route.L - 26, run.s + PACE.child * dt);
+      const q = at(route, run.s);
+      place(child, q, Math.atan2(q.ux, q.uy));
+      const gone = Math.hypot(child.x - PREMISES.x, child.y - PREMISES.y);
+      if (gone > PREMISES.r)
+        say(
+          "left",
+          "warn",
+          `Child has left ${PREMISES.name}, walking ${compass(head)} on ${run.leg.name}`,
+          { x: child.x, y: child.y },
+          inView(run.child),
+        );
+      if (run.s >= route.L - 27) {
+        run.phase = "meeting";
+        run.metAt = null;
+      }
+      return;
+    }
+
+    if (run.phase === "meeting") {
+      // The adult closes the last few metres; they stand together.
+      const dx = child.x - adult.x;
+      const dy = child.y - adult.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 2.2) {
+        adult.x += (dx / d) * 1.1 * dt;
+        adult.y += (dy / d) * 1.1 * dt;
+        adult.hdg = Math.atan2(dx, dy);
+      } else if (!run.metAt) run.metAt = W.t;
+      if (run.metAt) {
+        // Stated as what it is. Whose adult this is, and whether any of it
+        // is wrong, is not the ground station's to say.
+        say(
+          "met",
+          "warn",
+          `Child has stopped on ${run.leg.name} and been joined by an adult`,
+          { x: child.x, y: child.y },
+          inView(run.child),
+        );
+        if (W.t - run.metAt > 9) {
+          run.phase = "away";
+          run.aw = 0;
+          // Nothing to turn onto: they go back the way she came, which is
+          // its own kind of wrong and reads the same on the map.
+          if (!run.away) {
+            const pts = [];
+            for (let k = run.s; k > Math.max(0, run.s - 240); k -= 10) {
+              const q = at(route, k);
+              pts.push([q.x, q.y]);
+            }
+            run.back = measure(pts.length > 2 ? pts : [[child.x, child.y], [child.x + 1, child.y]]);
+          }
+        }
+      }
+      return;
+    }
+
+    if (run.phase === "away") {
+      // Whatever they walk now has to start where they are standing. The
+      // first version fell back to the street they came down and sent them
+      // back to the playground to do it again.
+      const path = run.away ?? run.back;
+      run.aw = Math.min(path.L - 2, run.aw + PACE.pair * dt);
+      const q = at(path, run.aw);
+      place(child, q, Math.atan2(q.ux, q.uy));
+      place(adult, { x: q.x + 1.6 * q.uy, y: q.y - 1.6 * q.ux }, Math.atan2(q.ux, q.uy));
+      const turned = run.away ? `, turning off ${run.leg.name}` : "";
+      say(
+        "away",
+        "crit",
+        `Child and the adult moving off together at ${PACE.pair.toFixed(1)} m/s${turned}`,
+        { x: child.x, y: child.y },
+        inView(run.child),
+      );
+      if (run.aw >= path.L - 3) run.phase = "gone";
+    }
+  }
+
+  const ALL = { "lost-child": lostChild, "wander-off": wanderOff };
+
+  GCS.scenarios = { lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), ALL, WOOD };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your
