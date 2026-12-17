@@ -1255,6 +1255,37 @@
     r.task = r.circle ? `${base} · circling` : base;
   };
 
+  // A survey is work that divides; a watch is a post that does not. One
+  // aircraft on station was right for every task kind until surveys got
+  // more than one assigned, and then four drones covering an area meant
+  // one covering it while three watched. So a survey's lanes are cut into
+  // contiguous seats, one per aircraft, and a seat remembers how far it
+  // got: whoever relieves that aircraft carries on from there rather than
+  // starting the block again.
+  function seatsFor(a, n) {
+    const want = Math.max(1, Math.min(n, a.lanes.length));
+    if (a.seats?.length === want) return a.seats;
+    // Keep the work already done when the number changes: progress is per
+    // lane, so re-cutting is only a re-labelling of who flies what.
+    if (a.seats?.some((s2) => s2.done || s2.idx > s2.from)) return a.seats;
+    const done = a.seats?.reduce((m, s2) => Math.max(m, s2.idx), 0) ?? 0;
+    const per = Math.ceil(a.lanes.length / want);
+    a.seats = [];
+    for (let i = 0; i < want; i++) {
+      const from = i * per;
+      const to = Math.min(a.lanes.length, from + per);
+      if (from >= to) break;
+      a.seats.push({ from, to, idx: Math.max(from, Math.min(to - 1, done > from ? done : from)), robot: null });
+    }
+    return a.seats;
+  }
+  const seatOf = (a, r) => a.seats?.find((s2) => s2.robot === r.id) ?? null;
+  function takeSeat(a, r) {
+    const free = a.seats?.find((s2) => !s2.robot || !W.robot(s2.robot) || W.robot(s2.robot).area !== a.id);
+    if (free) free.robot = r.id;
+    return free;
+  }
+
   // Put a drone to work on station.
   function station(r, a) {
     setRole(r, a, "station");
@@ -1274,7 +1305,11 @@
       r.trackAlt = a.alt;
     } else {
       r.mode = "SURVEY";
-      r.route = { path: a.lanes, idx: a.laneIdx ?? 0, alt: a.alt, loop: false, speed: 9 };
+      const seat = seatOf(a, r) ?? takeSeat(a, r);
+      const from = seat ? seat.from : 0;
+      const to = seat ? seat.to : a.lanes.length;
+      r.route = { path: a.lanes.slice(from, to), idx: seat ? seat.idx - from : (a.laneIdx ?? 0), alt: a.alt, loop: false, speed: 9 };
+      r.seat = seat ? a.seats.indexOf(seat) : null;
     }
   }
 
@@ -1289,7 +1324,12 @@
       r.trackAlt = a.alt;
       return;
     }
-    const target = a.kind === "survey" && a.lanes.length ? { x: a.lanes[a.laneIdx ?? 0][0], y: a.lanes[a.laneIdx ?? 0][1] } : nearestOn(a, r.x, r.y);
+    let target;
+    if (a.kind === "survey" && a.lanes.length) {
+      const seat = seatOf(a, r) ?? takeSeat(a, r);
+      const at = a.lanes[seat ? seat.idx : (a.laneIdx ?? 0)];
+      target = { x: at[0], y: at[1] };
+    } else target = nearestOn(a, r.x, r.y);
     // How far it has to come, kept so the badge can say how close it is.
     r.reliefFrom = Math.hypot(target.x - r.x, target.y - r.y);
     r.mode = "GUIDED";
@@ -1327,10 +1367,23 @@
     // Survey progress, kept on the command so a relief carries on the lanes.
     let onStation = drones.filter((r) => r.role === "station");
     if (a.kind === "survey") {
-      const s = onStation[0];
-      if (s) a.laneIdx = s.route.idx;
-      a.progress = a.lanes.length ? (a.laneIdx ?? 0) / a.lanes.length : 1;
-      if (s && s.route.idx >= a.lanes.length - 1 && Math.hypot(s.x - a.lanes.at(-1)[0], s.y - a.lanes.at(-1)[1]) < 6) {
+      seatsFor(a, Math.max(1, Math.min(drones.length, a.crew?.find ?? drones.length)));
+      for (const r of onStation) {
+        const seat = seatOf(a, r);
+        if (seat && r.route) seat.idx = seat.from + r.route.idx;
+      }
+      const flown = a.seats.reduce((n2, s2) => n2 + Math.min(s2.idx - s2.from + (s2.idx >= s2.to - 1 ? 1 : 0), s2.to - s2.from), 0);
+      a.laneIdx = flown;
+      a.progress = a.lanes.length ? Math.min(1, flown / a.lanes.length) : 1;
+      // A block that has been flown stays flown: the aircraft that flew it
+      // is free to go home to charge, and the first version kept the survey
+      // open forever because it asked where that aircraft was now.
+      for (const s2 of a.seats) {
+        if (s2.done) continue;
+        const r = W.robot(s2.robot);
+        if (s2.idx >= s2.to - 1 && r && Math.hypot(r.x - a.lanes[s2.to - 1][0], r.y - a.lanes[s2.to - 1][1]) < 10) s2.done = true;
+      }
+      if (a.seats.length && a.seats.every((s2) => s2.done)) {
         a.done = true;
         a.progress = 1;
       }
@@ -1353,12 +1406,17 @@
 
     // Roles move on.
     const covered = onStation.length > 0 || drones.some((r) => r.role === "relief");
+    // How many places this task has out at once. A relief arriving at a
+    // single-seat task takes over and sends the other home; on a survey cut
+    // into several seats it simply takes its own, because each of them is a
+    // different piece of the work rather than the same post.
+    const seatCount = a.kind === "survey" ? a.seats?.length ?? 1 : 1;
     for (const r of drones) {
       if (r.role === "relief" || (r.role === "station" && r.mode === "GUIDED")) {
         const o = a.kind === "follow" && W.trackable(a.geom.ref);
         const p = a.kind === "survey" ? { x: r.target.x, y: r.target.y } : o ? followSpot(o, r) : nearestOn(a, r.x, r.y);
         if (Math.hypot(p.x - r.x, p.y - r.y) < 25) {
-          for (const o of onStation) if (o !== r) (setRole(o, a, "returning"), (o.mode = "RTL"));
+          if (seatCount <= 1) for (const o of onStation) if (o !== r) (setRole(o, a, "returning"), (o.mode = "RTL"));
           station(r, a);
         }
       } else if (r.role === "returning" && r.mode === "LANDED") setRole(r, a, "charging");
@@ -1379,11 +1437,26 @@
       .sort((p, q) => q.battery - p.battery);
 
     const cur = onStation[0];
+    const anchorPt = W.areaAnchor(a);
+    const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - Math.hypot(r.x - anchorPt.x, r.y - anchorPt.y) / 20;
+
+    // A survey wants as many out as it has seats, because the seats are
+    // the work split up. Everything else wants one on station and the
+    // rest in reserve.
+    const seats = seatCount;
+    if (seats > 1) {
+      const out = drones.filter((r) => r.role === "station" || r.role === "relief").length;
+      if (out < seats) {
+        const idle = drones
+          .filter((r) => !["station", "relief"].includes(r.role) && r.battery > 35 && !r.controller)
+          .sort((p, q) => score(q) - score(p));
+        for (const r of idle.slice(0, seats - out)) dispatch(r, a, "relief");
+      }
+    }
+
     if (!cur && !relief && drones.length) {
       // Nobody on it: the best robot available goes, even half-charged;
       // one already flying (and charged enough) before one on the pad.
-      const anchorPt = W.areaAnchor(a);
-      const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - Math.hypot(r.x - anchorPt.x, r.y - anchorPt.y) / 20;
       const any = drones.filter((r) => r.battery > 35).sort((p, q) => score(q) - score(p))[0];
       if (any) dispatch(any, a, "relief");
     } else if (cur && !relief && cur.battery < a.relieveAt && drones.length > 1) {
