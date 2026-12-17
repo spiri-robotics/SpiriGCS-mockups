@@ -572,6 +572,21 @@
   ];
   // How far a subject could have got since anyone last saw them. 0 while the
   // track is live, so a second behind a tree doesn't start a search.
+  // An uncovered task with a relief on the way: how close it is, 0 to 1.
+  // null when the task is covered or nobody is coming, which are the other
+  // two states the badge has to say apart. A swap between drones used to
+  // read exactly like nobody assigned at all.
+  W.coverProgress = function (a) {
+    if (!a || a.covered || a.paused || a.done) return null;
+    const r = a.robots.map(W.robot).find((x) => x && x.role === "relief");
+    if (!r) return null;
+    const o = a.kind === "follow" && W.trackable(a.geom.ref);
+    const p = a.kind === "survey" && r.target ? { x: r.target.x, y: r.target.y } : o ? followSpot(o, r) : nearestOn(a, r.x, r.y);
+    const d = Math.hypot(p.x - r.x, p.y - r.y);
+    const from = Math.max(r.reliefFrom ?? d, d, 40);
+    return clamp(1 - (d - 25) / Math.max(from - 25, 1), 0, 1);
+  };
+
   W.lostRadius = function (o) {
     if (!o || !W.isDetection(o)) return 0;
     const age = W.t - o.t;
@@ -974,12 +989,16 @@
     setRole(r, a, role);
     if (a.kind === "follow") {
       // A moving target: chase it rather than fly to where it was.
+      const subject = W.trackable(a.geom.ref);
+      if (subject) r.reliefFrom = Math.hypot(subject.x - r.x, subject.y - r.y);
       r.mode = "FOLLOW";
       r.track = a.geom.ref;
       r.trackAlt = a.alt;
       return;
     }
     const target = a.kind === "survey" && a.lanes.length ? { x: a.lanes[a.laneIdx ?? 0][0], y: a.lanes[a.laneIdx ?? 0][1] } : nearestOn(a, r.x, r.y);
+    // How far it has to come, kept so the badge can say how close it is.
+    r.reliefFrom = Math.hypot(target.x - r.x, target.y - r.y);
     r.mode = "GUIDED";
     r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true };
   }

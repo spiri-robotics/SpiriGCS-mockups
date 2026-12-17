@@ -569,6 +569,16 @@ green tasks (most visible in night). The YAML colours stay as they are.
   subject. A person follows streets rather than spreading out as a disc, so
   the truthful search area is smaller than this circle: the road network is
   in the data if that is worth drawing properly.
+- **A task with a relief on the way fills up.** Amber said "nobody is on
+  this", which made a routine battery swap look like an abandoned task.
+  A ring now fills round the symbol in the covered colour as the relief
+  closes (and a bar along the foot of the open badge), so the three states
+  read apart: covered, nobody coming, help this far away. `W.coverProgress`
+  in [js/world.js](js/world.js), 0 at dispatch and 1 on station.
+- **The task colours lift on the night map.** A colour chosen to read
+  against a pale map is quiet against a dark one, which is the day map's
+  problem in reverse; the ground shape already dims for day, the symbol now
+  lifts for night.
 - **Labels on the map book their space.** A robot's card, a contact's name,
   a task's badge and the mesh readouts each placed themselves and knew
   nothing of the others, so at close zoom they landed on the same few pixels

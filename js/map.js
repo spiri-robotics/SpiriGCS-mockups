@@ -590,6 +590,7 @@
       const P = (x, y) => project(x, y);
 
       booked.length = 0;
+      const night = s.theme !== "day";
 
       // Home.
       {
@@ -625,7 +626,7 @@
         const sel = a.id === s.selectedArea;
         ctx.globalAlpha = focus && !sel && !focus.areas.has(a.id) ? 0.25 : 1;
         if (mini) {
-          dot(ctx, p.x, p.y, 4, taskColour(a));
+          dot(ctx, p.x, p.y, 4, taskColour(a, night));
           continue;
         }
         // Task labels off (Layers): just its icon, still clickable. The
@@ -635,7 +636,8 @@
           // symbol sits on the edge it was placed on, or the drop pushes it
           // back towards the middle of the ground the task covers.
           const dy = a.geom.type === "area" ? 0 : 23;
-          taskGlyph(ctx, a.kind, p.x, p.y + dy, taskColour(a));
+          taskGlyph(ctx, a.kind, p.x, p.y + dy, taskColour(a, night));
+          coverArc(ctx, p.x, p.y + dy, W.coverProgress(a));
           areasOnScreen.push({ a, x: p.x - 11, y: p.y + dy - 11, w: 22, h: 22 });
           continue;
         }
@@ -649,9 +651,14 @@
         const bx = p.x - bw / 2;
         const by = bookSpace(p.x - bw / 2, p.y + 12, bw, 30);
         ctx.fillStyle = sel ? "rgba(8,30,24,0.95)" : "rgba(8,22,18,0.8)";
-        ctx.strokeStyle = taskColour(a);
+        ctx.strokeStyle = taskColour(a, night);
         ctx.lineWidth = sel ? 2 : 1;
         ctx.fillRect(bx, by, bw, 30);
+        const prog = W.coverProgress(a);
+        if (prog != null) {
+          ctx.fillStyle = GCS.colors.taskCovered;
+          ctx.fillRect(bx, by + 27, bw * prog, 3);
+        }
         ctx.strokeRect(bx, by, bw, 30);
         label(ctx, KIND_ICON[a.kind], bx + 11, by + 19, { size: 13, align: "center", color: GCS.colors.taskCovered, outline: false });
         label(ctx, t1, bx + 22, by + 13, { size: 11, weight: 600, font: "system-ui, sans-serif", outline: false });
@@ -1304,6 +1311,27 @@
   // A task's kind, drawn with a white halo like the contacts, for the map
   // with task labels off. It used to be the text character above in a dark
   // box, which read as a black square with something small in it.
+  // A task with nobody on it but a relief on the way: a ring that fills in
+  // the covered colour as the relief closes. Amber alone said "nobody is on
+  // this", which made a battery swap look like an abandoned task.
+  function coverArc(ctx, x, y, t) {
+    if (t == null) return;
+    const r = 16;
+    ctx.save();
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "rgba(0,0,0,0.55)";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+    ctx.stroke();
+    ctx.strokeStyle = GCS.colors.taskCovered;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function taskGlyph(ctx, kind, x, y, colour) {
     const path = () => {
       ctx.beginPath();
@@ -1357,7 +1385,14 @@
     }
     ctx.restore();
   }
-  const taskColour = (a) => (a.covered ? GCS.colors.taskCovered : GCS.colors.taskOpen);
+  // The symbol's two states. On the night map they are lifted: a colour
+  // chosen to read against a pale map is quiet against a dark one, which is
+  // the same problem the day map has in reverse and the ground shape already
+  // solves by dimming.
+  const taskColour = (a, night = false) => {
+    const c = a.covered ? GCS.colors.taskCovered : GCS.colors.taskOpen;
+    return night ? GCS.util.rgb(GCS.util.hex(c).map((v) => Math.min(255, v * 1.35 + 18))) : c;
+  };
 
   // Map layers an operator can turn on and off. `on` marks the ones showing
   // to begin with: a quiet map (tasks, robots, what's been found, buildings),
