@@ -13,18 +13,79 @@
   const W = GCS.world;
   const toast = (t, k) => GCS.ui?.toast?.(t, k);
 
-  // The densest tree cover on the map, around Camp Hill Cemetery and the
-  // Public Gardens. Measured there with a camera 40 m up and 30 m to the
-  // side: it makes out about a third of the ground only partly, and a tenth
-  // of it too poorly to report at all. That is what gives a search
-  // something to do. The trees are the map's own, not added for this.
-  const WOOD = { x0: -600, x1: -405, y0: -640, y1: -435 };
-  const corners = (b) => [
-    [b.x0, b.y0],
-    [b.x1, b.y0],
-    [b.x1, b.y1],
-    [b.x0, b.y1],
-  ];
+  // The search area is the park itself, taken from the map: Camp Hill
+  // Cemetery, which is the densest tree cover on the map and where a
+  // camera forty metres up makes out about a third of the ground only
+  // partly. It used to be a rectangle I typed in that sat inside one
+  // corner of it and matched nothing on the ground, which is not how
+  // anybody draws a search area.
+  const PARK = "Camp Hill Cemetery";
+  function wood() {
+    const g = GCS.citadel.ground.find((x) => x.name === PARK);
+    if (g) return g.pts.map((q) => [q[0], q[1]]);
+    // Whatever park near there has the most trees in it, if the name ever
+    // changes under us.
+    let best = null;
+    for (const x of GCS.citadel.ground) {
+      if (!["park", "cemetery", "garden", "grass"].includes(x.kind)) continue;
+      const xs = x.pts.map((q) => q[0]);
+      const ys = x.pts.map((q) => q[1]);
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      if (cx < -720 || cx > -320 || cy < -760 || cy > -330) continue;
+      const n = W.trees.filter((t) => t.x > Math.min(...xs) && t.x < Math.max(...xs) && t.y > Math.min(...ys) && t.y < Math.max(...ys)).length;
+      if (!best || n > best.n) best = { pts: x.pts.map((q) => [q[0], q[1]]), n };
+    }
+    return best ? best.pts : [];
+  }
+  const bboxOf = (pts) => ({
+    x0: Math.min(...pts.map((q) => q[0])),
+    x1: Math.max(...pts.map((q) => q[0])),
+    y0: Math.min(...pts.map((q) => q[1])),
+    y1: Math.max(...pts.map((q) => q[1])),
+  });
+  const inPoly = (pts, x, y) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i];
+      const [xj, yj] = pts[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  // Cutting the park into sectors means cutting the park, not drawing boxes
+  // over it: each sector is the polygon clipped to a strip, so the sectors
+  // have the park's own edges and between them they are the park exactly.
+  function clipAxis(pts, v, axis, keepBelow) {
+    const out = [];
+    const inside = (q) => (keepBelow ? q[axis] <= v : q[axis] >= v);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const ia = inside(a);
+      const ib = inside(b);
+      if (ia) out.push(a);
+      if (ia !== ib && b[axis] !== a[axis]) {
+        const t = (v - a[axis]) / (b[axis] - a[axis]);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+      }
+    }
+    return out;
+  }
+  function sectorsOf(pts, n) {
+    const b = bboxOf(pts);
+    const axis = b.x1 - b.x0 >= b.y1 - b.y0 ? 0 : 1;
+    const lo = axis ? b.y0 : b.x0;
+    const hi = axis ? b.y1 : b.x1;
+    const step = (hi - lo) / n;
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      let strip = clipAxis(pts, lo + i * step, axis, false);
+      if (strip.length > 2) strip = clipAxis(strip, lo + (i + 1) * step, axis, true);
+      if (strip.length > 2) out.push(strip);
+    }
+    return out;
+  }
 
   // Good enough to be worth a person's attention, and nothing more than
   // that. Nothing here confirms anything on its own: one good frame through
@@ -56,11 +117,13 @@
   // would make of it, and the one taken is thick enough that a pass
   // straight over is not enough on its own. Deterministic, so the demo runs
   // the same way twice.
-  function hidingPlace() {
-    const mid = { x: (WOOD.x0 + WOOD.x1) / 2, y: (WOOD.y0 + WOOD.y1) / 2 };
+  function hidingPlace(poly) {
+    const b = bboxOf(poly);
+    const mid = { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 };
     let best = null;
-    for (let x = WOOD.x0 + 12; x < WOOD.x1 - 12; x += 6) {
-      for (let y = WOOD.y0 + 12; y < WOOD.y1 - 12; y += 6) {
+    for (let x = b.x0 + 8; x < b.x1 - 8; x += 6) {
+      for (let y = b.y0 + 8; y < b.y1 - 8; y += 6) {
+        if (!inPoly(poly, x, y)) continue;
         const gz = W.groundZ(x, y);
         const q = W.sightQuality(x, y, gz + 42, x, y, gz + 0.9);
         // Under cover, but not somewhere nothing could ever see them.
@@ -76,7 +139,8 @@
     clear();
     // Off the paths, in the trees, drifting slowly the way a lost child
     // does rather than walking a route the way everyone else here does.
-    const spot = hidingPlace();
+    const poly = wood();
+    const spot = hidingPlace(poly);
     const child = {
       id: "child",
       x: spot.x,
@@ -103,16 +167,15 @@
       .slice(0, sectors * 2);
     for (const r of fleet) if (r.area) W.unassign(r);
 
-    const span = (WOOD.x1 - WOOD.x0) / sectors;
+    const strips = sectorsOf(poly, sectors);
     const areas = [];
-    for (let i = 0; i < sectors; i++) {
-      const b = { x0: WOOD.x0 + i * span, x1: WOOD.x0 + (i + 1) * span, y0: WOOD.y0, y1: WOOD.y1 };
+    for (let i = 0; i < strips.length; i++) {
       // Two aircraft to a sector: one sweeping, one to take over when its
       // battery goes, so no part of the park stops being looked at.
       const crew = fleet.slice(i * 2, i * 2 + 2);
       const a = W.addArea({
         kind: "survey",
-        geom: { type: "area", pts: corners(b) },
+        geom: { type: "area", pts: strips[i].map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) },
         robots: crew,
         name: `Search sector ${i + 1}`,
       });
@@ -121,10 +184,7 @@
       a.alt = 42;
       areas.push(a);
     }
-    const search = areas.find((a) => {
-      const xs = a.geom.pts.map((p) => p[0]);
-      return child.x >= Math.min(...xs) && child.x <= Math.max(...xs);
-    }) ?? areas[0];
+    const search = areas.find((a) => inPoly(a.geom.pts, child.x, child.y)) ?? areas[0];
 
     // Every glimpse matters on a search, including the ones that turn out to
     // be nothing, so the thresholds go to the profile that says so.
@@ -538,7 +598,7 @@
 
   const ALL = { "lost-child": lostChild, "wander-off": wanderOff };
 
-  GCS.scenarios = { lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), ALL, WOOD };
+  GCS.scenarios = { lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), ALL, wood };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your
