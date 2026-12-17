@@ -771,6 +771,18 @@
         return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
       };
       const home = mid(b);
+      // A dog off the lead in the same park. The classic thing a camera
+      // finds when it is looking for a child, so the mockup should have
+      // one: it is the case the search has to get right.
+      W.people.push({
+        id: "dog",
+        x: home.x + 40,
+        y: home.y - 30,
+        hdg: 2.4,
+        dog: true,
+        clothes: [120, 96, 60],
+        roam: { parks: [b, a], at: 0, pace: 1.4, goal: null, crossing: false, next: 320, seed: 77041 },
+      });
       W.people.push({
         id: "child",
         x: home.x,
@@ -1029,7 +1041,12 @@
   // reason to skip them.
   W.matchesLooking = function (a, d) {
     const want = a?.looking;
-    if (!want || want === "anyone") return true;
+    if (!want) return true;
+    // Something the camera is sure is an animal is not who anybody is
+    // looking for. Sure is the operative word: a dog seen through branches
+    // still gets put in front of a person.
+    if (d?.looks?.animal === true) return false;
+    if (want === "anyone") return true;
     const isChild = d?.looks?.child;
     if (isChild == null) return true;
     return want === "child" ? isChild : !isChild;
@@ -1052,6 +1069,7 @@
   };
   // How the detector would describe what it has.
   W.describeLooks = function (d) {
+    if (d?.looks?.animal === true) return "an animal, not a person";
     const bits = [];
     if (d?.looks?.child != null) bits.push(d.looks.child ? "a child" : "an adult");
     const col = W.clothesName(d?.looks?.clothes);
@@ -2009,7 +2027,7 @@
   // moves while a camera sees it, and goes stale (20 s) once none does.
   function detect(r) {
     const range = r.kind === "ptz" ? 90 * r.zoom : 75;
-    for (const p of W.people) seen(r, range, p, "Person");
+    for (const p of W.people) seen(r, range, p, p.dog ? "Animal" : "Person");
     for (const c of W.traffic) seen(r, range, c, "Vehicle");
   }
   function seen(r, range, p, kind) {
@@ -2034,7 +2052,7 @@
       det = {
         id: `D-${++detSeq}`,
         subject: p.id,
-        ...(kind === "Person" ? { person: p.id } : { car: p.id }),
+        ...(kind === "Person" ? { person: p.id } : kind === "Animal" ? { animal: p.id } : { car: p.id }),
         kind,
         conf: want,
         by: r.id,
@@ -2043,7 +2061,7 @@
         // better one; below that it reports nothing rather than guessing,
         // because a ground station that says "adult" about a child it half
         // saw is worse than one that says it cannot tell.
-        looks: { child: q > 0.45 ? !!p.child : null, clothes: q > 0.6 ? p.clothes : null },
+        looks: { child: q > 0.45 && !p.dog ? !!p.child : null, animal: q > 0.5 ? !!p.dog : null, clothes: q > 0.6 && !p.dog ? p.clothes : null },
         // How far out the fix is. A clear look puts it within a metre; a
         // figure half behind a tree is a guess, and the mark on the map
         // should sit where the guess is rather than pretending otherwise.
@@ -2083,8 +2101,9 @@
     det.sight = q;
     // A better look settles what an earlier one could not.
     det.looks = det.looks ?? { child: null, clothes: null };
-    if (q > 0.45 && det.looks.child == null) det.looks.child = !!p.child;
-    if (q > 0.6 && !det.looks.clothes) det.looks.clothes = p.clothes;
+    if (q > 0.5 && det.looks.animal == null) det.looks.animal = !!p.dog;
+    if (q > 0.45 && det.looks.child == null && !p.dog) det.looks.child = !!p.child;
+    if (q > 0.6 && !det.looks.clothes && !p.dog) det.looks.clothes = p.clothes;
     det.t = W.t;
     det.by = r.id;
   }

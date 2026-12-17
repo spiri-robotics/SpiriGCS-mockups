@@ -560,7 +560,10 @@
   GCS.on("tick", () => {
     if (GCS.ui.confirmOpen()) return;
     for (const d of W.detections) {
-      if (!d.person || d.conf < ASK_CONF || W.t - d.t > 3) continue;
+      // Animals get as far as the matching test rather than being skipped
+      // before it, so a dog in the park is counted among what the search
+      // passed over instead of vanishing from the account of itself.
+      if ((!d.person && !d.animal) || d.conf < ASK_CONF || W.t - d.t > 3) continue;
       if (W.t < (asked.get(d.id) ?? -1)) continue;
       const area = W.searchAreaAt(d.x, d.y);
       if (!area) continue;

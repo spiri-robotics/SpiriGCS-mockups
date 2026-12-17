@@ -46,7 +46,7 @@
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
-      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, det: d.car ? "vehicle" : "person", sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
+      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, det: d.car ? "vehicle" : d.kind === "Animal" ? "animal" : "person", sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });
     return out;
@@ -122,11 +122,14 @@
   // Sized by how tall it should actually be on screen. Scaling by the
   // viewBox instead drew the figure at twelve pixels, which is a speck in
   // the peek window: the shape has to be read, not just noticed.
-  const GLYPH = { person: { span: 61, cy: 97 }, vehicle: { span: 96, cy: 100 } };
+  // Low, long, four legs and a tail: at pin size the only thing that has to
+  // read is "that is not a person".
+  const DOG = "M62,112 L138,112 Q146,112 146,120 L146,132 Q146,140 138,140 L132,140 L132,158 L120,158 L120,140 L80,140 L80,158 L68,158 L68,140 L62,140 Q54,140 54,132 L54,120 Q54,112 62,112 Z M138,112 L150,98 L162,98 L160,112 Q156,118 148,118 Z M54,120 L38,106 L34,112 L48,126 Z";
+  const GLYPH = { person: { span: 61, cy: 97 }, vehicle: { span: 96, cy: 100 }, animal: { span: 60, cy: 128 } };
   function detGlyph(g, x, y, which, colour, px) {
     const spec = GLYPH[which] ?? GLYPH.person;
     const k = px / spec.span;
-    const path = new Path2D(which === "vehicle" ? CAR : GCS.map.FIGURE);
+    const path = new Path2D(which === "vehicle" ? CAR : which === "animal" ? DOG : GCS.map.FIGURE);
     g.save();
     // transform, not setTransform. setTransform replaces the whole matrix,
     // including the device-pixel-ratio scale the canvas was set up with, so

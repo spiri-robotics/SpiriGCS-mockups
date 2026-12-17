@@ -383,6 +383,36 @@
   // wider than the waist, a torso narrower front to back than across, and two
   // legs. A plain cylinder at this size is a post. X is forward, as with the
   // cars, so the group turns to the walker's heading in sync().
+  // Low and long, which is most of why a camera forty metres up can tell
+  // one from a child at all.
+  function dog(clothes) {
+    const g = new T.Group();
+    const coat = hotLambert(new T.Color(clothes[0] / 255, clothes[1] / 255, clothes[2] / 255));
+    const body = new T.Mesh(new T.BoxGeometry(0.72, 0.26, 0.3), coat);
+    body.position.z = 0.42;
+    g.add(body);
+    const head = new T.Mesh(new T.BoxGeometry(0.24, 0.2, 0.2), coat);
+    head.position.set(0.44, 0, 0.52);
+    g.add(head);
+    const tail = new T.Mesh(new T.BoxGeometry(0.26, 0.06, 0.06), coat);
+    tail.position.set(-0.44, 0, 0.5);
+    g.add(tail);
+    const legGeo = new T.CylinderGeometry(0.045, 0.04, 0.3, 5);
+    for (const [x, y] of [
+      [0.26, 0.1],
+      [0.26, -0.1],
+      [-0.26, 0.1],
+      [-0.26, -0.1],
+    ]) {
+      const l = new T.Mesh(legGeo, coat);
+      l.rotation.x = Math.PI / 2;
+      l.position.set(x, y, 0.15);
+      g.add(l);
+    }
+    scene.add(g);
+    return g;
+  }
+
   // A child is about three quarters the height of the adults, which is also
   // most of why they are harder to find from the air.
   function person(clothes, small) {
@@ -416,7 +446,7 @@
   const people = new Map();
   function syncPeople() {
     for (const q of W.people) {
-      if (!people.has(q.id)) people.set(q.id, person(q.clothes, q.child));
+      if (!people.has(q.id)) people.set(q.id, q.dog ? dog(q.clothes) : person(q.clothes, q.child));
     }
     for (const [id, g] of people) {
       if (!W.people.some((q) => q.id === id)) {
