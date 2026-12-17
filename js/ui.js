@@ -715,6 +715,8 @@
       if (pad) items.push([padGlyph("A"), "add a point"]);
       items.push([pad ? padGlyph("X") : keyGlyph("Backspace"), "undo point"]);
       items.push([pad ? padGlyph("Y") : keyGlyph("Enter"), `finish ${s.pick.kind === "line" ? "line" : "area"}`]);
+      if (!pad && !s.pick.circle) items.push([rawGlyph("Alt+Click", "mouse"), "last point, and finish"]);
+      if (!pad && s.pick.kind === "polygon") items.push([keyGlyph("C"), s.pick.circle ? "corners instead" : "circle instead"]);
       if (s.pick.kind === "line" && s.pick.pts.length >= 3) items.push([rawGlyph("Click", pad ? "pad" : "mouse"), "the first point: close it into a perimeter"]);
       items.push([pad ? padGlyph("B") : keyGlyph("Escape"), "cancel"]);
     } else if (s.pick) {
@@ -805,6 +807,7 @@
     if (!s.pick) return;
     const pad = s.modality === "pad";
     if (s.pick.kind === "point") p.textContent = `${s.pick.prompt}: ${pad ? "aim the reticle and press A" : "click a point on the map"}`;
+    else if (s.pick.circle) p.textContent = `${s.pick.prompt}: ${s.pick.pts.length ? "click how far out it goes" : "click the middle of the circle"}`;
     else {
       const n = s.pick.pts.length;
       const need = s.pick.kind === "line" ? 2 : 3;

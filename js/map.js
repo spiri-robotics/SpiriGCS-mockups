@@ -194,6 +194,7 @@
         paths: { type: "geojson", data: fc([]) },
         intents: { type: "geojson", data: fc([]) },
         areas: { type: "geojson", data: fc([]) },
+        zones: { type: "geojson", data: fc([]) },
       },
       terrain: { source: "dem", exaggeration: 1 },
       layers: [
@@ -208,6 +209,9 @@
           source: "shade",
           paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "rgba(255,255,255,0.25)", "hillshade-exaggeration": 0.6 },
         },
+        // Keep-out areas: red, hatched by its dashes, named in the middle.
+        { id: "zone-fill", type: "fill", source: "zones", paint: { "fill-color": "#e5484d", "fill-opacity": 0.3 } },
+        { id: "zone-line", type: "line", source: "zones", paint: { "line-color": "#c62a2f", "line-width": 3 } },
         {
           id: "area-fill",
           type: "fill",
@@ -404,11 +408,13 @@
     // A shape being drawn (pick mode for lines and areas).
     const p = s.pick;
     if (p && p.kind !== "point" && p.pts.length) {
-      const pts = p.cursor && !p.closed ? p.pts.concat([[p.cursor.x, p.cursor.y]]) : p.pts;
+      let pts = p.cursor && !p.closed ? p.pts.concat([[p.cursor.x, p.cursor.y]]) : p.pts;
+      if (p.circle && p.pts.length === 1 && p.cursor) pts = circlePts(p.pts[0][0], p.pts[0][1], Math.max(8, Math.hypot(p.cursor.x - p.pts[0][0], p.cursor.y - p.pts[0][1])), 48);
       if (p.kind === "polygon" && pts.length > 2) areas.push(polygon(pts, { selected: true, covered: true }));
       else areas.push(line(pts, { selected: true, covered: true }));
     }
-    return { footprints: fc(foot), trails: fc(trail), paths: fc(paths), intents: fc(intents), areas: fc(areas) };
+    const zones = W.zones.map((z) => polygon(z.pts, { name: z.name }));
+    return { footprints: fc(foot), trails: fc(trail), paths: fc(paths), intents: fc(intents), areas: fc(areas), zones: fc(zones) };
   }
 
   // A task's two states come from the palette (taskCovered, taskOpen). On the
@@ -1543,6 +1549,7 @@
     { group: "flight", id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },
     { group: "flight", id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { group: "tasks", id: "tasks", on: true, label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
+    { group: "tasks", id: "zones", on: true, label: "Keep-out areas", desc: "Shapes nothing of ours flies into", ml: ["zone-fill", "zone-line"] },
     { group: "tasks", id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
     // All off to begin with: the map opens showing your own robots and
     // tasks, and what the cameras have found is something you ask for.

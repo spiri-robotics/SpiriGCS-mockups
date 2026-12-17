@@ -1570,25 +1570,175 @@
   W.nearestOn = nearestOn;
 
   // Lawnmower lanes across a polygon, west-east, `step` metres apart.
+  // Where a west-east line at height y crosses a shape: its x values.
+  function rowCuts(pts, y) {
+    const xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[(i + 1) % pts.length];
+      if ((ay <= y && by > y) || (by <= y && ay > y)) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
+    }
+    return xs;
+  }
   function lanes(pts, step) {
     const ys = pts.map((p) => p[1]);
     const out = [];
     let flip = false;
     for (let y = Math.min(...ys) + step / 2; y < Math.max(...ys); y += step) {
-      const xs = [];
-      for (let i = 0; i < pts.length; i++) {
-        const [ax, ay] = pts[i];
-        const [bx, by] = pts[(i + 1) % pts.length];
-        if ((ay <= y && by > y) || (by <= y && ay > y)) xs.push(ax + ((y - ay) / (by - ay)) * (bx - ax));
-      }
+      const xs = rowCuts(pts, y);
       if (xs.length < 2) continue;
-      const x0 = Math.min(...xs);
-      const x1 = Math.max(...xs);
-      out.push(...(flip ? [[x1, y], [x0, y]] : [[x0, y], [x1, y]]));
+      // A lane stops at a keep-out area and picks up on the far side; the
+      // flying between the two pieces goes round it like any other flying.
+      let runs = [[Math.min(...xs), Math.max(...xs)]];
+      for (const z of W.zones) {
+        const zx = rowCuts(z.far, y);
+        if (zx.length < 2) continue;
+        const z0 = Math.min(...zx);
+        const z1 = Math.max(...zx);
+        runs = runs.flatMap(([a, b]) => (z1 <= a || z0 >= b ? [[a, b]] : [[a, z0], [z1, b]].filter(([c, d]) => d - c > 6)));
+      }
+      if (!runs.length) continue;
+      runs.sort((a, b) => a[0] - b[0]);
+      if (flip) runs.reverse();
+      for (const [a, b] of runs) out.push(...(flip ? [[b, y], [a, y]] : [[a, y], [b, y]]));
       flip = !flip;
     }
     return out;
   }
+
+  // ---- Keep-out areas ---------------------------------------------------------------
+  //
+  // A shape nothing of ours flies into: a hospital helipad, a crowd, somebody
+  // else's airspace. The autopilot goes round it, a survey leaves it out of
+  // its lanes, and whatever was sent to a point inside stops at the edge and
+  // says so. Flying by hand is still yours to do; you get told.
+  // I route round the shape's convex outline, which is the cautious reading
+  // of a shape with a dent in it.
+  W.zones = [];
+  let zoneSeq = 0;
+  const ZONE_MARGIN = 10;
+  function hullOf(pts) {
+    const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const half = (list) => {
+      const h = [];
+      for (const q of list) {
+        while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], q) <= 0) h.pop();
+        h.push(q);
+      }
+      h.pop();
+      return h;
+    };
+    return half(p).concat(half(p.reverse()));
+  }
+  const centreOf = (pts) => [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length];
+  function grown(pts, m) {
+    const [cx, cy] = centreOf(pts);
+    return pts.map(([x, y]) => {
+      const d = Math.hypot(x - cx, y - cy) || 1;
+      return [x + ((x - cx) / d) * m, y + ((y - cy) / d) * m];
+    });
+  }
+  const segHit = (a, b, c, d) => {
+    const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+    return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+  };
+  // Does the straight line from a to b pass through the shape?
+  function crosses(poly, a, b) {
+    for (let i = 0; i < poly.length; i++) if (segHit(a, b, poly[i], poly[(i + 1) % poly.length])) return true;
+    return inPoly(poly, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  }
+  // Where a line from the middle of the shape, out through p, leaves it.
+  function exitOf(poly, p, toward) {
+    const [cx, cy] = centreOf(poly);
+    let dx = p[0] - cx;
+    let dy = p[1] - cy;
+    if (Math.hypot(dx, dy) < 0.5) [dx, dy] = [toward[0] - cx, toward[1] - cy];
+    const d = Math.hypot(dx, dy) || 1;
+    const far = [cx + (dx / d) * 1e4, cy + (dy / d) * 1e4];
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i];
+      const b = poly[(i + 1) % poly.length];
+      if (!segHit([cx, cy], far, a, b)) continue;
+      const den = (far[0] - cx) * (b[1] - a[1]) - (far[1] - cy) * (b[0] - a[0]);
+      const t = ((a[0] - cx) * (b[1] - a[1]) - (a[1] - cy) * (b[0] - a[0])) / den;
+      return [cx + (far[0] - cx) * t, cy + (far[1] - cy) * t];
+    }
+    return p;
+  }
+  // The shortest way from a to b that stays out of one shape: along its
+  // (slightly larger) outline. Returns the first place to head for.
+  function roundOne(z, a, b) {
+    const nodes = [a, ...z.far, b];
+    const n = nodes.length;
+    const dist = new Array(n).fill(Infinity);
+    const prev = new Array(n).fill(-1);
+    const done = new Array(n).fill(false);
+    dist[0] = 0;
+    for (;;) {
+      let u = -1;
+      for (let i = 0; i < n; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i;
+      if (u < 0 || dist[u] === Infinity || u === n - 1) break;
+      done[u] = true;
+      for (let v = 0; v < n; v++) {
+        if (done[v] || crosses(z.edge, nodes[u], nodes[v])) continue;
+        const d = dist[u] + Math.hypot(nodes[u][0] - nodes[v][0], nodes[u][1] - nodes[v][1]);
+        if (d < dist[v]) [dist[v], prev[v]] = [d, u];
+      }
+    }
+    let v = n - 1;
+    if (prev[v] < 0) return b;
+    while (prev[v] > 0) v = prev[v];
+    return nodes[v];
+  }
+  // Where to steer to get to (tx, ty) without entering a keep-out area.
+  // held: the place it was sent is inside one, and this is the edge instead.
+  function around(r, tx, ty) {
+    let held = null;
+    for (const z of W.zones) {
+      if (inPoly(z.edge, r.x, r.y)) {
+        // Already inside (it was drawn over us): out by the shortest way.
+        const out = exitOf(z.far, [r.x, r.y], [tx, ty]);
+        return { x: out[0], y: out[1], held: null, leaving: z };
+      }
+    }
+    for (const z of W.zones) {
+      if (inPoly(z.edge, tx, ty)) {
+        [tx, ty] = exitOf(z.far, [tx, ty], [r.x, r.y]);
+        held = z;
+        break;
+      }
+    }
+    for (const z of W.zones) {
+      if (crosses(z.edge, [r.x, r.y], [tx, ty])) {
+        const [wx, wy] = roundOne(z, [r.x, r.y], [tx, ty]);
+        return { x: wx, y: wy, held, via: true, tx, ty };
+      }
+    }
+    return { x: tx, y: ty, held, tx, ty };
+  }
+  W.zoneAt = (x, y) => W.zones.find((z) => inPoly(z.pts, x, y)) ?? null;
+  W.zone = (id) => W.zones.find((z) => z.id === id) ?? null;
+  function replanSurveys() {
+    for (const a of W.areas) if (a.kind === "survey" && !a.done) W.reshapeArea(a, a.geom);
+  }
+  W.addZone = function (pts, name) {
+    const hull = hullOf(pts);
+    const edge = grown(hull, ZONE_MARGIN);
+    // The pads are where everything lands and charges. A keep-out over them
+    // would be a fleet that can never come home.
+    if (inPoly(grown(hull, ZONE_MARGIN + 30), W.home.x, W.home.y)) return null;
+    const z = { id: `K-${++zoneSeq}`, name: name ?? `Keep-out ${zoneSeq}`, pts, hull, edge, far: grown(hull, ZONE_MARGIN + 6) };
+    W.zones.push(z);
+    replanSurveys();
+    GCS.emit("areas");
+    return z;
+  };
+  W.removeZone = function (z) {
+    W.zones = W.zones.filter((x) => x !== z);
+    replanSurveys();
+    GCS.emit("areas");
+  };
 
   const ROLE_TASK = {
     station: (a) => `${a.id} · ${{ watch: "on station", patrol: "patrolling", survey: "surveying", follow: "following" }[a.kind]}`,
@@ -1934,15 +2084,40 @@
 
   // Fly toward a point, easing in; returns the remaining horizontal distance.
   function flyToward(r, tx, ty, talt, speed, dt) {
+    let arrived = false;
+    if (W.zones.length) {
+      const w = around(r, tx, ty);
+      if (w.held) {
+        // Sent somewhere inside a keep-out area: the edge is as far as it
+        // goes, and being there counts as having got there, so a route with
+        // one point inside carries on to the next.
+        r.edgeAt = W.t;
+        r.edgeOf = w.held;
+        arrived = Math.hypot(w.tx - r.x, w.ty - r.y) < 5;
+      }
+      [tx, ty] = [w.x, w.y];
+      if (w.via) {
+        // Going round: hold speed past the corner rather than stopping on it.
+        const d2 = Math.hypot(tx - r.x, ty - r.y);
+        if (d2 < 6 && d2 > 0.01) [tx, ty] = [r.x + ((tx - r.x) / d2) * 12, r.y + ((ty - r.y) / d2) * 12];
+        const dx2 = tx - r.x;
+        const dy2 = ty - r.y;
+        const dd = Math.hypot(dx2, dy2);
+        approachVelocity(r, (dx2 / dd) * Math.min(speed, 9), (dy2 / dd) * Math.min(speed, 9), dt, 5);
+        r.vz = clamp(talt - r.alt, -3, 3);
+        turnToward(r, Math.atan2(dx2, dy2), dt);
+        return Math.hypot(w.tx - r.x, w.ty - r.y) + 20;
+      }
+    }
     const dx = tx - r.x;
     const dy = ty - r.y;
-    const d = Math.hypot(dx, dy);
-    const want = Math.min(speed, d * 0.7);
-    const wx = d > 0.01 ? (dx / d) * want : 0;
-    const wy = d > 0.01 ? (dy / d) * want : 0;
+    const d = arrived ? 0 : Math.hypot(dx, dy);
+    const want = Math.min(speed, Math.hypot(dx, dy) * 0.7);
+    const wx = Math.hypot(dx, dy) > 0.01 ? (dx / Math.hypot(dx, dy)) * want : 0;
+    const wy = Math.hypot(dx, dy) > 0.01 ? (dy / Math.hypot(dx, dy)) * want : 0;
     approachVelocity(r, wx, wy, dt, 5);
     r.vz = clamp(talt - r.alt, -3, 3);
-    if (d > 3) turnToward(r, Math.atan2(dx, dy), dt);
+    if (Math.hypot(dx, dy) > 3) turnToward(r, Math.atan2(dx, dy), dt);
     return d;
   }
 
@@ -2311,6 +2486,15 @@
       r.x += r.vx * dt;
       r.y += r.vy * dt;
       r.alt = Math.max(0, r.alt + r.vz * dt);
+      if (W.zones.length) {
+        // Told once on the way in, and again if it comes back.
+        const z = r.alt > 1 ? W.zones.find((k) => inPoly(k.pts, r.x, r.y)) : null;
+        if (z && !r.flags["keepout"]) W.alert(r, yours ? "crit" : "warn", "keepout", `${r.name} is inside ${z.name}${yours ? " · you are flying it" : ""}`, { x: r.x, y: r.y });
+        else if (!z && r.flags["keepout"]) delete r.flags["keepout"];
+        if (r.edgeAt != null && W.t - r.edgeAt < 1) {
+          W.alert(r, "warn", "keepout-edge", `${r.name} is holding outside ${r.edgeOf.name} · where it was sent is inside`, { x: r.x, y: r.y });
+        } else if (r.flags["keepout-edge"] && (r.edgeAt == null || W.t - r.edgeAt > 8)) delete r.flags["keepout-edge"];
+      }
       // Holding height above ground: follow the terrain, smoothly in the air
       // (it climbs the glacis, it doesn't jump the rampart walls), exactly
       // when landed. alt is measured from that.

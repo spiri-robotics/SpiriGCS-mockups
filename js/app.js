@@ -718,9 +718,43 @@
     const p = cursorScreen();
     return main.toWorld(p.x, p.y);
   };
-  function addPickPoint(p = cursorWorld()) {
+  // An area as a circle: one click for the middle, one for how far out.
+  // It comes out as a shape with corners like any other, so it can be pulled
+  // about afterwards; the point is to get something on the map quickly.
+  const CIRCLE_PTS = 12;
+  const circleOf = (c, e) => {
+    const r = Math.max(8, Math.hypot(e.x - c[0], e.y - c[1]));
+    return Array.from({ length: CIRCLE_PTS }, (_, i) => [c[0] + Math.sin((i / CIRCLE_PTS) * 2 * Math.PI) * r, c[1] + Math.cos((i / CIRCLE_PTS) * 2 * Math.PI) * r]);
+  };
+  function togglePickCircle() {
+    const pk = state.pick;
+    if (!pk || pk.kind !== "polygon") return;
+    pk.circle = !pk.circle;
+    // The first point you had becomes the middle.
+    if (pk.circle) pk.pts.length = Math.min(pk.pts.length, 1);
+    GCS.ui.update();
+  }
+  function addPickPoint(p = cursorWorld(), { finish = false } = {}) {
     const pk = state.pick;
     if (!pk) return;
+    if (pk.circle) {
+      if (!pk.pts.length) pk.pts.push([p.x, p.y]);
+      else {
+        pk.pts = circleOf(pk.pts[0], p);
+        pk.circle = false;
+        return confirmPick();
+      }
+      return GCS.ui.update();
+    }
+    // Alt (Option) + click: this is the last corner, close it up. The shape
+    // on screen is already drawn closed, so this is just not having to reach
+    // for Enter.
+    if (finish) {
+      pk.pts.push([p.x, p.y]);
+      const need = pk.kind === "line" ? 2 : 3;
+      if (pk.pts.length >= need) return confirmPick();
+      return GCS.ui.update();
+    }
     // Clicking near the first point closes an area, or makes a line a
     // closed loop (a perimeter).
     if ((pk.kind === "polygon" || pk.kind === "line") && pk.pts.length >= 3) {
@@ -745,6 +779,11 @@
       state.pick = null;
       GCS.ui.update();
       return pk.cb(point ?? cursorWorld());
+    }
+    if (pk.circle) {
+      if (!pk.pts.length) return toast("Click the middle of the circle first", "warn");
+      pk.pts = circleOf(pk.pts[0], cursorWorld());
+      pk.circle = false;
     }
     const need = pk.kind === "line" ? 2 : 3;
     if (pk.pts.length < need) return toast(`At least ${need} points`, "warn");
@@ -788,7 +827,7 @@
   map.on("click", (e) => {
     if (state.mode !== "overview" || entering) return;
     const w = main.toWorld(e.point.x, e.point.y);
-    if (state.pick) return state.pick.kind === "point" ? confirmPick(w) : addPickPoint(w);
+    if (state.pick) return state.pick.kind === "point" ? confirmPick(w) : addPickPoint(w, { finish: e.originalEvent.altKey });
     if (dragged) return (dragged = false);
     const r = main.robotAt(e.point.x, e.point.y);
     // A click on the selected robot lets go of it; that's how to have
@@ -811,6 +850,19 @@
     selectTarget(null);
   });
   map.on("dblclick", (e) => {
+    // Double-click finishes a shape, as it does in most drawing tools. Both
+    // clicks of it have already landed as points on the same spot: drop one.
+    if (state.mode === "overview" && state.pick && state.pick.kind !== "point" && !state.pick.circle) {
+      const pts = state.pick.pts;
+      const n = pts.length;
+      if (n >= 2) {
+        const a = main.project(...pts[n - 1]);
+        const b = main.project(...pts[n - 2]);
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 6) pts.pop();
+      }
+      if (pts.length >= (state.pick.kind === "line" ? 2 : 3)) confirmPick();
+      return;
+    }
     if (state.mode !== "overview" || state.pick) return;
     const r = main.robotAt(e.point.x, e.point.y);
     if (r) GCS.commands.run("robot.remote", { robot: r });
@@ -1192,6 +1244,7 @@
     ackAlert,
     pick,
     addPickPoint,
+    togglePickCircle,
     undoPickPoint,
     confirmPick,
     cancelPick,

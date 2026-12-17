@@ -53,6 +53,7 @@
       if (k === "Escape") GCS.app.cancelPick();
       else if (k === "Enter") GCS.app.confirmPick();
       else if (k === "Backspace") GCS.app.undoPickPoint();
+      else if ((k === "c" || k === "C") && S().pick.kind === "polygon") GCS.app.togglePickCircle();
       // The key you pressed to start it takes it back, so a key you hit by
       // mistake isn't a prompt you have to find your way out of.
       else if (S().pick.cmdId && GCS.commands.forKey(k)?.id === S().pick.cmdId) GCS.app.cancelPick();

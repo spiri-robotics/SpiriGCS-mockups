@@ -756,6 +756,40 @@
     },
   });
   define({
+    id: "zone.add",
+    group: "Tasks",
+    icon: "⊘",
+    title: () => "Keep-out area…",
+    desc: "Fence off a shape: robots go round it, surveys leave it out, and you are told if one is flown in by hand",
+    modes: ["overview"],
+    needs: ["polygon"],
+    keys: ["Shift+K"],
+    run: ({ polygon }) => {
+      const z = W.addZone(polygon);
+      if (!z) return app().toast("That would fence off the landing pads", "warn");
+      return `${z.name} set · ${W.areas.filter((a) => a.kind === "survey" && !a.done).length ? "surveys replanned round it" : "robots will go round it"}`;
+    },
+  });
+  define({
+    id: "zone.remove",
+    group: "Tasks",
+    icon: "⊘",
+    available: () => W.zones.length > 0,
+    title: (a) => {
+      const z = (a.point && W.zoneAt(a.point.x, a.point.y)) || W.zones[W.zones.length - 1];
+      return z ? `Remove ${z.name}` : "Remove a keep-out area";
+    },
+    desc: "Opens it to flying again (the one you clicked in, or the newest)",
+    modes: ["overview"],
+    needs: [],
+    run: ({ point }) => {
+      const z = (point && W.zoneAt(point.x, point.y)) || W.zones[W.zones.length - 1];
+      if (!z) return "No keep-out areas";
+      W.removeZone(z);
+      return `${z.name} removed`;
+    },
+  });
+  define({
     id: "area.patrol",
     available: installed("patrol"),
     group: "Tasks",
