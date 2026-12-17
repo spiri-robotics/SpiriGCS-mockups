@@ -928,7 +928,11 @@
       // thumbnails: they're what the operator is looking for.
       marksOnScreen = [];
       // Markers, people and vehicles each have their own layer toggle.
-      const markShown = (m) => (W.isDetection(m) ? (m.kind === "Vehicle" ? s.layers.vehicles : s.layers.people) : s.layers.markers);
+      // Except whatever a task is on: with the detection layers off to
+      // begin with, an aircraft following somebody would otherwise be
+      // following nothing you could see.
+      const tasked = new Set(W.areas.filter((a) => a.geom.type === "object").map((a) => a.geom.ref));
+      const markShown = (m) => tasked.has(m.id) || (W.isDetection(m) ? (m.kind === "Vehicle" ? s.layers.vehicles : s.layers.people) : s.layers.markers);
       const selMark = !mini && W.mark(s.selectedMark);
       if (selMark && markShown(selMark)) {
         const p = P(selMark.x, selMark.y - 0);
@@ -1540,10 +1544,14 @@
     { group: "flight", id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { group: "tasks", id: "tasks", on: true, label: "Tasks", desc: "Watch points, patrol lines, survey areas, badges", ml: ["area-fill", "area-line"] },
     { group: "tasks", id: "tasklabels", label: "Task labels", desc: "The badge on each task: name, who's on it, status. Off leaves its icon" },
-    { group: "seen", id: "people", on: true, label: "People detected", desc: "Person detections from the cameras" },
-    { group: "seen", id: "vehicles", on: true, label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
+    // All off to begin with: the map opens showing your own robots and
+    // tasks, and what the cameras have found is something you ask for.
+    // (Starting a plant-health survey turns its layer on, since the map it
+    // draws is the whole point of asking for one.)
+    { group: "seen", id: "people", label: "People detected", desc: "Person detections from the cameras" },
+    { group: "seen", id: "vehicles", label: "Vehicles detected", desc: "Vehicle detections from the cameras" },
     { group: "seen", id: "detlabels", label: "Detection labels", desc: "The words beside each detection. Off leaves the diamonds" },
-    { group: "seen", id: "health", on: true, label: "Plant health (NDVI)", desc: "What a plant-health survey has read: red poor, yellow stressed, green healthy, grey not a plant" },
+    { group: "seen", id: "health", label: "Plant health (NDVI)", desc: "What a plant-health survey has read: red poor, yellow stressed, green healthy, grey not a plant" },
     { group: "radio", id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
     { group: "radio", id: "dropouts", label: "Where links drop", desc: "Every place the mesh has failed this session, grouped: the holes repeat" },
     { group: "tak", id: "tak", label: "TAK contacts", desc: "Ground teams and vehicles", on: true },

@@ -792,6 +792,7 @@
     keys: ["Shift+S"],
     run: ({ robots, polygon, crew, searching, wanted, product }) => {
       const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew, searching, wanted, product });
+      if (product === "health" && !S().layers.health) app().toggleLayer("health", true);
       app().selectArea(a.id);
       return `${a.id} survey: ${names(robots)}`;
     },
