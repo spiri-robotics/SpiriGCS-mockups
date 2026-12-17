@@ -195,7 +195,16 @@
   // labels, no poles, no merging, just what is where and which one is being
   // followed, so a glance at the corner says as much as the big view does.
   function drawBare(g, w, h, self, cam, { toCam, proj, NEAR }) {
-    for (const c of contacts(self)) {
+    // The peek is a small window whose whole job is saying what this one
+    // camera is on. When it is following something, that is all it draws:
+    // marking every contact in frame put symbols on people this aircraft is
+    // not tasked with, and with the subject hidden under a tree the only
+    // symbol you could see belonged to somebody else, which reads as the
+    // marker being in the wrong place. The full camera view still shows
+    // everything; it has the room for it.
+    const all = contacts(self);
+    const only = self.track ? all.filter((c) => c.ref === self.track) : null;
+    for (const c of only?.length ? only : all) {
       const z = W.groundZ(c.x, c.y) + (c.agl || 0);
       const v = toCam(cam, c.x, c.y, z + 1);
       if (!v || v[2] < NEAR) continue;
