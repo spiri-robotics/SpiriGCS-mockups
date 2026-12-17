@@ -196,22 +196,12 @@
       if (!v || v[2] < NEAR) continue;
       const p = proj(cam, v);
       if (!p || p[0] < 8 || p[0] > w - 8 || p[1] < 8 || p[1] > h - 8) continue;
-      // The symbol stands above the subject's head on a short stem, never on
-      // them and never through them: nobody watching a person wants a line
-      // drawn across them.
+      // The symbol stands above the subject's head, with nothing joining the
+      // two: a stem is another line drawn across the thing you are watching,
+      // and the task's own circle already says where the subject is.
       const vTop = toCam(cam, c.x, c.y, z + (c.kind === "air" ? 1.2 : 2.2));
       const pTop = (vTop && vTop[2] >= NEAR && proj(cam, vTop)) || [p[0], p[1] - 14];
-      const iconY = Math.min(pTop[1], p[1] - 18) - 16;
-      for (const [col, wide] of [["rgba(0,0,0,0.55)", 3], ["rgba(255,255,255,0.85)", 1.2]]) {
-        g.strokeStyle = col;
-        g.lineWidth = wide;
-        g.beginPath();
-        g.moveTo(pTop[0], iconY + 11);
-        g.lineTo(pTop[0], pTop[1] - 3);
-        g.stroke();
-      }
-      icon(g, [pTop[0], iconY], c);
-      if (c.ref && c.ref === self.track) followRing(g, p[0], p[1], 15);
+      icon(g, [pTop[0], Math.min(pTop[1], p[1] - 18) - 16], c);
     }
   }
 
@@ -433,11 +423,12 @@
         // watching another saw the marker and not the drone. Lift it clear
         // and let the pole run up to it.
         if (c.kind === "air") tip = [tip[0] + dx * 26, tip[1] + dy * 26];
-        // The stem starts above the subject's own head, not at their feet.
-        // A line drawn up through someone crosses the very thing you are
-        // watching, which is no use to whoever is watching them.
+        // Nothing is drawn between a detection and its symbol: a stem is one
+        // more line across the thing being watched, and the task's own
+        // circle already marks where the subject is. Everything else keeps
+        // its pole, starting above the subject rather than at its feet.
         const clear = P(c.x, c.y, realTop + (c.kind === "air" ? 1.2 : 2.2)) ?? base;
-        poleAt = [clear, tip];
+        poleAt = c.det ? null : [clear, tip];
         top = tip;
       } else top = P(...world);
       if (c.kind === "air") line2 += c.mast ? `, mast ${Math.round(c.agl)} m` : `, ${Math.round(c.agl)} m up`;
@@ -519,11 +510,8 @@
       const taken = [...reserved, ...on.map((p) => ({ x: p.top[0] - 15, y: p.top[1] - 15, w: 30, h: 30 }))];
       for (const p of on) {
         icon(g, p.top, p.c);
-        // Round the subject itself, not the marker on its pole.
-        if (p.c.ref && p.c.ref === followedRef()) {
-          const at = p.poleAt ? p.poleAt[0] : p.top;
-          followRing(g, at[0], at[1], 20);
-        }
+        // No ring: the follow task draws its own circle round the subject,
+        // and two circles on one person is one circle too many.
       }
       let unknowns = 0;
       for (const p of [...on].sort((a, b) => rankOf(a.c) - rankOf(b.c) || a.rng - b.rng)) {
