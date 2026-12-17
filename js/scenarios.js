@@ -367,7 +367,13 @@
       toast("No street near the grounds to walk down: scenario not started.", "warn");
       return null;
     }
-    const child = { id: "walkaway-child", x: PREMISES.x + 14, y: PREMISES.y - 10, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54], legs: [60, 70, 160], pack: true };
+    // She starts at the edge of the grounds nearest the street she will
+    // leave by, not in the middle: the walk across the playground was a
+    // minute of nothing happening before the first thing did.
+    const gate = at(leg.route, 0);
+    const gd = Math.hypot(gate.x - PREMISES.x, gate.y - PREMISES.y) || 1;
+    const edge = { x: PREMISES.x + ((gate.x - PREMISES.x) / gd) * (PREMISES.r - 16), y: PREMISES.y + ((gate.y - PREMISES.y) / gd) * (PREMISES.r - 16) };
+    const child = { id: "walkaway-child", x: edge.x, y: edge.y, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54], legs: [60, 70, 160], pack: true };
     // Waiting where the walk ends, which is where the story turns.
     const meet = at(leg.route, leg.route.L - 26);
     const adult = { id: "stranger", x: meet.x + 7, y: meet.y + 5, hdg: 0, wander: 0, clothes: [38, 38, 44] };
@@ -379,6 +385,17 @@
     const r = W.robots
       .filter((x) => x.kind === "mu" && x.battery > 45 && x.controller == null && x.mode !== "RTL")
       .sort((a, b) => b.battery - a.battery)[0];
+    // Already overhead when the story starts. It used to fly out from the
+    // pad, which was fine when nothing happened for a minute and is not now
+    // that she leaves in twenty seconds: the card said overwatch was on the
+    // grounds while it was still half a kilometre away.
+    if (r) {
+      r.x = PREMISES.x + 30;
+      r.y = PREMISES.y;
+      r.alt = 38;
+      r.mode = "GUIDED";
+      r.target = null;
+    }
     const watch = W.addArea({
       kind: "watch",
       geom: { type: "point", x: PREMISES.x, y: PREMISES.y },
@@ -395,6 +412,7 @@
       people: [child.id, adult.id],
       areas: [watch.id],
       leg,
+      edge,
       away: turnOff(meet, bearing(leg.route)),
       phase: "onsite",
       s: 0,
@@ -458,10 +476,10 @@
     if (run.phase === "onsite") {
       // On the grounds, going nowhere in particular, for long enough that
       // whoever is watching has settled into thinking nothing is happening.
-      child.x = PREMISES.x + Math.sin(W.t * 0.4) * 11;
-      child.y = PREMISES.y + Math.cos(W.t * 0.52) * 9;
+      child.x = run.edge.x + Math.sin(W.t * 0.4) * 5;
+      child.y = run.edge.y + Math.cos(W.t * 0.52) * 4;
       child.hdg = W.t * 0.4;
-      if (W.t - run.t0 > 6) run.phase = "walking";
+      if (W.t - run.t0 > 5) run.phase = "walking";
       return;
     }
 
