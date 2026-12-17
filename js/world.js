@@ -1390,8 +1390,9 @@
     } else target = nearestOn(a, r.x, r.y);
     // How far it has to come, kept so the badge can say how close it is.
     r.reliefFrom = Math.hypot(target.x - r.x, target.y - r.y);
-    r.mode = "GUIDED";
     r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true };
+    // On the pad: it has to get up before it can go anywhere.
+    r.mode = r.alt < 0.2 ? "TAKEOFF" : "GUIDED";
   }
 
   function stepArea(a) {
@@ -1902,8 +1903,16 @@
           approachVelocity(r, 0, 0, dt, 4);
           r.vz = 3;
           if (r.alt >= 30) {
-            r.mode = "LOITER";
-            r.hold = { x: r.x, y: r.y, alt: 30 };
+            // Launched to go somewhere: carry on to it rather than sitting
+            // in the hover. A task that dispatched a drone off the pad used
+            // to watch it climb to thirty metres and stop there, which is
+            // most of why picking four aircraft got you one.
+            if (r.target) {
+              r.mode = "GUIDED";
+            } else {
+              r.mode = "LOITER";
+              r.hold = { x: r.x, y: r.y, alt: 30 };
+            }
           }
           break;
         case r.mode === "LANDED":

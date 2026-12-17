@@ -221,10 +221,10 @@
           // knows it is looking for a child can leave the adults alone.
           const CYCLE = [null, "anyone", "child", "adult"];
           const LOOK = {
-            null: ["Mapping, not looking for anyone", "Click if this is a search: it will ask you about the people it finds"],
-            anyone: ["Looking for someone", "Everyone it finds is put in front of you with a picture"],
-            child: ["Looking for a child", "Adults it can clearly identify as adults are passed over and counted"],
-            adult: ["Looking for an adult", "Children it can clearly identify as children are passed over and counted"],
+            null: ["Looking for: nobody · mapping only", "Click to change. A search puts the people it finds in front of you with a picture"],
+            anyone: ["Looking for: anyone", "Click to change. Everyone it finds is put in front of you"],
+            child: ["Looking for: a child", "Click to change. Adults it can clearly identify are passed over and counted"],
+            adult: ["Looking for: an adult", "Click to change. Children it can clearly identify are passed over and counted"],
           };
           const cur = st.ask.searching ?? null;
           const [title, desc] = LOOK[String(cur)];
