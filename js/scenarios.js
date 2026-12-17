@@ -165,7 +165,8 @@
       .filter((r) => r.kind === "mu" && r.battery > 45 && r.controller == null && r.mode !== "RTL")
       .sort((a, b) => b.battery - a.battery)
       .slice(0, sectors * 2);
-    for (const r of fleet) if (r.area) W.unassign(r);
+    // Not unassigned here: addArea assigns them, and assign is what
+    // remembers the job each one is being taken off so it can go back to it.
 
     const strips = sectorsOf(poly, sectors);
     const areas = [];
@@ -178,6 +179,9 @@
         geom: { type: "area", pts: strips[i].map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) },
         robots: crew,
         name: `Search sector ${i + 1}`,
+        // Two each while it is looking, none once she is found: one aircraft
+        // holds her and the rest go back to the jobs they were taken off.
+        crew: { find: crew.length, hold: 0 },
       });
       // Lower than a mapping survey: the camera has to see under the canopy,
       // not photograph the top of it.
@@ -221,7 +225,6 @@
             const r = W.robot(det.by);
             if (r) {
               if (!run.hold) {
-                if (r.area) W.unassign(r);
                 const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: [r], name: "Unconfirmed contact" });
                 a.alt = 34;
                 run.areas.push(a.id);
@@ -291,7 +294,23 @@
     const held = run.hold && W.area(run.hold);
     const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Child found" });
     hold.name = "Child found";
+    hold.crew = { find: 1, hold: 1 };
     if (!held) run.areas.push(hold.id);
+
+    // The search is over. Everything that was looking stands down to what
+    // the task says it wants now, and each aircraft goes back to whatever
+    // it was doing before the search borrowed it.
+    const sent = [];
+    for (const id of run.areas) {
+      const a = W.area(id);
+      if (!a || a === hold) continue;
+      for (const m of W.standDown(a, a.crew?.hold ?? 0)) sent.push(m);
+      if (!a.robots.length) W.removeArea(a);
+    }
+    run.areas = run.areas.filter((id) => W.area(id));
+    const back = sent.filter((m) => m.to).length;
+    if (sent.length)
+      W.alert(null, "info", "scenario-standdown", `Search stood down · ${sent.length} aircraft released${back ? `, ${back} back on their previous tasks` : ""}`, { x: det.x, y: det.y });
     W.alert(by, "crit", "child-found", `Child found (${Math.round(det.conf * 100)}%) · ${by ? by.name : "GCS"} holding, ${Math.round((W.t - run.started) / 60)} min into the search`, { x: det.x, y: det.y });
     GCS.app?.selectArea?.(hold.id, { fly: true });
     toast(`Found: ${Math.round(det.conf * 100)}% after ${Math.round(W.t - run.started)} s of searching.`, "ok");
@@ -516,7 +535,6 @@
                 run: () => {
                   const r = W.robots.find((x) => x.area === run.areas[0]) ?? W.robots.find((x) => x.kind === "mu" && x.alt > 1);
                   if (!r) return;
-                  if (r.area) W.unassign(r);
                   const a = W.addArea({ kind: "follow", geom: { type: "object", ref: seen.id }, robots: [r], name: "Following the child" });
                   a.alt = 34;
                   run.areas.push(a.id);

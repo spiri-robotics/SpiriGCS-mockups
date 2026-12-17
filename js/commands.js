@@ -711,8 +711,8 @@
     check: (s, a) => freeCheck(s, a, "watch"),
     keys: ["Shift+W"],
     hint: { overview: 40 },
-    run: ({ robots, point }) => {
-      const a = W.addArea({ kind: "watch", geom: { type: "point", x: point.x, y: point.y }, robots });
+    run: ({ robots, point, crew }) => {
+      const a = W.addArea({ kind: "watch", geom: { type: "point", x: point.x, y: point.y }, robots, crew });
       app().selectArea(a.id);
       return `${a.id} point watch: ${names(robots)}`;
     },
@@ -751,8 +751,8 @@
     robotFilter: areaRobots("survey"),
     check: (s, a) => all(freeCheck(s, a, "survey"), !a.robots.length || drones(a.robots).length ? true : "A survey needs drones"),
     keys: ["Shift+S"],
-    run: ({ robots, polygon }) => {
-      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots });
+    run: ({ robots, polygon, crew }) => {
+      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew });
       app().selectArea(a.id);
       return `${a.id} survey: ${names(robots)}`;
     },

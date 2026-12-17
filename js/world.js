@@ -853,7 +853,7 @@
     GCS.emit("areas");
   };
 
-  W.addArea = function ({ kind, geom, robots, keep, name }) {
+  W.addArea = function ({ kind, geom, robots, keep, name, crew }) {
     const a = {
       id: `TK-${++areaSeq}`,
       kind,
@@ -864,11 +864,15 @@
       relieveAt: 30,
       alt: kind === "survey" ? 60 : kind === "follow" ? 35 : 40,
       created: W.t,
+      // How many this task wants: while it is looking, and once it has
+      // found what it was looking for.
+      crew: null,
       flags: {},
       status: "",
       done: false,
       progress: 0,
     };
+    if (crew) a.crew = { find: crew.find ?? robots.length, hold: crew.hold ?? 1 };
     if (kind === "survey") a.lanes = lanes(geom.pts, 40);
     W.areas.push(a);
     for (const r of robots) W.assign(r, a);
@@ -880,12 +884,52 @@
 
   W.assign = function (r, a) {
     if (r.area === a.id) return;
+    // What it was on before this. A search borrows the fleet; when the
+    // thing is found the ones that are no longer needed should go back to
+    // the job they were taken off, not sit in the sky waiting to be told.
+    if (r.area && r.area !== a.id) r.prevArea = r.area;
     if (r.area) W.unassign(r);
     r.area = a.id;
     r.role = r.kind === "ptz" ? "camera" : r.alt > 0.2 ? "ready" : "charging";
     r.look = null;
     a.robots.push(r.id);
     GCS.emit("areas");
+  };
+
+  // Put a robot back on whatever it was doing before, if that still exists
+  // and nothing else has claimed it since. Otherwise it is simply released.
+  W.releaseTo = function (r) {
+    const back = r.prevArea && W.area(r.prevArea);
+    r.prevArea = null;
+    if (back && !back.done) {
+      W.assign(r, back);
+      r.prevArea = null;
+      return back;
+    }
+    W.unassign(r);
+    return null;
+  };
+
+  // A task that has done what it was for, keeping the few still needed.
+  // Who stays: whoever is actually on the thing (on station, or holding a
+  // subject), then the best batteries.
+  W.standDown = function (a, keep = 0) {
+    if (!a) return [];
+    const crew = a.robots.map(W.robot).filter(Boolean);
+    const rank = (r) => (r.role === "station" ? 0 : r.role === "relief" ? 1 : 2);
+    const stay = new Set(
+      [...crew]
+        .sort((p, q) => rank(p) - rank(q) || q.battery - p.battery)
+        .slice(0, keep)
+        .map((r) => r.id),
+    );
+    const sent = [];
+    for (const r of crew) {
+      if (stay.has(r.id)) continue;
+      const back = W.releaseTo(r);
+      sent.push({ robot: r.id, to: back?.id ?? null });
+    }
+    return sent;
   };
 
   W.unassign = function (r, quiet) {

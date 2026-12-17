@@ -181,6 +181,7 @@
       }
       if (what === "robots") {
         const n = st.ask.chosen.size;
+        st.ask.hold = st.ask.hold ?? 1;
         items.push({
           type: "action",
           title: n ? `Continue with ${n} robot${n > 1 ? "s" : ""}` : cmd.allowNone ? "Create it with no robots yet" : "Choose robots below",
@@ -190,10 +191,28 @@
           disabled: n || cmd.allowNone ? null : "Tick at least one",
           run: () => {
             const robots = [...st.ask.chosen].map(W.robot);
+            const hold = Math.min(st.ask.hold, robots.length);
             close();
-            C().execute(cmd, { ...args, robots });
+            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold } });
           },
         });
+        // How many stay once the task has done what it was for. The rest go
+        // back to the jobs they were taken off, which is the whole reason a
+        // search can borrow the fleet without someone having to put it back
+        // together afterwards.
+        if (n > 1 && cmd.crewSplit !== false) {
+          const hold = Math.min(st.ask.hold, n);
+          items.push({
+            type: "action",
+            icon: "⇄",
+            title: `Once found, keep ${hold === 0 ? "none" : hold} · release ${n - hold}`,
+            desc: "Click to change. The released ones return to what they were doing",
+            run: () => {
+              st.ask.hold = (st.ask.hold + 1) % (n + 1);
+              render();
+            },
+          });
+        }
         items.push({ type: "header", title: `${name}: which robots?` });
       } else items.push({ type: "header", title: `${name}: which robot?` });
       // Nearest first once we know where they'd be going: picking the drone
