@@ -436,6 +436,7 @@
     person: "SUGPU-----", // unknown, on the ground: a detected person
     vehicle: "SUGPEVC---", // unknown ground vehicle: a detected vehicle
   };
+  let satWarned = false;
   const milCache = new Map();
   // Friendly symbols are filled with our TAK blue rather than the standard's
   // light blue, so that blue says whose a thing is: our robots in the drone
@@ -579,6 +580,18 @@
       map.setPaintProperty("buildings", "fill-extrusion-color", ["match", ["get", "tone"], 0, b0, 1, b1, 2, b2, b3]);
     }
     let pendingLayers = null;
+    // Satellite imagery comes from Esri over the network, and some places
+    // this page gets opened cannot reach that host. Failing silently leaves
+    // the imagery base looking broken, so it says so once instead. Once in
+    // total, not once per map: the mini map is a second one.
+    map.on("error", (e) => {
+      const url = e?.error?.url ?? e?.sourceId ?? "";
+      const sat = e?.sourceId === "satellite" || String(url).includes("arcgisonline");
+      if (!sat || satWarned) return;
+      satWarned = true;
+      GCS.ui?.toast?.("Satellite imagery didn't load: the tiles come from Esri over the network and this page can't reach it. The mock world base still works.", "warn");
+    });
+
     map.on("load", () => {
       loaded = true;
       if (theme !== "dark") applyTheme();
