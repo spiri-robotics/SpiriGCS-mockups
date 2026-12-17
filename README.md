@@ -314,8 +314,10 @@ One page, two modes, about a minute of scripted activity.
 - **Things a first-time user misread**, fixed: the map's compass button
   (under zoom in and out) now switches between flat and tilted, where
   before it only went flat and there was no button back to 3D; the
-  infrared view carries an "INFRARED CAMERA" label (it was taken for a
-  black-and-white picture); a fixed camera's MAST gauge is now "HEIGHT ·
+  thermal view is labelled with its palette, "THERMAL · WHITE HOT" (it
+  was taken for a black-and-white picture, and at the time it was one:
+  it is now painted from how warm each surface is, `HEAT` in `js/fpv.js`,
+  with white hot, black hot and ironbow on Shift+I); a fixed camera's MAST gauge is now "HEIGHT ·
   FIXED MAST" (it read as a control beside ZOOM); and a click outside the Layers box closes it; beyond the edge of the
   map data is black, not more land-coloured ground.
 - **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*

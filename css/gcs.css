@@ -375,8 +375,11 @@ body[data-mode="remote"] #hud {
 body[data-mode="remote"] #hud {
   pointer-events: auto;
 }
+/* The thermal picture is painted from how warm things are (js/fpv.js), not
+   filtered from the daylight one. All that is left here is the softness of
+   a sensor with a fraction of the daylight camera's pixels. */
 body.ir #fpv {
-  filter: grayscale(1) contrast(1.35) brightness(0.95);
+  filter: blur(0.45px) contrast(1.06);
 }
 body[data-mode="remote"] #map {
   visibility: hidden;

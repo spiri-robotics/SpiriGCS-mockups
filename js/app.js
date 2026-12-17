@@ -53,6 +53,7 @@
     follow: null,
     precision: false,
     ir: false,
+    irPalette: "white",
     pick: null, // { prompt, cb, from, kind: point|line|polygon, pts, cursor }
     recent: [],
     history: [], // commands run from the palette, newest first
@@ -405,7 +406,7 @@
   // What the detecting camera saw, cut out to the subject's bounding box: the
   // same camera position, turned and zoomed so the person or car fills it.
   const SNAP = 96;
-  function snapshot(d) {
+  function snapshot(d, view = {}) {
     const r = W.robot(d.by);
     const p = d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === (d.person ?? d.animal));
     if (!r || !p) return;
@@ -422,7 +423,7 @@
     r.zoom = clamp(Math.tan(GCS.fpv.HFOV / 2) / Math.tan(fov / 2), 1, 400);
     thumbRenderer.setPixelRatio(dpr());
     thumbRenderer.setSize(SNAP, SNAP, false);
-    GCS.fpv.renderView(thumbRenderer, r, SNAP, SNAP);
+    GCS.fpv.renderView(thumbRenderer, r, SNAP, SNAP, view);
     Object.assign(r, saved);
     const c = document.createElement("canvas");
     c.width = c.height = SNAP * dpr();
@@ -1021,14 +1022,14 @@
     } else {
       const r = W.robot(state.possessed);
       const { w, h } = sized(fpvRenderer);
-      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: state.ir });
+      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: state.ir, palette: state.irPalette });
       const hud = fit($("hud"));
       hud.ctx.clearRect(0, 0, hud.w, hud.h);
       state.hopFlash = Math.max(0, state.hopFlash - dt);
       const linkNoise = r.kind === "mu" && r.link < 45 ? (45 - r.link) / 45 : 0;
       // The video as H.264 over a bad link would decode it (the HUD on top stays clean).
       GCS.codec.apply(hud.ctx, fpvRenderer.domElement, hud.w, hud.h, Math.min(1, Math.max(linkNoise, state.hopFlash * 4)), dt);
-      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: state.ir, precision: state.precision });
+      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: state.ir, palette: state.irPalette, precision: state.precision });
       if (state.hopFlash > 0) {
         hud.ctx.fillStyle = `rgba(0,0,0,${state.hopFlash * 2})`;
         hud.ctx.fillRect(0, 0, hud.w, hud.h);

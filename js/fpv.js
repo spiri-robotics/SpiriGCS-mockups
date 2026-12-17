@@ -209,7 +209,8 @@
   // from 150 m greys everything past the next block, so the sun carries it and
   // the haze starts further out.
   scene.fog = new T.Fog(DAY.haze, 400, 1800);
-  scene.add(new T.HemisphereLight(0xe6eef5, 0x4a5236, 0.75));
+  const hemi = new T.HemisphereLight(0xe6eef5, 0x4a5236, 0.75);
+  scene.add(hemi);
   const sun = new T.DirectionalLight(0xfff2dd, 3.1);
   sun.position.set(300, 400, 600);
   scene.add(sun);
@@ -221,10 +222,10 @@
       side: T.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { top: { value: new T.Color(DAY.skyTop) }, horizon: { value: new T.Color(DAY.haze) }, ir: { value: 0 } },
+      uniforms: { top: { value: new T.Color(DAY.skyTop) }, horizon: { value: new T.Color(DAY.haze) }, ir: { value: 0 }, irTop: { value: new T.Color(0) }, irHor: { value: new T.Color(0) } },
       vertexShader: "varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }",
       fragmentShader:
-        "uniform vec3 top; uniform vec3 horizon; uniform float ir; varying vec3 vDir; void main(){ float h = clamp(vDir.z * 2.5, 0.0, 1.0); vec3 c = mix(horizon, top, h); gl_FragColor = vec4(mix(c, vec3(0.08 + 0.1*(1.0-h)), ir), 1.0); }",
+        "uniform vec3 top; uniform vec3 horizon; uniform vec3 irTop; uniform vec3 irHor; uniform float ir; varying vec3 vDir; void main(){ float h = clamp(vDir.z * 2.5, 0.0, 1.0); vec3 c = mix(horizon, top, h); gl_FragColor = vec4(mix(c, mix(irHor, irTop, h), ir), 1.0); }",
     }),
   );
   sky.renderOrder = -100;
@@ -232,13 +233,70 @@
 
   // Ground: flat layers painted in order, no depth writes, so they never
   // fight; everything standing up is drawn over them with depth.
-  const lambert = (color, o = {}) => new T.MeshLambertMaterial({ color, ...o });
-  const flat = (color, order) => {
-    const m = lambert(color, { depthWrite: false });
+  // ---- Thermal -------------------------------------------------------
+  //
+  // The infrared view used to be the daylight picture with the colour taken
+  // out and the people painted white. That is a black-and-white photograph,
+  // not a thermal image: sunlit grass stayed bright, a dark roof stayed
+  // dark, and shade and shadow carried over. What a thermal camera shows is
+  // how warm things are, which is a different picture: water and foliage
+  // cold, asphalt and dark roofs warm from the sun, engines and bodies hot,
+  // and the sky colder than anything.
+  //
+  // So every surface carries how warm it looks (0 cold, 1 hot), and the
+  // thermal view paints from that through a palette instead of filtering
+  // the daylight one. Daytime figures; these are appearances for a mockup,
+  // not radiometry.
+  const HEAT = {
+    ground: 0.55, park: 0.36, cemetery: 0.37, wood: 0.3, pitch: 0.36, lot: 0.56, water: 0.1, pier: 0.5, road: 0.6, pad: 0.6,
+    grass: 0.36, gravel: 0.52, path: 0.56, wall: 0.5,
+  };
+  // By the building's tone: dark roofs soak up the sun and are among the
+  // warmest things in a town; walls sit near the middle.
+  const WALL_HEAT = [0.5, 0.47, 0.52, 0.45];
+  const ROOF_HEAT = [0.7, 0.74, 0.66, 0.78];
+  const IRON = [
+    [0.0, 0, 0, 12], [0.18, 40, 0, 110], [0.38, 140, 10, 150], [0.58, 225, 70, 40], [0.78, 255, 170, 0], [0.92, 255, 235, 110], [1.0, 255, 255, 255],
+  ];
+  const IR_PALETTES = {
+    white: { name: "WHITE HOT", at: (h) => [h, h, h] },
+    black: { name: "BLACK HOT", at: (h) => [1 - h, 1 - h, 1 - h] },
+    iron: {
+      name: "IRONBOW",
+      at: (h) => {
+        let i = 1;
+        while (i < IRON.length - 1 && IRON[i][0] < h) i++;
+        const [a, b] = [IRON[i - 1], IRON[i]];
+        const f = (h - a[0]) / (b[0] - a[0] || 1);
+        return [1, 2, 3].map((k) => (a[k] + (b[k] - a[k]) * f) / 255);
+      },
+    },
+  };
+  // Spreads the middle of the scale, where the ground and the buildings
+  // all sit, so they come apart on screen.
+  const tone = (h) => {
+    const x = Math.min(1, Math.max(0, h));
+    return x * x * (3 - 2 * x) * 0.6 + x * 0.4;
+  };
+  const palColor = (pal, h, out = new T.Color()) => {
+    const [r, g, b] = IR_PALETTES[pal].at(tone(h));
+    return out.setRGB(r, g, b, T.SRGBColorSpace);
+  };
+  const therm = []; // plain materials: what colour by day, how warm
+  const thermGeo = []; // vertex-coloured meshes: a heat per vertex
+  const thermHide = []; // things with no business in a thermal picture
+  const lambert = (color, o = {}) => {
+    const { heat = 0.5, ...rest } = o;
+    const m = new T.MeshLambertMaterial({ color, ...rest });
+    if (!rest.vertexColors) therm.push({ m, heat, day: m.color.clone() });
+    return m;
+  };
+  const flat = (color, order, heat) => {
+    const m = lambert(color, { depthWrite: false, heat });
     return [m, order];
   };
   {
-    const [m, o] = flat(DAY.ground, -50);
+    const [m, o] = flat(DAY.ground, -50, HEAT.ground);
     const base = new T.Mesh(new T.PlaneGeometry(8000, 8000), m);
     base.renderOrder = o;
     scene.add(base);
@@ -268,7 +326,7 @@
       byKind.get(g.kind).push(g.pts);
     }
     kinds.forEach((k, i) => {
-      const [m, o] = flat(DAY[k] ?? DAY.ground, -40 + i * 0.1);
+      const [m, o] = flat(DAY[k] ?? DAY.ground, -40 + i * 0.1, HEAT[k] ?? HEAT.ground);
       m.side = T.DoubleSide;
       const mesh = new T.Mesh(polys(byKind.get(k)), m);
       mesh.renderOrder = o;
@@ -280,15 +338,18 @@
   {
     const pos = [];
     const col = [];
+    const heat = [];
     const c = new T.Color();
     let n = 0;
     for (const [kind, v] of Object.entries(W.hill)) {
       for (let i = 0; i < v.length; i += 9) {
         c.setHex(DAY[kind]);
-        if (kind === "grass") c.offsetHSL(0, 0, ((n++ * 7919) % 13) / 13 * 0.03 - 0.015);
+        const vary = kind === "grass" ? ((n++ * 7919) % 13) / 13 * 0.03 - 0.015 : 0;
+        if (vary) c.offsetHSL(0, 0, vary);
         for (let j = 0; j < 9; j += 3) {
           pos.push(v[i + j], v[i + j + 1], v[i + j + 2]);
           col.push(c.r, c.g, c.b);
+          heat.push((HEAT[kind] ?? 0.5) + vary);
         }
       }
     }
@@ -296,12 +357,13 @@
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
+    thermGeo.push({ g, day: g.getAttribute("color"), heat, ir: {} });
     scene.add(new T.Mesh(g, lambert(0xffffff, { vertexColors: true, side: T.DoubleSide, flatShading: true })));
   }
   // Flat things up on the hill (the landing pad on the parade square).
   for (const g of W.ground) {
     if (g.z == null) continue;
-    const m = lambert(DAY[g.kind], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const m = lambert(DAY[g.kind], { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, heat: HEAT[g.kind] });
     scene.add(new T.Mesh(polys([g.pts], g.z + 0.02), m));
   }
   {
@@ -311,6 +373,7 @@
     grid.material.opacity = 0.05;
     grid.material.depthWrite = false;
     grid.renderOrder = -10;
+    thermHide.push(grid);
     scene.add(grid);
   }
 
@@ -319,12 +382,14 @@
   {
     const pos = [];
     const col = [];
-    const walls = WALLS.map((c) => new T.Color(c));
-    const roofs = ROOFS.map((c) => new T.Color(c));
+    const heat = [];
+    const walls = WALLS.map((c, i) => Object.assign(new T.Color(c), { heat: WALL_HEAT[i] }));
+    const roofs = ROOFS.map((c, i) => Object.assign(new T.Color(c), { heat: ROOF_HEAT[i] }));
     const put = (c, ...pts) => {
       for (const p of pts) {
         pos.push(p[0], p[1], p[2]);
         col.push(c.r, c.g, c.b);
+        heat.push(c.heat);
       }
     };
     for (const b of W.buildings) {
@@ -351,16 +416,17 @@
     g.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(col, 3));
     g.computeVertexNormals();
+    thermGeo.push({ g, day: g.getAttribute("color"), heat, ir: {} });
     scene.add(new T.Mesh(g, lambert(0xffffff, { vertexColors: true, side: T.DoubleSide })));
   }
 
   // Trees: instanced canopies and trunks.
   {
-    const leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lambert(0x3d6133, { flatShading: true }), W.trees.length);
+    const leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lambert(0x3d6133, { flatShading: true, heat: 0.26 }), W.trees.length);
     const trunkGeo = new T.CylinderGeometry(0.22, 0.3, 1, 6);
     trunkGeo.rotateX(Math.PI / 2);
     trunkGeo.translate(0, 0, 0.5);
-    const trunk = new T.InstancedMesh(trunkGeo, lambert(0x4a3a2a), W.trees.length);
+    const trunk = new T.InstancedMesh(trunkGeo, lambert(0x4a3a2a, { heat: 0.34 }), W.trees.length);
     const m = new T.Matrix4();
     W.trees.forEach((t, i) => {
       m.compose(new T.Vector3(t.x, t.y, t.z + t.h * 0.62), new T.Quaternion(), new T.Vector3(t.r, t.r, t.r * 1.2));
@@ -371,13 +437,10 @@
     scene.add(leaf, trunk);
   }
 
-  // Things that move or glow in IR. hot: materials that go white-hot.
-  const hot = [];
-  const hotLambert = (c) => {
-    const m = lambert(c);
-    hot.push(m);
-    return m;
-  };
+  // Things that move, and the warm ones among them.
+  // Bodies and engines: the warmest things in the picture, and the reason
+  // anybody switches to this camera.
+  const hotLambert = (c, heat = 0.94) => lambert(c, { heat });
 
   // 1.72 m, and shaped so it still reads as a person from 60 m up: shoulders
   // wider than the waist, a torso narrower front to back than across, and two
@@ -459,9 +522,9 @@
 
   const cars = W.cars.map((c) => {
     const g = new T.Group();
-    const body = new T.Mesh(new T.BoxGeometry(4.4, 1.9, 1.0), hotLambert(0x4d5a44));
+    const body = new T.Mesh(new T.BoxGeometry(4.4, 1.9, 1.0), hotLambert(0x4d5a44, 0.82));
     body.position.z = 0.7;
-    const cab = new T.Mesh(new T.BoxGeometry(2.2, 1.7, 0.6), hotLambert(0x3c4636));
+    const cab = new T.Mesh(new T.BoxGeometry(2.2, 1.7, 0.6), hotLambert(0x3c4636, 0.9));
     cab.position.set(-0.3, 0, 1.45);
     g.add(body, cab);
     scene.add(g);
@@ -470,8 +533,8 @@
 
   // Dev traffic: one instanced body and cab for every car, however many.
   const TRAFFIC_MAX = 3000;
-  const trafficBody = new T.InstancedMesh(new T.BoxGeometry(4.4, 1.9, 1.0).translate(0, 0, 0.7), hotLambert(0xffffff), TRAFFIC_MAX);
-  const trafficCab = new T.InstancedMesh(new T.BoxGeometry(2.2, 1.7, 0.6).translate(-0.3, 0, 1.45), hotLambert(0xffffff), TRAFFIC_MAX);
+  const trafficBody = new T.InstancedMesh(new T.BoxGeometry(4.4, 1.9, 1.0).translate(0, 0, 0.7), hotLambert(0xffffff, 0.82), TRAFFIC_MAX);
+  const trafficCab = new T.InstancedMesh(new T.BoxGeometry(2.2, 1.7, 0.6).translate(-0.3, 0, 1.45), hotLambert(0xffffff, 0.9), TRAFFIC_MAX);
   // What a car park actually looks like from the air: mostly white, silver and
   // black, with a few saturated ones. One olive for every car read as a convoy.
   const CAR_PAINT = [0xe8e8e6, 0xe8e8e6, 0xb9bcc0, 0xb9bcc0, 0x2a2c30, 0x2a2c30, 0x8d1f1f, 0x1e3a6b, 0x6e7378, 0xa8a49c];
@@ -506,17 +569,17 @@
     }
   }
 
-  const droneMat = hotLambert(0x222428);
+  const droneMat = hotLambert(0x222428, 0.76);
   const robots = W.robots.map((r) => {
     const g = new T.Group();
     if (r.kind === "ptz") {
       const poleGeo = new T.CylinderGeometry(0.12, 0.15, 1, 8);
       poleGeo.rotateX(Math.PI / 2);
       poleGeo.translate(0, 0, 0.5);
-      const pole = new T.Mesh(poleGeo, lambert(0x7a7f85));
+      const pole = new T.Mesh(poleGeo, lambert(0x7a7f85, { heat: 0.5 }));
       pole.scale.z = r.alt;
       const head = new T.Group();
-      const housing = new T.Mesh(new T.BoxGeometry(0.3, 0.6, 0.3), hotLambert(0xe8e8e8));
+      const housing = new T.Mesh(new T.BoxGeometry(0.3, 0.6, 0.3), hotLambert(0xe8e8e8, 0.62));
       housing.position.y = 0.15;
       head.add(housing);
       head.position.z = r.alt + 0.25;
@@ -578,18 +641,63 @@
       } else {
         g.position.set(r.x, r.y, W.zOf(r) + 0.15);
         g.rotation.z = -r.hdg;
-        g.userData.light.visible = Math.sin(W.t * 6 + r.x) > 0.3;
+        g.userData.light.visible = !irPal && Math.sin(W.t * 6 + r.x) > 0.3;
       }
     }
   }
 
-  let irOn = false;
-  function setIR(on) {
-    if (on === irOn) return;
-    irOn = on;
-    for (const m of hot) m.emissive.setHex(on ? 0xffffff : 0x000000);
-    sky.material.uniforms.ir.value = on ? 1 : 0;
-    scene.fog.color.setHex(on ? 0x202020 : DAY.haze);
+  // Which thermal palette is showing, or null for the daylight camera.
+  let irPal = null;
+  const tmpC = new T.Color();
+  function setIR(on, palette = "white") {
+    const want = on ? (IR_PALETTES[palette] ? palette : "white") : null;
+    if (want === irPal) return;
+    irPal = want;
+    for (const t of therm) {
+      if (want) palColor(want, t.heat, t.m.color);
+      else t.m.color.copy(t.day);
+    }
+    // Per-vertex surfaces: a second set of colours, made once per palette
+    // and swapped in, so switching costs nothing after the first time.
+    for (const t of thermGeo) {
+      if (want && !t.ir[want]) {
+        const arr = new Float32Array(t.heat.length * 3);
+        for (let i = 0; i < t.heat.length; i++) {
+          palColor(want, t.heat[i], tmpC);
+          arr[i * 3] = tmpC.r;
+          arr[i * 3 + 1] = tmpC.g;
+          arr[i * 3 + 2] = tmpC.b;
+        }
+        t.ir[want] = new T.Float32BufferAttribute(arr, 3);
+      }
+      t.g.setAttribute("color", want ? t.ir[want] : t.day);
+    }
+    // Car paint is a daylight property; in thermal a car is as warm as its
+    // engine whatever colour it was sprayed.
+    // Swapped for an all-white set rather than taken away, so the shader
+    // stays the same one and the roster thumbnails (always daylight) can
+    // flip back and forth ten times a second for nothing.
+    for (const m of [trafficBody, trafficCab]) {
+      if (!m.instanceColor) continue;
+      m.userData.paint = m.userData.paint ?? m.instanceColor;
+      m.userData.plain = m.userData.plain ?? new T.InstancedBufferAttribute(new Float32Array(m.userData.paint.count * 3).fill(1), 3);
+      m.instanceColor = want ? m.userData.plain : m.userData.paint;
+    }
+    for (const o of thermHide) o.visible = !want;
+    // Heat does not come from where the light is. An even glow so a
+    // surface shows at its own warmth, and a little from the sun's side
+    // because the faces it has been on are the warmer ones.
+    hemi.color.setHex(want ? 0xffffff : 0xe6eef5);
+    hemi.groundColor.setHex(want ? 0xffffff : 0x4a5236);
+    hemi.intensity = want ? 2.75 : 0.75;
+    sun.color.setHex(want ? 0xffffff : 0xfff2dd);
+    sun.intensity = want ? 0.55 : 3.1;
+    sky.material.uniforms.ir.value = want ? 1 : 0;
+    if (want) {
+      palColor(want, 0.0, sky.material.uniforms.irTop.value);
+      palColor(want, 0.16, sky.material.uniforms.irHor.value);
+      palColor(want, 0.3, scene.fog.color);
+    } else scene.fog.color.setHex(DAY.haze);
   }
 
   const camera = new T.PerspectiveCamera(50, 1, 0.3, 4000);
@@ -609,7 +717,7 @@
     look.set(c.px + c.f[0], c.py + c.f[1], c.pz + c.f[2]);
     camera.lookAt(look);
     sky.position.copy(camera.position);
-    setIR(!!o.ir);
+    setIR(!!o.ir, o.palette);
     renderer.render(scene, camera);
     for (const [, g] of robots) {
       g.visible = true;
@@ -766,9 +874,10 @@
       text(ctx, lk, 20, bl - 18, { color: !m ? "#ff5d5d" : r.link < 45 ? "#ffb547" : HUD });
     }
     text(ctx, `${o.ir ? "IR" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
-    // Infrared looks like a black-and-white picture: label it plainly.
+    // Say which camera and which way round it is: in black-hot the warm
+    // things are the dark ones, and nothing else on screen tells you.
     if (o.ir) {
-      const s2 = "INFRARED CAMERA";
+      const s2 = `THERMAL · ${IR_PALETTES[o.palette]?.name ?? "WHITE HOT"}`;
       ctx.font = `700 13px ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, monospace`;
       const tw = ctx.measureText(s2).width;
       const by = bl - 82; // above the three status lines
@@ -934,5 +1043,5 @@
     const rad = Math.max(10, Math.min(26, 1400 / Math.max(20, v[2])));
     GCS.pins.followRing(ctx, p[0], p[1], rad);
   }
-  GCS.fpv = { renderView, hud, followRing, bareOverlay, groundRay, footprint, HFOV };
+  GCS.fpv = { IR_PALETTES, renderView, hud, followRing, bareOverlay, groundRay, footprint, HFOV };
 })();

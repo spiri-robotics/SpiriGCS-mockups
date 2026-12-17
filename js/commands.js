@@ -645,12 +645,27 @@
     id: "remote.ir",
     group: "Remote",
     icon: "◐",
-    title: () => (S().ir ? "Switch to daylight camera" : "Switch to IR camera"),
+    title: () => (S().ir ? "Switch to daylight camera" : "Switch to thermal camera"),
     modes: ["remote"],
     keys: ["I"],
     pad: ["Left"],
     run: () => {
       S().ir = !S().ir;
+    },
+  });
+  define({
+    id: "remote.irPalette",
+    group: "Remote",
+    icon: "◑",
+    title: () => `Thermal palette: ${GCS.fpv.IR_PALETTES[S().irPalette].name.toLowerCase()} · change`,
+    desc: "White hot, black hot, ironbow",
+    modes: ["remote"],
+    keys: ["Shift+I"],
+    when: (s) => s.ir,
+    run: () => {
+      const order = Object.keys(GCS.fpv.IR_PALETTES);
+      S().irPalette = order[(order.indexOf(S().irPalette) + 1) % order.length];
+      return `Thermal: ${GCS.fpv.IR_PALETTES[S().irPalette].name.toLowerCase()}`;
     },
   });
   define({
