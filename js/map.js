@@ -483,6 +483,40 @@
   }
   const drawMil = (ctx, m, x, y) => ctx.drawImage(m.canvas, x - m.ax, y - m.ay, m.w, m.h);
 
+  // A direction-of-movement arrow, drawn rather than left to the symbol set.
+  // The standard's own arrow is a hairline, and at the size these symbols are
+  // drawn it disappears into the map: same geometry, thick enough to read.
+  function headingArrow(ctx, x, y, a, colour) {
+    const R0 = 11;
+    const R1 = 30;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const tip = [x + c * R1, y + sn * R1];
+    const neck = [x + c * (R1 - 9), y + sn * (R1 - 9)];
+    const side = [-sn * 5.5, c * 5.5];
+    for (const pass of [0, 1]) {
+      ctx.strokeStyle = pass ? colour : "rgba(8,16,20,0.85)";
+      ctx.fillStyle = pass ? colour : "rgba(8,16,20,0.85)";
+      ctx.lineWidth = pass ? 3.5 : 7;
+      ctx.lineCap = "butt";
+      ctx.beginPath();
+      ctx.moveTo(x + c * R0, y + sn * R0);
+      ctx.lineTo(neck[0], neck[1]);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(tip[0], tip[1]);
+      ctx.lineTo(neck[0] + side[0], neck[1] + side[1]);
+      ctx.lineTo(neck[0] - side[0], neck[1] - side[1]);
+      ctx.closePath();
+      if (!pass) {
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      }
+      ctx.fill();
+    }
+    ctx.lineCap = "round";
+  }
+
   function create(container, opts = {}) {
     const map = new maplibregl.Map({
       container,
@@ -778,9 +812,12 @@
           label(ctx, String(n), bx, by + 3.5, { size: 10, weight: 700, align: "center", color: "#10242b", outline: false });
         }
       }
-      // The convoy: the friendly ground vehicle symbol, with the standard's
-      // direction-of-movement arrow for the way it's driving (in steps of
-      // 15 degrees, so the drawings can be kept).
+      // The convoy: the friendly ground vehicle symbol, with an arrow for the
+      // way it's driving. The angle is measured on screen, from a point ahead
+      // of it projected the same way, so it matches the view rather than true
+      // north: the map is pitched, and a bearing drawn flat would be wrong by
+      // the pitch. The probe is long because a few metres project to two or
+      // three pixels and an angle taken from that jitters.
       for (const car of s.layers.tak ? W.cars : []) {
         const p = P(car.x, car.y);
         ringSel(car.id, p);
@@ -788,10 +825,9 @@
           dot(ctx, p.x, p.y, 3.5, GCS.colors.tak);
           continue;
         }
-        const ahead = P(car.x + Math.sin(car.hdg) * 5, car.y + Math.cos(car.hdg) * 5);
-        const deg = (Math.atan2(ahead.x - p.x, -(ahead.y - p.y)) * 180) / Math.PI;
-        const m = milSymbol(GCS.MIL.convoy, { direction: (((Math.round(deg / 15) * 15) % 360) + 360) % 360 });
-        drawMil(ctx, m, p.x, p.y);
+        const ahead = P(car.x + Math.sin(car.hdg) * 30, car.y + Math.cos(car.hdg) * 30);
+        headingArrow(ctx, p.x, p.y, Math.atan2(ahead.y - p.y, ahead.x - p.x), GCS.colors.tak);
+        drawMil(ctx, milSymbol(GCS.MIL.convoy), p.x, p.y);
         contactLabels.push({ s: "CONVOY", x: p.x + 17, y: p.y - 5 });
       }
       // Names go on after all the icons, and stack: where one would land on
