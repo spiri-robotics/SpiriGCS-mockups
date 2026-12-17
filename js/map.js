@@ -1544,6 +1544,7 @@
     { group: "robots", id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
     { group: "robots", id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
     { group: "robots", id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },
+    { group: "robots", id: "camrobots", label: "Robots in the camera view", desc: "Mark the other drones and cameras on the full-screen camera picture" },
     { group: "robots", id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
     { group: "flight", id: "routes", label: "Where robots are going", desc: "Route ahead, go-to targets, orbits", ml: ["paths", "intents"] },
     { group: "flight", id: "trails", label: "Trails", desc: "Where they've been", ml: ["trails"] },

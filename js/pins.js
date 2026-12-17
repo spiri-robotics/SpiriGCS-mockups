@@ -41,8 +41,8 @@
     for (const car of W.cars) out.push({ ref: car.id, name: "CONVOY", kind: "ground", x: car.x, y: car.y, agl: 0, vouched: true, ce: 4, aff: "f", sidc: "SFGPEVA---" });
     for (const r of W.robots) {
       if (r === self) continue;
-      if (r.kind === "ptz") out.push({ ref: r.id, name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true, gz: r.gz });
-      else out.push({ ref: r.id, name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz });
+      if (r.kind === "ptz") out.push({ ref: r.id, name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true, gz: r.gz, robot: true });
+      else out.push({ ref: r.id, name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz, robot: true });
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
@@ -613,12 +613,16 @@
     // taken an interest in: what this camera is following, and anything a
     // task is on. Every person and dog in frame used to get a ring and a
     // symbol, which in a park is a picture of rings, and the one that
-    // mattered was no easier to find than the rest. Your own side (robots,
-    // the TAK team, the convoy, markers you dropped) is still all drawn.
+    // mattered was no easier to find than the rest. The TAK team, the convoy
+    // and markers you dropped are still all drawn.
     const wanted = new Set(W.areas.filter((a) => a.geom.type === "object").map((a) => a.geom.ref));
     if (self.track) wanted.add(self.track);
     const all = contacts(self)
       .filter((c) => !c.det || wanted.has(c.ref))
+      // The other robots are off unless asked for ("Robots in the camera
+      // view" in the layers): in a search, half a dozen aircraft working
+      // the same park were most of what was drawn on the picture.
+      .filter((c) => !c.robot || GCS.state.layers.camrobots)
       .sort((a, b) => Math.hypot(b.x - cam.px, b.y - cam.py) - Math.hypot(a.x - cam.px, a.y - cam.py));
     // Too far to matter: nothing past 2.5 km.
     const pins = mergePins(all.filter((c) => Math.hypot(c.x - cam.px, c.y - cam.py) < 2500).map(contact));
