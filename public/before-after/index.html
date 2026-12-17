@@ -280,6 +280,16 @@
 </section>
 
 <section>
+  <h2>Where the links drop</h2>
+  <div class="pair">
+    <figure><figcaption><b>New layer</b></figcaption><img src="img/dropouts.png" alt="New: dashed amber circles on the map where the mesh has failed, each labelled with how many outages happened there."></figure>
+  </div>
+  <p class="why">This came out of counting the alerts rather than designing a feature. Over twenty simulated minutes, 43 of 55 alerts were the mesh link, and laid out by time the outages were periodic to the second: one aircraft losing its route at 29, 228, 426, 627 and 824 seconds, another at 106, 330, 554, 778 and 1002. Once per lap. That is a hole in the mesh that a route flies through, not noise, and no list can say so, because five identical rows look like five problems rather than one place.</p>
+  <p class="why"><strong>Every outage is now kept with where it started and how long it lasted, and the map groups them.</strong> One mark per place on a 25 m grid, sized by how many and how bad, labelled with the count, dashed amber for healed and red while one is open. Over an hour the fleet had 27 outages in 8 places, and one place accounted for 12 of them. That is a sentence an operator can plan around: fly the escort a block west, or put a relay there. The layer is off by default, under <em>Where links drop</em>.</p>
+  <p class="why">Worth saying plainly: the propagation constants behind this are invented, as is everything about the radio model here. What is not invented is the building geometry and where the masts are, and that is what decides where the holes fall. If the real Microhard numbers are nothing like 460 m and a quarter of a link per building, the holes move; the thing the layer does stays useful.</p>
+</section>
+
+<section>
   <h2>Not shown here</h2>
   <ul class="rest">
     <li><b>Drones climb over buildings</b> instead of flying through them, using the map's building heights. Following the convoy downtown takes one from 35 m to 80 m and back.</li>

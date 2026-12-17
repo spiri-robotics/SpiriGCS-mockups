@@ -650,6 +650,38 @@
         ctx.stroke();
       }
 
+      // Where the mesh has failed. One mark per place rather than per
+      // outage: the same spot goes again every lap, and twenty marks on top
+      // of each other say less than one that says twenty. Clustered on a
+      // 25 m grid, sized by how many, labelled past the second.
+      if (s.layers.dropouts && W.dropouts.length) {
+        const cells = new Map();
+        for (const d of W.dropouts) {
+          const k = `${Math.round(d.x / 25)},${Math.round(d.y / 25)}`;
+          const c = cells.get(k) ?? { x: 0, y: 0, n: 0, worst: 0, open: false };
+          c.x += d.x;
+          c.y += d.y;
+          c.n++;
+          c.worst = Math.max(c.worst, (d.until ?? W.t) - d.t);
+          if (d.until == null) c.open = true;
+          cells.set(k, c);
+        }
+        for (const c of cells.values()) {
+          const p = P(c.x / c.n, c.y / c.n);
+          const rad = Math.min(26, 7 + Math.sqrt(c.n) * 4 + Math.min(8, c.worst / 4));
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, rad, 0, Math.PI * 2);
+          ctx.fillStyle = c.open ? "rgba(255,93,93,0.3)" : "rgba(255,181,71,0.16)";
+          ctx.fill();
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = c.open ? "rgba(255,93,93,0.95)" : "rgba(255,181,71,0.75)";
+          ctx.stroke();
+          ctx.setLineDash([]);
+          if (c.n > 1 && !mini) label(ctx, String(c.n), p.x, p.y + 4, { align: "center", size: 11, weight: 700, color: "#ffe7c2" });
+        }
+      }
+
       // Task badges: what it is, who's on it, whether it's covered.
       areasOnScreen = [];
       const focus = !mini && GCS.ui.mapFocus();
@@ -1457,6 +1489,7 @@
     { id: "footprints", label: "Camera footprints", desc: "What each camera can see", ml: ["footprints", "footprint-edges"] },
     { id: "thumbs", label: "Camera thumbnails", desc: "Live pictures beside the robots" },
     { id: "mesh", on: true, label: "Mesh links", desc: "Radio hops to the camera masts, by quality" },
+    { id: "dropouts", label: "Where links drop", desc: "Every place the mesh has failed this session, grouped: the holes repeat" },
     { id: "drones", on: true, label: "Drones", desc: "The drones themselves: marker, height stem, label and thumbnail" },
     { id: "cameras", on: true, label: "Fixed cameras", desc: "The PTZ cameras themselves" },
     { id: "labels", label: "Robot labels", desc: "The card beside each robot: name, task, mode, battery, height. Off leaves just the arrows" },

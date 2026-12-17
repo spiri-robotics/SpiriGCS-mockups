@@ -1333,6 +1333,13 @@
   // (1 / Σ 1/rate per hop). Routes are chosen by expected transmission time
   // (ETX / rate), which prefers a few good hops over many poor ones.
 
+  // Every outage the fleet has had this session: where it started, which
+  // aircraft, and how long it lasted. Kept rather than aged out, because
+  // the thing worth seeing is the pattern they make.
+  W.dropouts = [];
+  W.DROPOUT_KEEP = 400;
+  let dropSeq = 0;
+
   const MESH_RANGE = 460; // metres where a link fades out
   const RATES = [2, 4, 8, 12, 16, 20, 25]; // Mb/s, by link quality
   W.mesh = { nodes: [], edges: [], routes: new Map(), t: -1 };
@@ -1639,6 +1646,19 @@
         // before it is worth saying, and a recovery has to hold before the
         // alert is over. Without the second one a single good mesh step in
         // the middle of an outage cleared it and the next step raised it.
+        // Where the mesh actually fails. An alert can tell you a route went
+        // and a list can tell you it went five times; neither can tell you
+        // it goes in the same place every lap, which is what the measurements
+        // showed and what an operator would want to plan around. So every
+        // outage is kept with where it started and how long it lasted.
+        if (!m && r.meshLost == null) {
+          W.dropouts.unshift({ id: ++dropSeq, robot: r.id, x: r.x, y: r.y, alt: r.alt, t: W.t, until: null });
+          if (W.dropouts.length > W.DROPOUT_KEEP) W.dropouts.length = W.DROPOUT_KEEP;
+        }
+        if (m && r.meshLost != null) {
+          const d = W.dropouts.find((q) => q.robot === r.id && q.until == null);
+          if (d) d.until = W.t;
+        }
         r.meshLost = m ? null : (r.meshLost ?? W.t);
         r.meshSince = m ? (r.meshSince ?? W.t) : null;
         const down = r.meshLost == null ? 0 : W.t - r.meshLost;
