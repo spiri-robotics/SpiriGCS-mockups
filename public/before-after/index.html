@@ -234,6 +234,15 @@
 </section>
 
 <section>
+  <h2>Asking instead of deciding</h2>
+  <div class="pair">
+    <figure><figcaption><b>Now</b></figcaption><img src="img/confirm_card.png" alt="Now: a card with a fresh photo from the aircraft, the match confidence, and three choices: that's her, closer look, not her."></figure>
+  </div>
+  <p class="why">A detector that is unsure should say so to a person rather than pick a side and act on it. Once a detection is worth anybody's attention, <strong>the ground station takes a fresh frame from the aircraft and puts it in front of the operator with the question</strong>: that's her, closer look, or not her. The picture is taken at the moment of asking rather than reused from when the detection was first made, because by then the aircraft may have a better angle, and if it hasn't, that is worth seeing too. <em>Closer look</em> sends the aircraft round the subject for a different angle and asks again; <em>not her</em> rules the detection out, logs it, and the search carries on. Nothing is confirmed by the software.</p>
+  <p class="why">The same card does the hand-off in the second scenario. The aircraft is over the grounds, the child is walking away from them, and whether anything follows her is a decision with a person's name on it rather than a threshold. The card says what it would cost, too: follow her and the grounds are no longer watched.</p>
+</section>
+
+<section>
   <h2>Scenarios</h2>
   <p class="why">Two of these now, in the palette, and openable by link: <code>?scenario=lost-child</code> and <code>?scenario=wander-off</code> put the mockup straight into one, which matters when there is somebody watching over your shoulder. Neither adds machinery. The people, the survey task, the detector, the follow task and the alerts are all the mockup's own; a scenario decides where everyone starts and what counts as the end.</p>
   <p class="why"><strong>A missing child</strong> puts her under the thickest cover on the map, around Camp Hill and the Public Gardens, in a spot chosen by measuring what a camera forty metres up would make of it rather than by eye. The park is cut into three sectors with a sweep each, because one task puts one aircraft on station and holds the rest as relief, so four drones on one survey is one searching and three waiting. First contact comes in around fifty seconds as something too weak to act on, and confirmation needs the confidence to hold above 75% for four seconds, so a glimpse through a gap in the branches doesn't call it.</p>
@@ -263,7 +272,7 @@
   </ul>
 </section>
 
-<footer>Shot from the mockup at commit e6c49bd (before) and main at 82e38a6 (now), both in the simulator at the same point in its run.</footer>
+<footer>Shot from the mockup at commit e6c49bd (before) and main at HEAD (now), both in the simulator at the same point in its run.</footer>
 
 </div>
 </body>

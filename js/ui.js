@@ -939,7 +939,47 @@
     document.body.dataset.modality = S().modality;
   }
 
+  // ---- Asking the operator ---------------------------------------------
+  //
+  // A detector that is unsure should say so to a person rather than pick a
+  // side and act on it. This is the panel it asks through: a picture of
+  // what it has, what it thinks, and the choices. It never closes itself.
+  function askConfirm({ title, sub, img, actions = [] }) {
+    const root = $("confirm");
+    root.hidden = false;
+    root.innerHTML = "";
+    root.append(el("div", "cf-title", title));
+    if (sub) root.append(el("div", "cf-sub", sub));
+    if (img) {
+      const i = el("img");
+      i.src = img;
+      i.alt = "What the camera has";
+      root.append(i);
+    }
+    const row = el("div", "cf-row");
+    for (const a of actions) {
+      const b = el("button", a.kind ?? "");
+      b.type = "button";
+      b.textContent = a.label;
+      b.onclick = () => {
+        closeConfirm();
+        a.run?.();
+      };
+      row.append(b);
+    }
+    root.append(row);
+  }
+  function closeConfirm() {
+    const root = $("confirm");
+    root.hidden = true;
+    root.innerHTML = "";
+  }
+  const confirmOpen = () => !$("confirm").hidden;
+
   GCS.ui = {
+    askConfirm,
+    closeConfirm,
+    confirmOpen,
     update,
     hints,
     toast,

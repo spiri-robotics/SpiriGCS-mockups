@@ -26,12 +26,12 @@
     [b.x0, b.y1],
   ];
 
-  // Confident enough to send people to. Below this the operator has a
-  // contact, not a child. It also has to hold: one good frame through a gap
-  // in the branches is not a confirmation, and a system that calls it on one
-  // is the system that sends a search team to a deer.
-  const FOUND = 0.75;
-  const HOLD = 4;
+  // Good enough to be worth a person's attention, and nothing more than
+  // that. Nothing here confirms anything on its own: one good frame through
+  // a gap in the branches is not a confirmation, and a system that treats it
+  // as one is the system that sends a search team to a deer. Above this the
+  // operator gets the picture and the question.
+  const ASK = 0.45;
 
   let run = null;
 
@@ -136,6 +136,47 @@
     return run;
   }
 
+  // Put the picture in front of the operator. A fresh frame, not the one
+  // taken when the detection was first made: by now the aircraft may have a
+  // better angle, and if it does not, that is worth seeing too.
+  function ask(det) {
+    GCS.app?.snapshot?.(det);
+    const by = W.robot(det.by);
+    const away = Math.round(W.t - (run.started ?? W.t));
+    GCS.ui?.askConfirm?.({
+      title: `Possible match · ${Math.round(det.conf * 100)}%`,
+      sub: `${by ? by.name : "GCS"} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of the subject in view` : "partly obscured"} · ${Math.floor(away / 60)}:${String(away % 60).padStart(2, "0")} into the search`,
+      img: det.snap,
+      actions: [
+        { label: "That's her", kind: "yes", run: () => (run.confirmed = det.id) },
+        {
+          label: "Closer look",
+          kind: "",
+          run: () => {
+            // Send the aircraft round it. A better angle is the only thing
+            // that turns a figure under a tree into a face.
+            const r = W.robot(det.by);
+            if (r) {
+              r.circle = true;
+              W.sayCircling?.(r);
+            }
+            run.asked = null;
+            run.askAgain = W.t + 20;
+          },
+        },
+        {
+          label: "Not her",
+          kind: "no",
+          run: () => {
+            W.removeMark?.(det);
+            W.alert(null, "info", `scenario-ruled-out-${det.id}`, `${det.id} ruled out by the operator · search continues`, { x: det.x, y: det.y });
+            run.asked = null;
+          },
+        },
+      ],
+    });
+  }
+
   // Runs with the simulator. Watches what the detector makes of the child
   // and decides when the search is over.
   function tick() {
@@ -149,16 +190,21 @@
       W.alert(W.robot(det.by), "warn", "child-contact", `Possible contact in the search area (${Math.round(det.conf * 100)}%) · not confirmed`, { x: det.x, y: det.y });
     }
     run.best = Math.max(run.best, det.conf);
-    if (det.conf < FOUND) {
-      run.holding = null;
-      return;
-    }
-    run.holding = run.holding ?? W.t;
-    if (W.t - run.holding < HOLD) return;
 
-    // Confirmed. The aircraft that has the best look stays on them and the
-    // rest keep sweeping, because a single camera on a moving child is one
-    // tree away from losing them again.
+    // Worth putting in front of a person, not worth acting on. The ground
+    // station does not get to decide this: it has a partly obscured figure
+    // under a tree at sixty per cent, and the question of whether that is
+    // the child is the operator's. So it shows the picture and asks.
+    if (run.askAgain && W.t > run.askAgain) run.askAgain = null;
+    if (det.conf >= ASK && !run.asked && !run.askAgain && !GCS.ui?.confirmOpen?.()) {
+      run.asked = det.id;
+      ask(det);
+    }
+    if (!run.confirmed) return;
+
+    // Confirmed by a person. The aircraft that has the best look stays on
+    // them and the rest keep sweeping, because a single camera on a moving
+    // child is one tree away from losing them again.
     run.found = true;
     const by = W.robot(det.by);
     const hold = W.addArea({
@@ -372,14 +418,40 @@
       const q = at(route, run.s);
       place(child, q, Math.atan2(q.ux, q.uy));
       const gone = Math.hypot(child.x - PREMISES.x, child.y - PREMISES.y);
-      if (gone > PREMISES.r)
-        say(
-          "left",
-          "warn",
-          `Child has left ${PREMISES.name}, walking ${compass(head)} on ${run.leg.name}`,
-          { x: child.x, y: child.y },
-          inView(run.child),
-        );
+      if (gone > PREMISES.r) {
+        const seen = inView(run.child);
+        say("left", "warn", `Child has left ${PREMISES.name}, walking ${compass(head)} on ${run.leg.name}`, { x: child.x, y: child.y }, seen);
+        // The hand-off. The aircraft is over the grounds and she is walking
+        // away from them, and whether anything follows her is a decision
+        // with a person's name on it, not a threshold.
+        if (seen && !run.askedFollow && !GCS.ui?.confirmOpen?.()) {
+          run.askedFollow = true;
+          GCS.app?.snapshot?.(seen);
+          GCS.ui?.askConfirm?.({
+            title: "Child leaving the grounds",
+            sub: `${Math.round(gone)} m out, walking ${compass(head)} on ${run.leg.name}. Overwatch is on the grounds, not on her.`,
+            img: seen.snap,
+            actions: [
+              {
+                label: "Follow her",
+                kind: "yes",
+                run: () => {
+                  const r = W.robots.find((x) => x.area === run.areas[0]) ?? W.robots.find((x) => x.kind === "mu" && x.alt > 1);
+                  if (!r) return;
+                  if (r.area) W.unassign(r);
+                  const a = W.addArea({ kind: "follow", geom: { type: "object", ref: seen.id }, robots: [r], name: "Following the child" });
+                  a.alt = 34;
+                  run.areas.push(a.id);
+                  run.following = a.id;
+                  GCS.app?.selectArea?.(a.id, { fly: true });
+                  toast(`${r.name} following. The grounds are no longer watched.`, "warn");
+                },
+              },
+              { label: "Stay on the grounds", kind: "no", run: () => toast("Overwatch held on the grounds.", "ok") },
+            ],
+          });
+        }
+      }
       if (run.s >= route.L - 27) {
         run.phase = "meeting";
         run.metAt = null;

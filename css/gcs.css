@@ -646,6 +646,64 @@ body[data-mode="remote"] #roster {
   opacity: 0.6;
 }
 
+/* Asking the operator to confirm something the detector is unsure of.
+   Sits where it cannot be missed and does not go away on its own: the
+   point of it is that a person decides. */
+#confirm {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 56px;
+  width: 340px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--accent, #4cc3ff);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  z-index: 40;
+}
+#confirm .cf-title {
+  font: 600 13px/1.3 inherit;
+  margin-bottom: 2px;
+}
+#confirm .cf-sub {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: 8px;
+}
+#confirm img {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  background: #0b1418;
+  margin-bottom: 10px;
+}
+#confirm .cf-row {
+  display: flex;
+  gap: 6px;
+}
+#confirm button {
+  flex: 1;
+  padding: 7px 6px;
+  font: 600 12px inherit;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+#confirm button:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+#confirm button.yes {
+  border-color: #5bd6b0;
+  color: #5bd6b0;
+}
+#confirm button.no {
+  border-color: #ff8f8f;
+  color: #ff8f8f;
+}
+
 /* Alerts */
 #alerts {
   position: absolute;

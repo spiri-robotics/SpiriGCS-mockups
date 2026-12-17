@@ -383,8 +383,11 @@
   // wider than the waist, a torso narrower front to back than across, and two
   // legs. A plain cylinder at this size is a post. X is forward, as with the
   // cars, so the group turns to the walker's heading in sync().
-  function person(clothes) {
+  // A child is about three quarters the height of the adults, which is also
+  // most of why they are harder to find from the air.
+  function person(clothes, small) {
     const g = new T.Group();
+    if (small) g.scale.setScalar(0.72);
     const cloth = hotLambert(new T.Color(clothes[0] / 255, clothes[1] / 255, clothes[2] / 255));
     const legGeo = new T.CylinderGeometry(0.1, 0.085, 0.85, 6);
     legGeo.rotateX(Math.PI / 2);
@@ -406,7 +409,22 @@
     scene.add(g);
     return g;
   }
-  const people = W.people.map((p) => [p, person(p.clothes)]);
+  // Built as they are needed rather than once at the start: a scenario adds
+  // people to the world after this scene exists, and anyone the list missed
+  // was invisible in every camera view. A ring drawn round somebody who
+  // isn't there is worse than no ring.
+  const people = new Map();
+  function syncPeople() {
+    for (const q of W.people) {
+      if (!people.has(q.id)) people.set(q.id, person(q.clothes, q.child));
+    }
+    for (const [id, g] of people) {
+      if (!W.people.some((q) => q.id === id)) {
+        scene.remove(g);
+        people.delete(id);
+      }
+    }
+  }
   const tak = W.tak.map((p) => [p, person([60, 80, 60])]);
 
   const cars = W.cars.map((c) => {
@@ -507,7 +525,14 @@
   });
 
   function sync() {
-    for (const [p, g] of [...people, ...tak]) {
+    syncPeople();
+    for (const [id, g] of people) {
+      const p = W.people.find((q) => q.id === id);
+      if (!p) continue;
+      g.position.set(p.x, p.y, W.groundZ(p.x, p.y));
+      g.rotation.z = Math.PI / 2 - p.hdg;
+    }
+    for (const [p, g] of tak) {
       g.position.set(p.x, p.y, W.groundZ(p.x, p.y));
       g.rotation.z = Math.PI / 2 - p.hdg;
     }

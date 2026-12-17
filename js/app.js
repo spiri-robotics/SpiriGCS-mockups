@@ -976,6 +976,7 @@
 
   GCS.app = {
     toast,
+    snapshot,
     defaultRobot,
     select,
     selectArea,
