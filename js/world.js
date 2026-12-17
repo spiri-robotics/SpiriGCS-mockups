@@ -559,7 +559,96 @@
   }
   // A person on foot: along their street if they have one, otherwise the old
   // drift on the spot.
+  // Inside a polygon, for the roaming walker below.
+  function inPts(pts, x, y) {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i];
+      const [xj, yj] = pts[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  }
+  // The nearest point of a polygon's outline, for crossing to it.
+  function nearestOnPts(pts, x, y) {
+    let best = null;
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, ay] = pts[i];
+      const [bx, by] = pts[(i + 1) % pts.length];
+      const dx = bx - ax;
+      const dy = by - ay;
+      const t = clamp(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+      const qx = ax + dx * t;
+      const qy = ay + dy * t;
+      const d = Math.hypot(qx - x, qy - y);
+      if (!best || d < best.d) best = { x: qx, y: qy, d };
+    }
+    return best;
+  }
+
+  // Wanders a park and now and then crosses the road to the next one.
+  // Deliberately not a route: the point of her is that she does not go
+  // anywhere you could have predicted, and that where you last saw her is
+  // not where she is. She walks to a spot, picks another, and every few
+  // minutes the spot is in the other park, which means crossing the road.
+  //
+  // The first version steered by a drifting heading and turned back at the
+  // railings, and spent forty minutes inside seventy-five metres, bouncing
+  // on the boundary between the two parks. Walking to somewhere is what
+  // makes it look like a child and covers the ground.
+  function roamGoal(p, pts, inset) {
+    const m = p.roam;
+    const xs = pts.map((q) => q[0]);
+    const ys = pts.map((q) => q[1]);
+    const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    for (let i = 0; i < 60; i++) {
+      m.seed = (m.seed * 1103515245 + 12345) & 0x7fffffff;
+      const u = (m.seed / 0x7fffffff) * (Math.max(...xs) - Math.min(...xs)) + Math.min(...xs);
+      m.seed = (m.seed * 1103515245 + 12345) & 0x7fffffff;
+      const v = (m.seed / 0x7fffffff) * (Math.max(...ys) - Math.min(...ys)) + Math.min(...ys);
+      // Pulled a little toward the middle so she is not forever on the edge.
+      const x = u + (cx - u) * inset;
+      const y = v + (cy - v) * inset;
+      if (inPts(pts, x, y)) return { x, y };
+    }
+    return { x: cx, y: cy };
+  }
+
+  function stepRoam(p, dt) {
+    const m = p.roam;
+    m.seed = m.seed ?? 20261216;
+    const here = m.parks[m.at];
+    if (!m.goal) m.goal = roamGoal(p, here, 0.25);
+
+    const dx = m.goal.x - p.x;
+    const dy = m.goal.y - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    p.hdg = Math.atan2(dx, dy);
+    const pace = m.crossing ? m.pace * 1.5 : m.pace;
+    p.x += (dx / d) * pace * dt;
+    p.y += (dy / d) * pace * dt;
+
+    if (d > 4) return;
+    // Arrived. Either she is now in the other park, or it is time to go
+    // there, or she picks somewhere else in this one.
+    if (m.crossing) {
+      m.at = 1 - m.at;
+      m.crossing = false;
+      m.next = W.t + 240 + (m.seed % 180);
+      m.goal = roamGoal(p, m.parks[m.at], 0.3);
+      return;
+    }
+    if (W.t > m.next) {
+      m.crossing = true;
+      m.goal = roamGoal(p, m.parks[1 - m.at], 0.35);
+      return;
+    }
+    m.goal = roamGoal(p, here, 0.2);
+  }
+
   function stepWalker(p, dt) {
+    if (p.roam) return stepRoam(p, dt);
     if (!p.walk) {
       p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
       p.x += Math.sin(p.hdg) * p.wander * dt;
@@ -664,6 +753,35 @@
   W.people.push({ id: "p1", x: 800, y: -60, hdg: 0, wander: 0.6, clothes: [180, 60, 50] });
   W.people.push({ id: "p2", x: -610, y: 190, hdg: 1, wander: 0.4, clothes: [60, 70, 160] });
   W.people.push({ id: "p3", x: 60, y: 150, hdg: 2, wander: 0.5, clothes: [200, 180, 60] });
+
+  // A child on the Commons, in the world from the start rather than put
+  // there by a scenario: she wanders one of the two big parks, and every
+  // few minutes crosses Cogswell Street to the other one. Somebody small
+  // and slow who does not stay where you last saw her is what a search is
+  // actually for, and the mockup should have one without anybody having to
+  // arrange it.
+  {
+    const park = (name) => GCS.citadel.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]) ?? null;
+    const a = park("Halifax North Common");
+    const b = park("Halifax Central Common");
+    if (a && b) {
+      const mid = (pts) => {
+        const xs = pts.map((q) => q[0]);
+        const ys = pts.map((q) => q[1]);
+        return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+      };
+      const home = mid(b);
+      W.people.push({
+        id: "child",
+        x: home.x,
+        y: home.y,
+        hdg: 1.1,
+        child: true,
+        clothes: [214, 69, 54],
+        roam: { parks: [b, a], at: 0, pace: 0.55, goal: null, crossing: false, next: 200, seed: 20261216 },
+      });
+    }
+  }
 
   // They walk a street each rather than drifting on the spot: a follow task
   // has nothing to follow if nobody goes anywhere, and a camera never gets a

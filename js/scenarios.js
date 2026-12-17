@@ -135,7 +135,7 @@
     const poly = wood();
     const spot = hidingPlace(poly);
     const child = {
-      id: "child",
+      id: "lost-child",
       x: spot.x,
       y: spot.y,
       hdg: 2.2,
@@ -348,7 +348,7 @@
       toast("No street near the grounds to walk down: scenario not started.", "warn");
       return null;
     }
-    const child = { id: "child", x: PREMISES.x + 14, y: PREMISES.y - 10, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54] };
+    const child = { id: "walkaway-child", x: PREMISES.x + 14, y: PREMISES.y - 10, hdg: 0, wander: 0, child: true, clothes: [214, 69, 54] };
     // Waiting where the walk ends, which is where the story turns.
     const meet = at(leg.route, leg.route.L - 26);
     const adult = { id: "stranger", x: meet.x + 7, y: meet.y + 5, hdg: 0, wander: 0, clothes: [38, 38, 44] };
