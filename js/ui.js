@@ -443,7 +443,12 @@
       const c = cards.get(r.id);
       c.hidden = !hit(r);
       if (c.hidden) continue;
-      const st = GCS.map.statusOf(r);
+      const full = GCS.map.statusFull(r);
+      const st = full.level;
+      // The dot says how bad; hovering the name says what. Two different
+      // problems wearing the same dot is only workable if the card can tell
+      // you which one it is without reading the whole row.
+      c.querySelector(".name").title = full.why || r.name;
       c.classList.toggle("selected", s.selected === r.id);
       c.classList.toggle("grouped", s.group.has(r.id));
       c.dataset.status = st;

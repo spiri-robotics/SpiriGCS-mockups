@@ -1529,10 +1529,25 @@
   // on. Otherwise every robot ends up flagged for things long since over,
   // and the flag stops meaning "look at this one".
   function statusOf(r) {
+    return statusFull(r).level;
+  }
+  // The dot used to light for any link under 45 as well, which meant a weak
+  // link and a flat battery looked the same and the common one was lit most
+  // of the time: a drone passing behind a building dips under 45 for a few
+  // seconds every lap. A link now reaches the dot the way everything else
+  // does, through an alert, which holds and clears on its own thresholds
+  // (see W.alertRules). Battery stays a direct check because it is a hard
+  // limit rather than a thing that comes back by itself.
+  function statusFull(r) {
     const unacked = W.alerts.filter((a) => a.robot === r.id && !a.acked && W.alertActive(a));
-    if (unacked.some((a) => a.level === "crit") || r.battery < 15) return "crit";
-    if (unacked.some((a) => a.level === "warn") || r.battery < 25 || r.link < 45) return "warn";
-    return "ok";
+    const worst = (lvl) => unacked.find((a) => a.level === lvl);
+    if (r.battery < 15) return { level: "crit", why: `Battery critical (${Math.round(r.battery)}%)` };
+    const c = worst("crit");
+    if (c) return { level: "crit", why: c.text };
+    if (r.battery < 25) return { level: "warn", why: `Battery low (${Math.round(r.battery)}%)` };
+    const wn = worst("warn");
+    if (wn) return { level: "warn", why: wn.text };
+    return { level: "ok", why: "" };
   }
 
   function dot(ctx, x, y, r, color, outline = true) {
@@ -1560,5 +1575,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
+  GCS.map = { create, ll, xy, statusOf, statusFull, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, LAYERS, LABEL_LAYERS, BASES, outlineOf, outlines };
 })();
