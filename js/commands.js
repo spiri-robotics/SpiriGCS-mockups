@@ -645,11 +645,16 @@
     id: "remote.ir",
     group: "Remote",
     icon: "◐",
-    title: () => (S().ir ? "Switch to daylight camera" : "Switch to thermal camera"),
+    title: () => (!watched()?.thermal ? "Thermal camera · not fitted to this one" : S().ir ? "Switch to daylight camera" : "Switch to thermal camera"),
+    desc: () => (watched()?.thermal ? "" : `Fitted to ${W.robots.filter((r) => r.thermal).map((r) => r.name).join(" and ")}`),
     modes: ["remote"],
     keys: ["I"],
     pad: ["Left"],
+    // Says so rather than doing nothing: a key that works on one aircraft
+    // and is dead on the next reads as broken.
     run: () => {
+      const r = watched();
+      if (!r?.thermal) return `${r?.name ?? "This one"} has no thermal camera · ${W.robots.filter((x) => x.thermal).map((x) => x.name).join(" and ")} do`;
       S().ir = !S().ir;
     },
   });
@@ -661,7 +666,7 @@
     desc: "White hot, black hot, ironbow",
     modes: ["remote"],
     keys: ["Shift+I"],
-    when: (s) => s.ir,
+    when: (s) => s.ir && !!watched()?.thermal,
     run: () => {
       const order = Object.keys(GCS.fpv.IR_PALETTES);
       S().irPalette = order[(order.indexOf(S().irPalette) + 1) % order.length];

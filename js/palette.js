@@ -85,7 +85,7 @@
 
   function robotDesc(r) {
     if (r.kind === "ptz") return `PTZ camera · ${r.mode} · ${r.task}`;
-    return `${r.role ? r.role : r.mode} · ${Math.round(r.battery)}% · ${r.task}`;
+    return `${r.role ? r.role : r.mode} · ${Math.round(r.battery)}%${r.thermal ? " · thermal camera" : ""} · ${r.task}`;
   }
 
   function robotItem(r, run) {
@@ -264,7 +264,9 @@
       // on mains and never lands, so it wins on battery and on being up
       // already, and it cannot go anywhere: offering two of them as the
       // staffing for a task is not what anyone means by suggested.
-      const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - (to ? Math.hypot(r.x - to.x, r.y - to.y) / 20 : 0);
+      // For a search, an aircraft with a thermal camera is worth fetching
+      // off the pad: it is the one that finds people under trees.
+      const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - (to ? Math.hypot(r.x - to.x, r.y - to.y) / 20 : 0) + (cmd.canSearch && r.thermal ? 35 : 0);
       const suggested = [...usable]
         .sort((a, b) => (a.kind === "ptz") - (b.kind === "ptz") || score(b) - score(a))
         .slice(0, what === "robots" ? 2 : 1);
@@ -272,6 +274,7 @@
         [
           r.kind === "ptz" ? "on mains" : `${Math.round(r.battery)}%`,
           r.kind === "ptz" ? "fixed mast" : r.alt > 0.2 ? "flying" : "on the pad",
+          r.thermal ? "thermal camera" : null,
           to ? `${Math.round(Math.hypot(r.x - to.x, r.y - to.y))} m away` : null,
         ]
           .filter(Boolean)

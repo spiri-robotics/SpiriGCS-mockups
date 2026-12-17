@@ -408,7 +408,9 @@
   const SNAP = 96;
   function snapshot(d, view = {}) {
     const r = W.robot(d.by);
-    const p = d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === (d.person ?? d.animal));
+    // (view.at aims at a point instead: the same frame with or without the
+    // subject in it, which is how the photo gets checked against the claim.)
+    const p = view.at ?? (d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === (d.person ?? d.animal)));
     if (!r || !p) return;
     const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
     const midZ = W.groundZ(p.x, p.y) + 0.9;
@@ -423,7 +425,8 @@
     r.zoom = clamp(Math.tan(GCS.fpv.HFOV / 2) / Math.tan(fov / 2), 1, 400);
     thumbRenderer.setPixelRatio(dpr());
     thumbRenderer.setSize(SNAP, SNAP, false);
-    GCS.fpv.renderView(thumbRenderer, r, SNAP, SNAP, view);
+    // A thermal aircraft sends the picture it found them with.
+    GCS.fpv.renderView(thumbRenderer, r, SNAP, SNAP, r.thermal && d.thermal ? { ir: true, palette: state.irPalette, ...view } : view);
     Object.assign(r, saved);
     const c = document.createElement("canvas");
     c.width = c.height = SNAP * dpr();
@@ -431,26 +434,38 @@
     ctx.drawImage(thumbRenderer.domElement, 0, 0, c.width, c.height);
     // Something in the way (trees, a building, the hill) gives a flat square
     // of one colour that reads as a broken picture. Say so instead.
-    if (isFlat(ctx, c.width)) drawNoView(ctx, c.width, !!d.car);
+    d.snapBlank = isFlat(ctx, c.width);
+    if (d.snapBlank) drawNoView(ctx, c.width, !!d.car);
     d.snap = c.toDataURL("image/jpeg", 0.85);
     d.snapImg = new Image();
     d.snapImg.src = d.snap;
   }
-  // Nearly one colour: the spread of brightness over a coarse grid is tiny.
+  // Nothing in the frame: next to no pixels that differ from the frame's
+  // own average colour.
+  //
+  // This used to go by the spread of brightness over a coarse grid, and it
+  // threw away good pictures. A child seen from nearly overhead is a small
+  // shape about as bright as the grass around them, different in colour
+  // and not in brightness, so a perfectly clear view was called blank and
+  // the operator was asked "is this her?" over the grey stand-in. Colour,
+  // every pixel, and a count rather than an average.
   function isFlat(ctx, size) {
     const px = ctx.getImageData(0, 0, size, size).data;
-    const step = Math.max(1, Math.floor(size / 24));
-    let n = 0, sum = 0, sq = 0;
-    for (let y = 0; y < size; y += step) {
-      for (let x = 0; x < size; x += step) {
-        const i = (y * size + x) * 4;
-        const l = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
-        n++;
-        sum += l;
-        sq += l * l;
-      }
+    let r = 0, g = 0, b = 0;
+    const n = px.length / 4;
+    for (let i = 0; i < px.length; i += 4) {
+      r += px[i];
+      g += px[i + 1];
+      b += px[i + 2];
     }
-    return Math.sqrt(Math.max(0, sq / n - (sum / n) ** 2)) < 6;
+    r /= n;
+    g /= n;
+    b /= n;
+    let odd = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (Math.abs(px[i] - r) + Math.abs(px[i + 1] - g) + Math.abs(px[i + 2] - b) > 60) odd++;
+    }
+    return odd < n * 0.002;
   }
   // A stand-in that can't be mistaken for camera video: a grey outline of
   // what was detected, a dashed frame and a caption.
@@ -495,14 +510,23 @@
   const asked = new Map(); // detection id -> when we last asked
 
   function askAbout(det, area) {
-    asked.set(det.id, Infinity);
+    // The question is "is this them?", and it is only a question with a
+    // picture of them in it. Asked over a blank frame it is a guess the
+    // operator is being invited to make for the machine. So no picture, no
+    // question: look again shortly, from wherever the aircraft has got to.
     snapshot(det);
+    if (det.snapBlank) return void asked.set(det.id, W.t + 0.5);
+    asked.set(det.id, Infinity);
     const by = W.robot(det.by);
+    // Found by heat and not yet made out: say that, rather than "looks
+    // like" about something the camera cannot describe.
+    const unknown = det.thermal && det.looks?.child == null && det.looks?.animal == null;
+    const want = area.looking && area.looking !== "anyone" ? `Looking for ${area.looking === "child" ? "a child" : "an adult"} · ` : "";
     GCS.ui.askConfirm({
-      title: `Possible match · ${Math.round(det.conf * 100)}%`,
+      title: `${unknown ? "Heat source" : "Possible match"} · ${Math.round(det.conf * 100)}%`,
       sub: [
-        area.looking && area.looking !== "anyone" ? `Looking for ${area.looking === "child" ? "a child" : "an adult"} · this one looks like ${W.describeLooks(det)}` : `This one looks like ${W.describeLooks(det)}`,
-        `${by ? by.name : "GCS"} · ${area.name} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of them in view` : "partly obscured"}`,
+        unknown ? `${want}part of something warm, not enough in view to say what` : `${want}${want ? "this" : "This"} one looks like ${W.describeLooks(det)}`,
+        `${by ? by.name : "GCS"}${det.thermal ? " · thermal camera" : ""} · ${area.name} · ${det.sight != null ? `${Math.round(det.sight * 100)}% of them in view` : "partly obscured"}`,
       ].join("\n"),
       img: det.snap,
       actions: [
@@ -997,7 +1021,11 @@
       r.thumb.getContext("2d").drawImage(thumbRenderer.domElement, 0, 0, r.thumb.width, r.thumb.height);
     }
 
-    document.body.classList.toggle("ir", state.mode === "remote" && state.ir);
+    // Thermal is a camera some aircraft carry, not a filter on any picture:
+    // step from one that has it to one that does not and you are back in
+    // daylight, with the setting kept for when you step back.
+    const irNow = state.mode === "remote" && state.ir && !!W.robot(state.possessed)?.thermal;
+    document.body.classList.toggle("ir", irNow);
 
     if (state.mode === "overview") {
       const { ctx } = main.update(state, dt);
@@ -1022,14 +1050,14 @@
     } else {
       const r = W.robot(state.possessed);
       const { w, h } = sized(fpvRenderer);
-      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: state.ir, palette: state.irPalette });
+      GCS.fpv.renderView(fpvRenderer, r, w, h, { ir: irNow, palette: state.irPalette });
       const hud = fit($("hud"));
       hud.ctx.clearRect(0, 0, hud.w, hud.h);
       state.hopFlash = Math.max(0, state.hopFlash - dt);
       const linkNoise = r.kind === "mu" && r.link < 45 ? (45 - r.link) / 45 : 0;
       // The video as H.264 over a bad link would decode it (the HUD on top stays clean).
       GCS.codec.apply(hud.ctx, fpvRenderer.domElement, hud.w, hud.h, Math.min(1, Math.max(linkNoise, state.hopFlash * 4)), dt);
-      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: state.ir, palette: state.irPalette, precision: state.precision });
+      GCS.fpv.hud(hud.ctx, hud.w, hud.h, r, { ir: irNow, palette: state.irPalette, precision: state.precision });
       if (state.hopFlash > 0) {
         hud.ctx.fillStyle = `rgba(0,0,0,${state.hopFlash * 2})`;
         hud.ctx.fillRect(0, 0, hud.w, hud.h);

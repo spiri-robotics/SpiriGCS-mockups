@@ -221,6 +221,10 @@
     if (!TG.has(k)) TG.set(k, []);
     TG.get(k).push(t);
   }
+  // The highest leaf and the highest thing of any kind: a line of sight
+  // above these has nothing left to hit and need not be walked.
+  W.treeTop = Math.max(0, ...W.trees.map((t) => t.z + t.h * 0.62 + t.r * 1.2));
+  W.coverTop = Math.max(W.treeTop, ...W.buildings.map((b) => b.base + b.h));
   const inCanopy = (x, y, z) => {
     const ci = Math.floor(x / TCELL);
     const cj = Math.floor(y / TCELL);
@@ -266,6 +270,79 @@
     // is a tree. The fall-off is steep rather than linear for that reason.
     return clamp(1 - (leaf / n) * 3.2, 0, 1);
   };
+
+  // How much of somebody a camera at a can actually see, 0 to 1.
+  //
+  // Detection used to go by sightQuality above: one line to the middle of
+  // the subject, graded by how much leaf it passed through. The picture on
+  // the screen is drawn from the same trees as solid shapes, so the two
+  // disagreed all the time: the detector said "67% in view" down a line
+  // that went through the edge of a canopy, and the photo it sent with the
+  // question was the top of a tree. A detection that cannot show what it
+  // detected is not one.
+  //
+  // So this asks the picture's question instead. Nine points over the body
+  // (feet, middle, head; left, centre, right), a line to each, and a tree
+  // or a roof on the line blocks it, the way it does on screen. What comes
+  // back is the share of them the camera has a clear line to, and whatever
+  // that says is in view is in the photo.
+  //
+  // Two answers, because there are two kinds of camera. `clear` is lines
+  // with nothing on them: what a daylight camera can use. `warm` adds the
+  // lines that only clip the thin edge of a crown, where a daylight camera
+  // gets dapple and a thermal one gets a warm patch showing between cold
+  // leaves. The thermal picture draws foliage the same way, thin enough to
+  // glow through, so its photo shows what it says it found too.
+  const THIN_LEAF = 2.5; // metres of crown a warm body still shows through
+  W.bodyView = function (ax, ay, az, p, kind) {
+    const gz = W.groundZ(p.x, p.y);
+    const tall = kind === "Vehicle" ? 1.5 : kind === "Animal" ? 0.55 : p.child ? 1.24 : 1.72;
+    const half = kind === "Vehicle" ? 1.4 : kind === "Animal" ? 0.3 : 0.18;
+    // Across the line of sight, so the three columns are the body's width
+    // as the camera sees it.
+    const d = Math.hypot(p.x - ax, p.y - ay) || 1;
+    const sx = (-(p.y - ay) / d) * half;
+    const sy = ((p.x - ax) / d) * half;
+    let clear = 0;
+    let warm = 0;
+    // A car is a box: three lines across its roof say as much as nine.
+    const ups = kind === "Vehicle" ? [0.9] : [0.15, 0.5, 0.9];
+    for (const side of [-1, 0, 1]) {
+      for (const up of ups) {
+        const leaf = leafOnLine(ax, ay, az, p.x + sx * side, p.y + sy * side, gz + tall * up);
+        if (leaf === 0) clear++;
+        if (leaf <= THIN_LEAF) warm++;
+      }
+    }
+    const n = ups.length * 3;
+    return { clear: clear / n, warm: warm / n };
+  };
+  // Metres of tree crown on the line, or Infinity for a roof. Gives up
+  // once it is past what anything could see through.
+  function leafOnLine(ax, ay, az, bx, by, bz) {
+    const len = Math.hypot(bx - ax, by - ay, bz - az);
+    const STEP = 0.6;
+    let leaf = 0;
+    // From the subject outward: what hides somebody is nearly always the
+    // tree they are standing under, so the blocked lines stop early. Fine
+    // steps while there could be leaves, long ones once the line is above
+    // the trees and only a building could be in the way.
+    for (let d = 1; d < len - 2; ) {
+      const f = 1 - d / len;
+      const x = ax + (bx - ax) * f;
+      const y = ay + (by - ay) * f;
+      const z = az + (bz - az) * f;
+      if (z > W.coverTop) break; // above every roof and tree from here up
+      if (W.roofZ(x, y) > z) return Infinity;
+      if (z > W.treeTop) {
+        d += 2.4;
+        continue;
+      }
+      if (inCanopy(x, y, z) && (leaf += STEP) > THIN_LEAF) return leaf;
+      d += STEP;
+    }
+    return leaf;
+  }
 
   // Where a robot is in the world. Its ground follows the terrain smoothly
   // (r.gz), as a drone holding height above ground would, not stepping up
@@ -409,8 +486,11 @@
   ptz("cam-common", { task: "Pole camera · the Common", x: -520, y: 160, alt: 8, hdg: Math.PI * 1.1 });
 
   // Spares on the pad, charged, for new tasks.
-  robot("mu-7", { mode: "LANDED", task: "Landed · spare", x: W.home.x - 8, y: W.home.y - 6, alt: 0, battery: 100, gimbal: -10 });
-  robot("mu-8", { mode: "LANDED", task: "Landed · spare", x: W.home.x + 2, y: W.home.y - 10, alt: 0, battery: 96, gimbal: -10 });
+  // Two of the fleet carry a thermal camera beside the daylight one. Not
+  // all of them: it is a dearer, heavier payload, and which aircraft you
+  // send is then a decision the operator makes when crewing a search.
+  robot("mu-7", { mode: "LANDED", task: "Landed · spare", x: W.home.x - 8, y: W.home.y - 6, alt: 0, battery: 100, gimbal: -10, thermal: true });
+  robot("mu-8", { mode: "LANDED", task: "Landed · spare", x: W.home.x + 2, y: W.home.y - 10, alt: 0, battery: 96, gimbal: -10, thermal: true });
 
   W.robot = (id) => W.robots.find((r) => r.id === id) ?? null;
   W.mobile = (r) => r.kind !== "ptz";
@@ -1077,7 +1157,8 @@
     if (d?.looks?.child != null) bits.push(d.looks.child ? "a child" : "an adult");
     const col = W.clothesName(d?.looks?.clothes);
     if (col) bits.push(`in ${col}`);
-    return bits.length ? bits.join(" ") : "height and colour not clear yet";
+    if (bits.length) return bits.join(" ");
+    return d?.thermal ? "something warm, not enough in view to say what" : "height and colour not clear yet";
   };
 
   W.assign = function (r, a) {
@@ -2086,14 +2167,30 @@
     // to it, past the buildings and trees (it used to go by distance alone,
     // and "detected" people on the far side of a building).
     const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
-    const q = W.sightQuality(r.x, r.y, camZ, p.x, p.y, W.groundZ(p.x, p.y) + (kind === "Person" ? 0.9 : 0.7));
+    const view = W.bodyView(r.x, r.y, camZ, p, kind);
     // Too little of them in view to call it anything. Below this the sim
     // reports nothing rather than guessing, which is the honest version of
     // what a detector does and the reason a search over woodland takes
     // several passes.
-    if (q < 0.3) return;
+    //
+    // A thermal camera needs far less. A third of a figure in dappled
+    // shade is not much to go on by eye; one warm patch between cold
+    // leaves is hard to miss. So an aircraft that has one reports on a
+    // glimpse, and is surer that something is there.
+    const byDay = view.clear >= 0.3;
+    const byHeat = !!r.thermal && view.warm >= 0.1;
+    if (!byDay && !byHeat) return;
+    // Found by heat alone: the daylight camera on the same aircraft has
+    // nothing to add yet.
+    const th = !byDay;
+    const q = th ? view.warm : view.clear;
     // What the detector would make of that much of a subject.
-    const want = clamp((0.71 + R() * 0.25) * (0.5 + 0.5 * q), 0.3, 0.96);
+    const want = clamp((0.71 + R() * 0.25) * Math.max(byDay ? 0.5 + 0.5 * view.clear : 0, byHeat ? 0.78 + 0.22 * view.warm : 0), 0.3, 0.96);
+    // And what it can say about them, which goes the other way. Thermal has
+    // a fraction of the pixels and no colour: it never knows what they are
+    // wearing, and it tells a child from an adult from a dog by size alone,
+    // which takes most of the figure. Thermal finds; daylight identifies.
+    const can = th ? { child: 0.75, animal: 0.75, clothes: 2 } : { child: 0.45, animal: 0.5, clothes: 0.6 };
     let det = detOf.get(p.id);
     if (!det && W.t - (dismissed.get(p.id) ?? -1e9) < 60) return;
     if (!det) {
@@ -2109,7 +2206,7 @@
         // better one; below that it reports nothing rather than guessing,
         // because a ground station that says "adult" about a child it half
         // saw is worse than one that says it cannot tell.
-        looks: { child: q > 0.45 && !p.dog ? !!p.child : null, animal: q > 0.5 ? !!p.dog : null, clothes: q > 0.6 && !p.dog ? p.clothes : null },
+        looks: { child: q > can.child && !p.dog ? !!p.child : null, animal: q > can.animal ? !!p.dog : null, clothes: q > can.clothes && !p.dog ? p.clothes : null },
         // How far out the fix is. A clear look puts it within a metre; a
         // figure half behind a tree is a guess, and the mark on the map
         // should sit where the guess is rather than pretending otherwise.
@@ -2149,9 +2246,10 @@
     det.sight = q;
     // A better look settles what an earlier one could not.
     det.looks = det.looks ?? { child: null, clothes: null };
-    if (q > 0.5 && det.looks.animal == null) det.looks.animal = !!p.dog;
-    if (q > 0.45 && det.looks.child == null && !p.dog) det.looks.child = !!p.child;
-    if (q > 0.6 && !det.looks.clothes && !p.dog) det.looks.clothes = p.clothes;
+    if (q > can.animal && det.looks.animal == null) det.looks.animal = !!p.dog;
+    if (q > can.child && det.looks.child == null && !p.dog) det.looks.child = !!p.child;
+    if (q > can.clothes && !det.looks.clothes && !p.dog) det.looks.clothes = p.clothes;
+    det.thermal = th;
     det.t = W.t;
     det.by = r.id;
   }

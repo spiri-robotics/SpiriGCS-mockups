@@ -317,7 +317,9 @@ One page, two modes, about a minute of scripted activity.
   thermal view is labelled with its palette, "THERMAL · WHITE HOT" (it
   was taken for a black-and-white picture, and at the time it was one:
   it is now painted from how warm each surface is, `HEAT` in `js/fpv.js`,
-  with white hot, black hot and ironbow on Shift+I); a fixed camera's MAST gauge is now "HEIGHT ·
+  with white hot, black hot and ironbow on Shift+I; only `sim/mu-7` and
+  `sim/mu-8` carry it, `thermal: true` in `js/world.js`, and theirs finds
+  people on a glimpse the daylight camera cannot use, `W.bodyView`); a fixed camera's MAST gauge is now "HEIGHT ·
   FIXED MAST" (it read as a control beside ZOOM); and a click outside the Layers box closes it; beyond the edge of the
   map data is black, not more land-coloured ground.
 - **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*

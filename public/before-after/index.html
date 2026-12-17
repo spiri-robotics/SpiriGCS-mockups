@@ -334,6 +334,22 @@
 </section>
 
 <section>
+  <h2>A detection has to be able to show what it detected</h2>
+  <div class="pair">
+    <figure><figcaption>Before: photos sent with "possible match", and what was claimed</figcaption><img src="img/sight_old.png" alt="Four detection photos that are nothing but tree canopy, each captioned with the share of the person the detector reported in view: 63, 58, 48 and 69 percent."></figure>
+    <figure><figcaption>Before: the stand-in sent (top) when the camera had this (bottom)</figcaption><img src="img/blank_old.png" alt="Top row: four grey No clear view stand-in cards. Bottom row: the camera's actual view each time, a person plainly visible on open ground."></figure>
+  </div>
+  <p class="why">Two separate faults, and between them the question "is this her?" arrived with either a picture of a tree or a grey card. <strong>The detector and the camera disagreed about trees.</strong> Detection drew one line to the middle of a person and graded it by how much leaf it passed through, so a line through the edge of a crown scored "63% in view". The photo is drawn from the same trees as solid shapes, and from there the person was not in it. Detection now asks the picture's question: nine points over the body, a line to each, a tree or roof on the line blocks it. What it says is in view is in the photo.</p>
+  <p class="why"><strong>The test for an empty photo threw away good ones.</strong> It went by the spread of brightness over a coarse grid. A child seen from nearly overhead is a small shape about as bright as the grass, different in colour and not in brightness, so a perfectly clear view was called blank and replaced with the stand-in. It goes by colour, on every pixel, now. And <strong>a search no longer asks over a blank frame at all</strong>: no picture, no question, and it looks again half a second later from wherever the aircraft has got to.</p>
+  <p class="why">Checked by rendering the same frame with the child in it and with the child moved away, at 400 camera positions over the wooded parks. Before, 383 counted as seen and the child was in 307 of the photos, so one in five claims had nothing to show. Now 289 count as seen and the child is in all 289. It errs the other way in 20 of the 111 it calls hidden, where a sliver is visible and it says nothing, which is the side to be wrong on. The likely price is that a search under trees takes more passes, because the lucky half-views are gone; that part is not measured.</p>
+</section>
+
+<section>
+  <h2>Somebody to find under the trees</h2>
+  <p class="why">A child and a dog now live in the sim, wandering Camp Hill Cemetery and the Public Gardens, the two wooded parks, and crossing the road between them a few times an hour. They were first put on the Commons, which is open grass and proves nothing about searching. A survey told to look for a child there has someone to find and a dog to pass over, without launching a scenario. <strong>The lost-child scenario uses the same child</strong> rather than adding a second one, searching whichever park she is in at the time, and leaves her there when it is cleared.</p>
+</section>
+
+<section>
   <h2>The thermal camera shows heat</h2>
   <div class="pair">
     <figure><figcaption>Before</figcaption><img src="img/thermal_old.png" alt="The old infrared view over the park and downtown: a grey copy of the daylight picture with black roads and roofs, shadows on the buildings and grid lines on the ground."></figure>
@@ -345,7 +361,14 @@
   </div>
   <p class="why">The infrared view was the daylight picture with the colour taken out and the people and cars painted white. That gets a person on grass about right and everything else wrong: asphalt and dark roofs came out black because they are dark to the eye, when in the sun they are among the warmest things in a town, and the shade side of a building stayed dark because the light was coming from the other side. <strong>Every surface now carries how warm it looks, and the thermal view is painted from that</strong>: water and tree canopy cold, grass cool, pavement and roofs warm, engines and bodies hot, the sky colder than all of it. Shadows are gone, the ground grid is gone, and car paint is gone, since a red car and a white one are the same temperature.</p>
   <p class="why">There are three palettes, <strong>white hot, black hot and ironbow</strong>, on Shift+I and in the command palette while the thermal camera is on, and the label on the picture names the one showing. It matters more than it sounds: in black hot the warm things are the dark ones, and nothing else on screen tells you which way round you are. The values are appearances chosen to look right for a sunny day, not temperatures.</p>
-  <div class="q"><b>Open:</b> the aircraft's own detection does not get any better for having a thermal camera, and it could: a warm body under a cold canopy is exactly the case the daylight camera is poor at. Also open is whether the real payload has a thermal sensor at all, and if so which palettes it offers, because this should match it.</div>
+  <p class="why"><strong>Two aircraft carry it, sim/mu-7 and sim/mu-8, and the rest do not.</strong> On the others the key says "no thermal camera · sim/mu-7 and sim/mu-8 do" instead of doing nothing, the camera label reads EO+IR on the two that have it, and stepping from one of them to an aircraft without it puts you back in daylight. When you crew a search the list says which aircraft have a thermal camera and the suggestion prefers them, pad or not, so which sensor goes out is a decision the operator makes rather than a property of the fleet.</p>
+  <div class="pair">
+    <figure><figcaption>The same frame from a thermal aircraft: daylight, then thermal</figcaption><img src="img/thermal_glimpse.png" alt="Two frames of the same spot: in daylight a small piece of a figure at the edge of a dark tree crown; in thermal the same piece bright white against dark grey."></figure>
+    <figure><figcaption><b>Now</b>: the card a thermal find raises</figcaption><img src="img/thermal_card.png" alt="A confirmation card titled Heat source 64 percent, saying part of something warm, not enough in view to say what, from sim/mu-7's thermal camera, with a thermal photo and Yes, Closer look and No buttons."></figure>
+  </div>
+  <p class="why"><strong>It finds people the daylight camera flies over.</strong> A daylight detection needs a third of the figure in clear view. A thermal one needs a glimpse: one warm patch between cold leaves, including through the thin edge of a crown, which the thermal picture draws as leaf you can see a glow through. It is surer that something is there and much worse at saying what: no clothing colour ever, and child, adult or animal by size alone, which takes most of the figure. So the card it raises says "Heat source" and "not enough in view to say what", and Closer look is the usual answer. The daylight camera on the same aircraft takes over as soon as it has a view of its own.</p>
+  <p class="why">How much it helps, measured over 400 camera positions above the two wooded parks at search height: the daylight camera had the child in 289, thermal added 18, and 93 were hidden from both. That is 16% of the hidden ones recovered, not a different search. Staged directly, with the child under a crown and an aircraft parked overhead for eight seconds, sim/mu-1 reported nothing and sim/mu-7 raised the card above.</p>
+  <div class="q"><b>Open:</b> whether the real payload has a thermal sensor, on which aircraft, and which palettes it offers, because this should match it. The 2.5 m of crown a warm body shows through is a number chosen to look plausible. A hot day would shrink the advantage and a cold night would grow it, and the sim has neither.</div>
 </section>
 
 <section>
@@ -371,7 +394,7 @@
   </ul>
 </section>
 
-<footer>Shot from the mockup at commit e6c49bd (before) and main at 97ecb98 (now), both in the simulator at the same point in its run.</footer>
+<footer>Shot from the mockup at commit e6c49bd (before) and main as it stood when each section was written (now), in the simulator. Last updated 17 December 2026.</footer>
 
 </div>
 </body>

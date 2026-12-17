@@ -421,8 +421,10 @@
   }
 
   // Trees: instanced canopies and trunks.
+  let leafMat;
   {
-    const leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lambert(0x3d6133, { flatShading: true, heat: 0.26 }), W.trees.length);
+    leafMat = lambert(0x3d6133, { flatShading: true, heat: 0.26 });
+    const leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), leafMat, W.trees.length);
     const trunkGeo = new T.CylinderGeometry(0.22, 0.3, 1, 6);
     trunkGeo.rotateX(Math.PI / 2);
     trunkGeo.translate(0, 0, 0.5);
@@ -684,6 +686,13 @@
       m.instanceColor = want ? m.userData.plain : m.userData.paint;
     }
     for (const o of thermHide) o.visible = !want;
+    // A crown is solid to the eye and not to a thermal camera: it is cold
+    // leaf with gaps in it, and on a sensor this coarse a warm body behind
+    // the thin part shows as a glow through it. The detection model counts
+    // the same thing (THIN_LEAF in js/world.js), which is what lets a
+    // thermal aircraft find someone the daylight one flies straight over.
+    leafMat.transparent = !!want;
+    leafMat.opacity = want ? 0.7 : 1;
     // Heat does not come from where the light is. An even glow so a
     // surface shows at its own warmth, and a little from the sun's side
     // because the faces it has been on are the warmer ones.
@@ -873,7 +882,7 @@
       const lk = m ? `MESH ${m.hops.length}H ${m.mbps.toFixed(1)} Mb/s` : "NO MESH ROUTE";
       text(ctx, lk, 20, bl - 18, { color: !m ? "#ff5d5d" : r.link < 45 ? "#ffb547" : HUD });
     }
-    text(ctx, `${o.ir ? "IR" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
+    text(ctx, `${o.ir ? "IR" : r.thermal ? "EO+IR" : "EO"}  ${r.mode}${o.precision ? "  PRECISION" : ""}`, 20, bl, { color: HUD_DIM });
     // Say which camera and which way round it is: in black-hot the warm
     // things are the dark ones, and nothing else on screen tells you.
     if (o.ir) {
