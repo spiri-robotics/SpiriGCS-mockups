@@ -1535,26 +1535,33 @@
       for (const s2 of a.seats) {
         if (s2.done) continue;
         const r = W.robot(s2.robot);
-        if (s2.idx >= s2.to - 1 && r && Math.hypot(r.x - a.lanes[s2.to - 1][0], r.y - a.lanes[s2.to - 1][1]) < 10) s2.done = true;
-      }
-      if (a.seats.length && a.seats.every((s2) => s2.done)) {
-        if (a.searching) {
-          // Covering the ground once and going home is right for a map and
-          // wrong for a search: not finding somebody on the first pass is
-          // the normal case, and the subject moves. It goes round again,
-          // and says which pass it is on.
-          a.pass = (a.pass ?? 1) + 1;
-          for (const s2 of a.seats) {
+        if (s2.idx >= s2.to - 1 && r && Math.hypot(r.x - a.lanes[s2.to - 1][0], r.y - a.lanes[s2.to - 1][1]) < 10) {
+          s2.done = true;
+          // Its block is flown and others are not. It used to sit at the
+          // end of its last lane, on station, until the slowest block
+          // finished and everybody was sent home together: a minute or
+          // more of hovering over nothing. On a map it goes home now. On a
+          // search it starts its own block again straight away: covering
+          // the ground once is right for a map and wrong for a search,
+          // where not finding somebody on the first pass is the normal case
+          // and the subject moves. The pass the task reports is the one
+          // every block has reached.
+          if (a.searching) {
             s2.done = false;
             s2.idx = s2.from;
+            s2.passes = (s2.passes ?? 0) + 1;
+            a.pass = 1 + Math.min(...a.seats.map((x) => x.passes ?? 0));
+            if (r.area === a.id && r.role === "station") station(r, a);
+          } else if (a.seats.some((x) => !x.done) && r.area === a.id && r.role === "station") {
+            setRole(r, a, "returning");
+            r.mode = "RTL";
+            r.task = `${a.id} · its block flown · returning to charge`;
           }
-          for (const r of onStation) station(r, a);
-          // Said on the task line, not as an alert: a long search would
-          // otherwise file one of these every few minutes.
-        } else {
-          a.done = true;
-          a.progress = 1;
         }
+      }
+      if (a.seats.length && a.seats.every((s2) => s2.done)) {
+        a.done = true;
+        a.progress = 1;
       }
     }
     if (a.paused) {
