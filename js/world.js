@@ -1705,8 +1705,11 @@
         kind,
         conf: want,
         by: r.id,
-        x: p.x + rand(-4, 4),
-        y: p.y + rand(-4, 4),
+        // How far out the fix is. A clear look puts it within a metre; a
+        // figure half behind a tree is a guess, and the mark on the map
+        // should sit where the guess is rather than pretending otherwise.
+        x: p.x + rand(-1, 1) * (1 + (1 - q) * 4),
+        y: p.y + rand(-1, 1) * (1 + (1 - q) * 4),
         t: W.t,
       };
       W.detections.push(det);
@@ -1720,8 +1723,11 @@
         al.snap = det.snap;
       }
     }
-    det.x += (p.x - det.x) * 0.1;
-    det.y += (p.y - det.y) * 0.1;
+    // A tracker holding somebody in clear view closes on where they
+    // actually are; one catching glimpses through branches does not.
+    const lock = 0.08 + 0.42 * q;
+    det.x += (p.x - det.x) * lock;
+    det.y += (p.y - det.y) * lock;
     // Confidence follows the view: a subject walking under trees is held
     // less and less certainly rather than vanishing at full confidence.
     det.conf += (want - det.conf) * 0.08;

@@ -224,15 +224,36 @@
       // this camera's own follow gets the ring the big view's task circle
       // gives it, in the task's colour, and nothing else does.
       if (c.ref && c.ref === self.track) {
+        // A detection is a fix, not the subject. While the camera is seeing
+        // them the two are the same place; the moment it loses them the mark
+        // stays where it last had them and the subject walks on, so the ring
+        // has to stop claiming to be on anybody. Solid means being seen now,
+        // broken and grey means this is where it last was, with the age.
+        const d = W.mark?.(c.ref) ?? null;
+        const age = d ? W.t - d.t : 0;
+        const cold = age > 2.5;
         const a = W.area(self.area);
+        g.setLineDash(cold ? [5, 4] : []);
         g.strokeStyle = "rgba(0,0,0,0.6)";
         g.lineWidth = 4;
         g.beginPath();
-        g.ellipse(p[0], p[1], 15, 9, 0, 0, Math.PI * 2);
+        g.ellipse(p[0], p[1], cold ? 15 + Math.min(22, age) : 15, cold ? 9 + Math.min(13, age * 0.6) : 9, 0, 0, Math.PI * 2);
         g.stroke();
-        g.strokeStyle = a && !a.covered ? GCS.colors.taskOpen : GCS.colors.taskCovered;
+        g.strokeStyle = cold ? "#9d9d8c" : a && !a.covered ? GCS.colors.taskOpen : GCS.colors.taskCovered;
         g.lineWidth = 2;
         g.stroke();
+        g.setLineDash([]);
+        if (cold) {
+          g.font = `600 11px ${MONO}`;
+          g.textAlign = "center";
+          g.lineWidth = 3;
+          g.strokeStyle = "rgba(0,0,0,0.75)";
+          const s2 = `last seen ${Math.round(age)} s ago`;
+          g.strokeText(s2, p[0], p[1] + 26 + Math.min(13, age * 0.6));
+          g.fillStyle = "#d8d8c8";
+          g.fillText(s2, p[0], p[1] + 26 + Math.min(13, age * 0.6));
+          g.textAlign = "start";
+        }
       }
       icon(g, [p[0], p[1] - 34], c);
     }
