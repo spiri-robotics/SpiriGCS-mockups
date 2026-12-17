@@ -193,14 +193,17 @@
             const robots = [...st.ask.chosen].map(W.robot);
             const hold = Math.min(st.ask.hold, robots.length);
             close();
-            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold }, searching: st.ask.searching ?? false });
+            C().execute(cmd, { ...args, robots, crew: { find: robots.length, hold: st.ask.searching ? hold : robots.length }, searching: st.ask.searching ?? false });
           },
         });
         // How many stay once the task has done what it was for. The rest go
         // back to the jobs they were taken off, which is the whole reason a
         // search can borrow the fleet without someone having to put it back
         // together afterwards.
-        if (n > 1 && cmd.crewSplit !== false) {
+        // Only where "found" means something: a search. On a watch or a
+        // mapping survey nothing ever fires it, and a line that promises
+        // what never happens is worse than no line.
+        if (n > 1 && cmd.canSearch && st.ask.searching) {
           const hold = Math.min(st.ask.hold, n);
           items.push({
             type: "action",

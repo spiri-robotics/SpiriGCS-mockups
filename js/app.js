@@ -407,7 +407,7 @@
   const SNAP = 96;
   function snapshot(d) {
     const r = W.robot(d.by);
-    const p = d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === d.person);
+    const p = d.car ? W.traffic.find((c) => c.id === d.car) : W.people.find((q) => q.id === (d.person ?? d.animal));
     if (!r || !p) return;
     const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9) + 0.25;
     const midZ = W.groundZ(p.x, p.y) + 0.9;
@@ -537,6 +537,8 @@
   }
 
   function confirmFound(det, area) {
+    // The card can sit open long enough for the detection to age out.
+    if (!W.mark(det.id)) return toast("That detection has gone: nothing to follow. The search continues.", "warn");
     const by = W.robot(det.by);
     const held = W.areas.find((a) => a.kind === "follow" && a.geom.ref === det.id);
     const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Confirmed · following" });

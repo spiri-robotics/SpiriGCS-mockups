@@ -435,6 +435,7 @@
     convoy: "SFGPEVA---", // friendly ground vehicle
     person: "SUGPU-----", // unknown, on the ground: a detected person
     vehicle: "SUGPEVC---", // unknown ground vehicle: a detected vehicle
+    animal: "SUGP------", // unknown, on the ground, no figure in it: a detected animal
   };
   let satWarned = false;
   const milCache = new Map();
@@ -958,7 +959,7 @@
         } else {
           // Unknown, on the ground: a person, or a vehicle. Faded once
           // it's stale. (It was a yellow diamond with a question mark.)
-          drawMil(ctx, milSymbol(d.kind === "Vehicle" ? GCS.MIL.vehicle : GCS.MIL.person, { faded: stale }), p.x, p.y);
+          drawMil(ctx, milSymbol(d.kind === "Vehicle" ? GCS.MIL.vehicle : d.kind === "Animal" ? GCS.MIL.animal : GCS.MIL.person, { faded: stale }), p.x, p.y);
         }
         if (!mini) {
           if (s.layers.detlabels || d.id === s.selectedMark) {

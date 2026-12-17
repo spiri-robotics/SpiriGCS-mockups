@@ -1159,6 +1159,7 @@
     if (a.kind === "survey") {
       a.lanes = lanes(geom.pts, 40);
       a.laneIdx = 0;
+      a.seats = null;
       a.progress = 0;
       a.done = false;
     }
@@ -1342,7 +1343,13 @@
   }
   const seatOf = (a, r) => a.seats?.find((s2) => s2.robot === r.id) ?? null;
   function takeSeat(a, r) {
-    const free = a.seats?.find((s2) => !s2.robot || !W.robot(s2.robot) || W.robot(s2.robot).area !== a.id);
+    // Free means unfinished and with nobody working it: an aircraft that has
+    // gone home to charge still belongs to the task but has left its block.
+    const working = (id) => {
+      const o = id && W.robot(id);
+      return !!o && o.area === a.id && ["station", "relief"].includes(o.role);
+    };
+    const free = a.seats?.find((s2) => !s2.done && !working(s2.robot));
     if (free) free.robot = r.id;
     return free;
   }
@@ -1395,7 +1402,8 @@
     r.reliefFrom = Math.hypot(target.x - r.x, target.y - r.y);
     r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true };
     // On the pad: it has to get up before it can go anywhere.
-    r.mode = r.alt < 0.2 ? "TAKEOFF" : "GUIDED";
+    r.launchTo = r.alt < 0.2;
+    r.mode = r.launchTo ? "TAKEOFF" : "GUIDED";
   }
 
   function stepArea(a) {
@@ -1446,8 +1454,23 @@
         if (s2.idx >= s2.to - 1 && r && Math.hypot(r.x - a.lanes[s2.to - 1][0], r.y - a.lanes[s2.to - 1][1]) < 10) s2.done = true;
       }
       if (a.seats.length && a.seats.every((s2) => s2.done)) {
-        a.done = true;
-        a.progress = 1;
+        if (a.searching) {
+          // Covering the ground once and going home is right for a map and
+          // wrong for a search: not finding somebody on the first pass is
+          // the normal case, and the subject moves. It goes round again,
+          // and says which pass it is on.
+          a.pass = (a.pass ?? 1) + 1;
+          for (const s2 of a.seats) {
+            s2.done = false;
+            s2.idx = s2.from;
+          }
+          for (const r of onStation) station(r, a);
+          // Said on the task line, not as an alert: a long search would
+          // otherwise file one of these every few minutes.
+        } else {
+          a.done = true;
+          a.progress = 1;
+        }
       }
     }
     if (a.paused) {
@@ -1507,16 +1530,24 @@
     // rest in reserve.
     const seats = seatCount;
     if (seats > 1) {
-      const out = drones.filter((r) => r.role === "station" || r.role === "relief").length;
-      if (out < seats) {
-        const idle = drones
-          .filter((r) => !["station", "relief"].includes(r.role) && r.battery > 35 && !r.controller)
-          .sort((p, q) => score(q) - score(p));
-        for (const r of idle.slice(0, seats - out)) dispatch(r, a, "relief");
+      // Every aircraft out on it is looked after, not only the first: one
+      // running low goes home and leaves its block where it got to, and
+      // whoever is fit takes up any block that nobody is working.
+      for (const r of onStation) {
+        if (r.battery < a.relieveAt) {
+          setRole(r, a, "returning");
+          r.mode = "RTL";
+        }
       }
-    }
-
-    if (!cur && !relief && drones.length) {
+      const out = drones.filter((r) => r.role === "station" || r.role === "relief");
+      const open = a.seats.filter((s2) => !s2.done && !out.some((r) => r.id === s2.robot)).length;
+      if (open > 0) {
+        const idle = drones
+          .filter((r) => ["ready", "charging"].includes(r.role) && r.battery > (r.alt > 0.2 ? 40 : 60) && !r.controller)
+          .sort((p, q) => score(q) - score(p));
+        for (const r of idle.slice(0, open)) dispatch(r, a, "relief");
+      }
+    } else if (!cur && !relief && drones.length) {
       // Nobody on it: the best robot available goes, even half-charged;
       // one already flying (and charged enough) before one on the pad.
       const any = drones.filter((r) => r.battery > 35).sort((p, q) => score(q) - score(p))[0];
@@ -1528,7 +1559,7 @@
         W.alert(a, "info", `relief-${cur.id}-${Math.floor(W.t)}`, `${next.name} relieving ${cur.name} (${Math.round(cur.battery)}%)`);
       }
     }
-    if (cur && cur.battery < 15) {
+    if (seats <= 1 && cur && cur.battery < 15) {
       setRole(cur, a, "returning");
       cur.mode = "RTL";
       W.alert(a, "warn", `gap-${Math.floor(W.t / 30)}`, `${cur.name} left with no relief: coverage gap`);
@@ -1547,6 +1578,7 @@
     // a search that quietly skipped eleven people is a search you would
     // want to know had skipped eleven people.
     if (a.passed) parts.push(`${a.passed} passed over`);
+    if (a.searching && (a.pass ?? 1) > 1) parts.push(`pass ${a.pass}`);
     a.covered = !!st || watchingCams.length > 0;
     a.status = parts.length ? parts.join(" · ") : "NOT COVERED";
     if (!a.covered && W.t - a.created > 15) W.alert(a, "warn", "uncovered", `${a.name} not covered`);
@@ -1910,7 +1942,8 @@
             // in the hover. A task that dispatched a drone off the pad used
             // to watch it climb to thirty metres and stop there, which is
             // most of why picking four aircraft got you one.
-            if (r.target) {
+            if (r.launchTo && r.target) {
+              r.launchTo = false;
               r.mode = "GUIDED";
             } else {
               r.mode = "LOITER";
