@@ -178,6 +178,11 @@
   }
 
   let areasFilter = null;
+  // Tasks folded down to their name. With six or seven running, the cards
+  // (status line, a chip per robot, the assign button) fill the panel and
+  // the one you care about is somewhere off the bottom. Folding the others
+  // leaves a list of names, each still showing whether it is covered.
+  const folded = new Set();
   function areaSection(root) {
     const s = S();
     const sec = root.querySelector(".areas");
@@ -187,7 +192,7 @@
     }
     areasFilter.sync();
     const q = s.filter.areas;
-    const key = W.areas.map((a) => `${a.id}|${a.status}|${a.covered}|${a.robots.join()}|${a.keep}|${a.name}|${a.paused}|${s.selectedArea === a.id}`).join("/") + `#${s.group.size}#${s.modality}#${Object.values(W.packages).map((p) => p.installed).join()}#${q}`;
+    const key = W.areas.map((a) => `${a.id}|${a.status}|${a.covered}|${a.robots.join()}|${a.keep}|${a.name}|${a.paused}|${s.selectedArea === a.id}|${folded.has(a.id)}`).join("/") + `#${s.group.size}#${s.modality}#${Object.values(W.packages).map((p) => p.installed).join()}#${q}`;
     if (key === areasKey) return;
     areasKey = key;
     const top = sec.querySelector(".areas-new");
@@ -216,21 +221,50 @@
     const list = sec.querySelector(".areas-list");
     list.innerHTML = "";
     const shown = q.trim() ? W.areas.filter((a) => matches(q, taskHay(a))) : W.areas;
-    list.append(el("div", "panel-title", shown.length < W.areas.length ? `Running · ${shown.length} of ${W.areas.length}` : `Running · ${W.areas.length}`));
+    const running = el("div", "panel-title");
+    running.append(el("span", "", shown.length < W.areas.length ? `Running · ${shown.length} of ${W.areas.length}` : `Running · ${W.areas.length}`));
+    if (shown.length > 1) {
+      // One click for the lot, either way.
+      const allFolded = shown.every((a) => folded.has(a.id));
+      const all = el("button", "fold-all", allFolded ? "Show details" : "Names only");
+      all.type = "button";
+      all.title = allFolded ? "Open every task card" : "Fold every task card down to its name";
+      all.onclick = () => {
+        for (const a of shown) allFolded ? folded.delete(a.id) : folded.add(a.id);
+        areasKey = null;
+        areaSection(root);
+      };
+      running.append(all);
+    }
+    list.append(running);
     if (!W.areas.length) list.append(el("div", "empty-note", "None. Start one above: draw it on the map, then pick its robots."));
     else if (!shown.length) list.append(el("div", "empty-note", `No task matches "${q.trim()}".`));
     for (const a of shown) {
-      const c = el("div", `op-card ${s.selectedArea === a.id ? "selected" : ""} ${a.covered ? "" : "uncovered"} ${a.paused ? "paused" : ""}`);
+      const isFolded = folded.has(a.id);
+      const c = el("div", `op-card ${s.selectedArea === a.id ? "selected" : ""} ${a.covered ? "" : "uncovered"} ${a.paused ? "paused" : ""} ${isFolded ? "folded" : ""}`);
       const top = el("div", "row1");
-      top.append(el("span", "kind", GCS.map.KIND_ICON[a.kind]), el("b", "", a.id), el("span", "", a.name), el("span", "keep", a.keep));
+      const fold = el("button", "fold", isFolded ? "▸" : "▾");
+      fold.type = "button";
+      fold.title = isFolded ? `Show ${a.id}'s details` : `Fold ${a.id} down to its name`;
+      fold.onpointerdown = (e) => e.stopPropagation();
+      fold.onclick = () => {
+        isFolded ? folded.delete(a.id) : folded.add(a.id);
+        areasKey = null;
+        areaSection(root);
+      };
+      top.append(fold, el("span", "kind", GCS.map.KIND_ICON[a.kind]), el("b", "", a.id), el("span", "name", a.name));
+      // Folded, the one thing it must still say is that nobody is on it.
+      if (isFolded) top.append(el("span", "keep", a.covered ? `${a.robots.length} on it` : "NOT COVERED"));
+      else top.append(el("span", "keep", a.keep));
       // Its data view: the task as the YAML object the task server holds.
       const yb = el("button", "card-data", "{}");
       yb.type = "button";
       yb.title = `${W.typeOf(a.kind)} · data view as YAML (Y)`;
       yb.onpointerdown = (e) => e.stopPropagation();
       yb.onclick = () => C.execute(C.get("area.data"), { op: a });
-      top.append(yb);
-      c.append(top, el("div", "status", a.status));
+      if (!isFolded) top.append(yb);
+      c.append(top);
+      if (!isFolded) c.append(el("div", "status", a.status));
       const chips = el("div", "chips");
       for (const id of a.robots) {
         const r = W.robot(id);
@@ -255,7 +289,7 @@
       add.onpointerdown = (e) => e.stopPropagation();
       add.onclick = () => C.execute(C.get("area.add"), { op: a });
       chips.append(add);
-      c.append(chips);
+      if (!isFolded) c.append(chips);
       // Drop a robot card here to assign it.
       c.ondragover = (e) => {
         if (!e.dataTransfer.types.includes("text/x-robot")) return;

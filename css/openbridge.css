@@ -268,6 +268,19 @@ body[data-look="openbridge"] .pal-row.sel {
   --k-ff9a9a: var(--on-selected-active-color);
   --k-77818b: var(--on-selected-active-color);
 }
+/* The coloured words on a selected card: the mode (LANDED, PATROL), who is
+   flying it, a task's kind. Their colours are set for the panel behind an
+   unselected card and are unreadable on the solid blue, dark on dark by
+   day. On the fill they are the fill's text colour, and the word still
+   says which mode it is. (Important because the mode's colour is set
+   inline, per robot.) */
+body[data-look="openbridge"] :is(.card.selected, .op-card.selected) :is(.mode, .ctl, .kind, .role, .keep, .status) {
+  color: var(--on-selected-active-color) !important;
+  filter: none;
+}
+body[data-look="openbridge"] .op-card.selected .fold {
+  color: var(--on-selected-active-color);
+}
 /* Form rows (chips, steppers) are not things you pick, so the solid blue
    "selected" fill is too loud for them: every row lit up as the mouse
    crossed it. A tint and the accent bar say where the keys are. */

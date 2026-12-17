@@ -638,6 +638,66 @@ body[data-mode="remote"] #roster {
 .op-card:hover {
   background: var(--k-162924);
 }
+/* Folding a task card down to its name. */
+.op-card .fold,
+.fold-all {
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.op-card .fold {
+  flex: none;
+  width: 16px;
+  margin-left: -3px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+}
+.op-card .fold:hover,
+.fold-all:hover {
+  color: var(--text);
+}
+.fold-all {
+  margin-left: auto;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  text-decoration: underline;
+}
+.panel-title:has(.fold-all) {
+  display: flex;
+  align-items: baseline;
+}
+/* The fold button takes a little of the row, and "Citadel perimeter" then
+   wrapped onto two lines. The name keeps its line; "until removed" is the
+   part that gives way. */
+.op-card .row1 .name {
+  white-space: nowrap;
+}
+.op-card .row1 .keep {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.op-card.folded {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.op-card.folded .row1 .name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.op-card.folded.uncovered .keep {
+  color: var(--warn);
+  font-weight: 700;
+}
 .op-card.selected {
   border-color: var(--k-7cf0c0);
   background: var(--k-173029);

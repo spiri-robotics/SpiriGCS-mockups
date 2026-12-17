@@ -209,8 +209,8 @@
     // marking every contact in frame put symbols on people this aircraft is
     // not tasked with, and with the subject hidden under a tree the only
     // symbol you could see belonged to somebody else, which reads as the
-    // marker being in the wrong place. The full camera view still shows
-    // everything; it has the room for it.
+    // marker being in the wrong place. (The full camera view now leaves out
+    // the contacts nobody is interested in too.)
     const all = contacts(self);
     const only = self.track ? all.filter((c) => c.ref === self.track) : null;
     for (const c of only?.length ? only : all) {
@@ -609,7 +609,17 @@
     }
 
     g.save();
-    const all = contacts(self).sort((a, b) => Math.hypot(b.x - cam.px, b.y - cam.py) - Math.hypot(a.x - cam.px, a.y - cam.py));
+    // Of the things the cameras have found, only the ones somebody has
+    // taken an interest in: what this camera is following, and anything a
+    // task is on. Every person and dog in frame used to get a ring and a
+    // symbol, which in a park is a picture of rings, and the one that
+    // mattered was no easier to find than the rest. Your own side (robots,
+    // the TAK team, the convoy, markers you dropped) is still all drawn.
+    const wanted = new Set(W.areas.filter((a) => a.geom.type === "object").map((a) => a.geom.ref));
+    if (self.track) wanted.add(self.track);
+    const all = contacts(self)
+      .filter((c) => !c.det || wanted.has(c.ref))
+      .sort((a, b) => Math.hypot(b.x - cam.px, b.y - cam.py) - Math.hypot(a.x - cam.px, a.y - cam.py));
     // Too far to matter: nothing past 2.5 km.
     const pins = mergePins(all.filter((c) => Math.hypot(c.x - cam.px, c.y - cam.py) < 2500).map(contact));
     for (const p of [...pins].sort((a, b) => b.rng - a.rng)) {
