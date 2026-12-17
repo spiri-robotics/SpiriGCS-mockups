@@ -53,7 +53,10 @@
     follow: null,
     precision: false,
     ir: false,
-    irPalette: "white",
+    // Ironbow first. White hot is what operators often fly, but it is a
+    // grey picture, and switching to it from daylight reads as "the colour
+    // went off" rather than "this is a different camera".
+    irPalette: "iron",
     pick: null, // { prompt, cb, from, kind: point|line|polygon, pts, cursor }
     recent: [],
     history: [], // commands run from the palette, newest first
