@@ -1282,7 +1282,7 @@
     const any = wanted && (wanted.top?.length || wanted.bottom?.length || wanted.pack || wanted.hat);
     a.wanted = a.searching && any && (look.includes("child") || look.includes("adult")) ? { top: wanted.top ?? [], bottom: wanted.bottom ?? [], pack: !!wanted.pack, hat: !!wanted.hat } : null;
     a.passed = 0;
-    if (kind === "survey") a.lanes = lanes(geom.pts, 40);
+    if (kind === "survey") a.lanes = orderedLanes(geom.pts, 40);
     // A survey can also be asked for a plant-health map. It needs an
     // aircraft with the multispectral camera on it; the others still fly
     // their blocks and read nothing.
@@ -1480,7 +1480,7 @@
   W.reshapeArea = function (a, geom) {
     a.geom = geom;
     if (a.kind === "survey") {
-      a.lanes = lanes(geom.pts, 40);
+      a.lanes = orderedLanes(geom.pts, 40);
       a.laneIdx = 0;
       a.seats = null;
       a.progress = 0;
@@ -1634,6 +1634,25 @@
       flip = !flip;
     }
     return out;
+  }
+
+  // Which end to start from. The lanes come out south to north; flown that
+  // way regardless, a search began in whichever corner that happened to be,
+  // usually the far one, with every aircraft crossing the whole area to get
+  // there. They start instead from the side nearest where somebody was last
+  // seen (a report marker in or near the area), or failing that the side
+  // nearest the pad, so the first ground covered is the likeliest and
+  // nothing is overflown on the way to work.
+  function orderedLanes(pts, step) {
+    const L = lanes(pts, step);
+    if (L.length < 4) return L;
+    const near = (q) => Math.min(...pts.map((p) => Math.hypot(p[0] - q.x, p[1] - q.y)));
+    const report = W.markers.filter((m) => m.by === "REPORT" && (inPoly(pts, m.x, m.y) || near(m) < 150)).sort((a, b) => b.t - a.t)[0];
+    const from = report ?? W.home;
+    const d = (i) => Math.hypot(L[i][0] - from.x, L[i][1] - from.y);
+    const head = Math.min(d(0), d(1));
+    const tail = Math.min(d(L.length - 1), d(L.length - 2));
+    return tail < head ? L.reverse() : L;
   }
 
   // ---- Keep-out areas ---------------------------------------------------------------
@@ -1845,7 +1864,9 @@
       const o = id && W.robot(id);
       return !!o && o.area === a.id && ["station", "relief"].includes(o.role);
     };
-    const free = a.seats?.find((s2) => !s2.done && !working(s2.robot));
+    // The nearest free block to where it is, not the first on the list.
+    const start = (s2) => Math.hypot(a.lanes[s2.idx][0] - r.x, a.lanes[s2.idx][1] - r.y);
+    const free = (a.seats ?? []).filter((s2) => !s2.done && !working(s2.robot)).sort((p, q) => start(p) - start(q))[0];
     if (free) free.robot = r.id;
     return free;
   }
@@ -1890,6 +1911,12 @@
     }
     let target;
     if (a.kind === "survey" && a.lanes.length) {
+      // The blocks are cut before anybody sets off, so each aircraft flies
+      // to its own. They used to be cut on arrival: the whole crew went to
+      // the first lane together and then spread out from there, across
+      // ground they were about to survey.
+      const crewN = a.robots.map(W.robot).filter((o) => o && o.kind !== "ptz").length;
+      seatsFor(a, Math.max(1, Math.min(crewN, a.crew?.find ?? crewN)));
       const seat = seatOf(a, r) ?? takeSeat(a, r);
       const at = a.lanes[seat ? seat.idx : (a.laneIdx ?? 0)];
       target = { x: at[0], y: at[1] };
