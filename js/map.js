@@ -91,6 +91,13 @@
       shade: "#5c5a4a",
     },
   };
+  // Snow: a white sheet with the stands shaded and the trail drawn in.
+  if (GCS.worldId === "snow") {
+    Object.assign(THEMES.day.ground, { land: "#f4f7fa", wood: "#dfe9e4", grass: "#f4f7fa", water: "#cfe3ee", road: "#c9d0d6", park: "#f4f7fa" });
+    THEMES.day.trees = "#3f6b52";
+    Object.assign(GROUND_COLORS, { land: "#39424a", wood: "#2f3d3a", grass: "#39424a", water: "#2c4656", road: "#59636b", park: "#39424a" });
+    THEMES.dark.trees = "#1f3a2c";
+  }
   const B = W.bounds;
   const land = polygon([[B.x0, B.y0], [B.x1, B.y0], [B.x1, B.y1], [B.x0, B.y1]], { kind: "land" });
   const ground = fc([land, ...W.ground.map((g) => polygon(g.pts, { kind: g.kind }))]);

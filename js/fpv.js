@@ -197,6 +197,10 @@
     path: 0xb9b5ad,
     wall: 0xa89f8f,
   };
+  // Snow: everything on the ground is white or near it, the trail a little
+  // packed, the pond ice. Overcast, so the light is flat and the sky pale.
+  const SNOW = GCS.worldId === "snow";
+  if (SNOW) Object.assign(DAY, { sky: 0xc9d3dc, skyTop: 0x9fb0c0, haze: 0xdfe5ea, ground: 0xf1f4f7, wood: 0xe6ecef, grass: 0xf1f4f7, water: 0xb9d3e0, road: 0xdde2e6, pad: 0x8f979d, park: 0xf1f4f7 });
   // Asphalt is nearly the darkest thing on the ground and concrete nearly the
   // lightest; everything used to sit in the same muddy band of midtones, which
   // is not what a camera sees in daylight.
@@ -209,9 +213,11 @@
   // from 150 m greys everything past the next block, so the sun carries it and
   // the haze starts further out.
   scene.fog = new T.Fog(DAY.haze, 400, 1800);
-  const hemi = new T.HemisphereLight(0xe6eef5, 0x4a5236, 0.75);
+  // Over snow the light coming back up off the ground is white, not the
+  // green-brown of a town, and the sun is behind cloud.
+  const hemi = SNOW ? new T.HemisphereLight(0xeef3f8, 0xd5dde6, 1.25) : new T.HemisphereLight(0xe6eef5, 0x4a5236, 0.75);
   scene.add(hemi);
-  const sun = new T.DirectionalLight(0xfff2dd, 3.1);
+  const sun = SNOW ? new T.DirectionalLight(0xf6f8ff, 2.1) : new T.DirectionalLight(0xfff2dd, 3.1);
   sun.position.set(300, 400, 600);
   scene.add(sun);
 
@@ -251,6 +257,9 @@
     ground: 0.55, park: 0.36, cemetery: 0.37, wood: 0.3, pitch: 0.36, lot: 0.56, water: 0.1, pier: 0.5, road: 0.6, pad: 0.6,
     grass: 0.36, gravel: 0.52, path: 0.56, wall: 0.5,
   };
+  // Snow is the coldest thing a thermal camera sees: a body on it is the
+  // whole picture, which is why this is the country thermal is carried for.
+  if (SNOW) Object.assign(HEAT, { ground: 0.08, wood: 0.1, grass: 0.08, water: 0.05, road: 0.1, pad: 0.3, park: 0.08 });
   // By the building's tone: dark roofs soak up the sun and are among the
   // warmest things in a town; walls sit near the middle.
   const WALL_HEAT = [0.5, 0.47, 0.52, 0.45];
@@ -452,8 +461,14 @@
   let leafMat;
   let leaf;
   {
-    leafMat = lambert(0x3d6133, { flatShading: true, heat: 0.26, veg: 1 });
-    leaf = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), leafMat, W.trees.length);
+    leafMat = lambert(SNOW ? 0x2f4a38 : 0x3d6133, { flatShading: true, heat: SNOW ? 0.16 : 0.26, veg: 1 });
+    // Spruce are cones, not balls.
+    let crown = new T.IcosahedronGeometry(1, 1);
+    if (SNOW) {
+      crown = new T.ConeGeometry(1, 3.4, 7);
+      crown.rotateX(Math.PI / 2);
+    }
+    leaf = new T.InstancedMesh(crown, leafMat, W.trees.length);
     // One colour per crown, white except in the plant-health view, where
     // each tree is painted by its own health: that a few of them are in
     // trouble is the thing that view is for. (White rather than absent so
@@ -592,7 +607,12 @@
   const people = new Map();
   function syncPeople() {
     for (const q of W.people) {
-      if (!people.has(q.id)) people.set(q.id, q.dog ? dog(q.clothes) : person(q.clothes, q.child, q));
+      if (!people.has(q.id)) {
+        const body = q.dog ? dog(q.clothes) : person(q.clothes, q.child, q);
+        // Hare to moose: the same animal, at its own size.
+        if (q.dog && q.size) body.scale.setScalar(q.size);
+        people.set(q.id, body);
+      }
     }
     for (const [id, g] of people) {
       if (!W.people.some((q) => q.id === id)) {

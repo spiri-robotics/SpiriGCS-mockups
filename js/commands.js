@@ -1380,7 +1380,40 @@
   // Scenarios (js/scenarios.js): the mockup arranged into a situation, for
   // showing someone what the thing is for rather than what it can do.
   define({
+    id: "world.switch",
+    group: "View",
+    icon: "❄",
+    title: () => (W.snow ? "World: back to the town (Halifax)" : "World: snow and trees"),
+    desc: "Loads the other simulated world. The page reloads and anything running is lost",
+    run: () => {
+      const to = W.snow ? "town" : "snow";
+      try {
+        localStorage.setItem("gcs-world", to);
+      } catch {
+        // No storage here: the address carries it instead.
+      }
+      const u = new URL(location.href);
+      u.searchParams.set("world", to);
+      u.searchParams.delete("scenario");
+      location.href = u.toString();
+      return `Loading the ${to} world`;
+    },
+  });
+  define({
+    id: "scenario.lostPair",
+    available: () => !!W.snow,
+    group: "Alerts",
+    icon: "⚲",
+    title: "Scenario: two people overdue",
+    desc: "A report of two people missing together in the stands; planning the search is yours",
+    run: () => {
+      GCS.scenarios.lostPair();
+      return "Two people reported overdue";
+    },
+  });
+  define({
     id: "scenario.lostChild",
+    available: () => !W.snow,
     group: "Alerts",
     icon: "⚲",
     title: "Scenario: missing child",
@@ -1391,6 +1424,7 @@
   });
   define({
     id: "scenario.wanderOff",
+    available: () => !W.snow,
     group: "Alerts",
     icon: "⚲",
     title: "Scenario: wandered off the grounds",

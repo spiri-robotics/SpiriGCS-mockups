@@ -14,6 +14,7 @@ import "@fontsource/noto-sans/600.css";
 import "../css/openbridge.css";
 import "./util.js";
 import "./citadel-data.js";
+import "./snow-data.js";
 import "./world.js";
 import "./fpv.js";
 import "./pins.js";

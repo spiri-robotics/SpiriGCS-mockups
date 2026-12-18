@@ -215,7 +215,9 @@
         [Math.min(...lngs), Math.min(...lats)],
         [Math.max(...lngs), Math.max(...lats)],
       ],
-      { padding: { top: 80, bottom: 80, left: state.showRoster ? 330 : 60, right: 380 }, bearing: map.getBearing(), pitch: map.getPitch(), duration: 700 },
+      // maxZoom: a fleet all sitting on the pad is not a reason to open on
+      // a view three metres across.
+      { padding: { top: 80, bottom: 80, left: state.showRoster ? 330 : 60, right: 380 }, bearing: map.getBearing(), pitch: map.getPitch(), duration: 700, maxZoom: W.snow ? 14.6 : 17 },
     );
   }
 
@@ -430,7 +432,7 @@
     // (6 m for a 4.4 m car).
     // A child gets a tighter frame than an adult: the same picture of
     // somebody two thirds the height left her small in the middle of it.
-    const fov = 2 * Math.atan((d.car ? 3 : p.child ? 0.9 : 1.2) / dist);
+    const fov = 2 * Math.atan((d.car ? 3 : p.dog ? Math.max(0.7, 1.1 * (p.size ?? 1)) : p.child ? 0.9 : 1.2) / dist);
     const saved = { hdg: r.hdg, gimbal: r.gimbal, zoom: r.zoom };
     r.hdg = Math.atan2(p.x - r.x, p.y - r.y);
     r.gimbal = -Math.atan2(camZ - midZ, horiz) / D2R;

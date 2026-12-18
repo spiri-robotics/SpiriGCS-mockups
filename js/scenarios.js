@@ -214,6 +214,58 @@
     return run;
   }
 
+  // The snow world's scenario: two people overdue, together, somewhere in
+  // the stands north of the trail. The same shape as the missing child (a
+  // report, a search the operator plans, a confirmation, a result) over
+  // country where the only other warm things are animals, and where the
+  // thermal camera is the one that finds them.
+  function lostPair() {
+    clear();
+    const stand = (name) => GCS.citadel.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]);
+    const north = stand("North stand");
+    if (!north) return toast("This scenario belongs to the snow world: add ?world=snow to the address", "warn");
+    const cx = north.reduce((n, q) => n + q[0], 0) / north.length;
+    const cy = north.reduce((n, q) => n + q[1], 0) / north.length;
+    // Slow, and staying in the one stand: people who are lost and cold do
+    // not cover ground.
+    const lead = { id: "lost-1", x: cx - 70, y: cy + 40, hdg: 1.1, clothes: [200, 50, 40], legs: [38, 38, 44], pack: true, roam: { parks: [north, north], at: 0, pace: 0.3, goal: null, crossing: false, next: 1e9, seed: 90210 } };
+    const mate = { id: "lost-2", x: cx - 71, y: cy + 39, hdg: 1.1, clothes: [50, 90, 170], legs: [38, 38, 44], hat: true, with: "lost-1", gap: 1.5, side: 0.7 };
+    W.people.push(lead, mate);
+
+    // Where they were last heard from: on the trail, south of the stand.
+    const last = { x: -300, y: 120 };
+    const mark = W.addMarker(last.x, last.y, "REPORT", "Last contact");
+    GCS.app?.toggleLayer?.("markers", true);
+    W.setAlertProfile?.("close");
+    run = {
+      kind: "lost-pair",
+      child: lead.id,
+      targets: [lead.id, mate.id],
+      people: [lead.id, mate.id],
+      areas: [],
+      marks: [mark.id],
+      best: 0,
+      firstSeen: null,
+      found: false,
+      started: W.t,
+      last,
+      wrong: 0,
+      fill: { looking: ["adult"], wanted: { top: ["red", "blue"] } },
+      words: { found: "Both found", them: "them", wrong: "That was not them", still: "they are still out there", alert: "Missing pair found" },
+    };
+    const what = "Two adults, together. One in a red jacket with a pack, one in a blue jacket and a hat.";
+    W.alert(null, "crit", "scenario-report", `Two people overdue · ${what} Last contact 40 min ago on the Range trail`, last);
+    GCS.ui?.askConfirm?.({
+      title: "Two people overdue",
+      sub: `${what}\nLast radio contact 40 minutes ago on the Range trail, leaving it northward on foot. It is -18 °C.\nThe place is marked on the map. There are deer, a moose and smaller animals in these stands.`,
+      actions: [
+        { label: "Plan a search", kind: "yes", run: planSearch },
+        { label: "Later", kind: "", run: () => toast("The report is in the alert log. Start a survey when you are ready: Shift+S.", "warn") },
+      ],
+    });
+    return run;
+  }
+
   // Choosing where, then the survey form with the description from the
   // report already filled in. The operator looks it
   // over, changes what they like, and starts it.
@@ -239,7 +291,7 @@
       .filter((b) => Math.min(b.w, b.h) > 60 && (W.inPoly(b.pts, L.x, L.y) || reach(b.pts) < 260))
       .map((b, i) => ({ name: b.g.name || `${b.g.kind} ${i + 1}`, pts: b.pts, size: b.w * b.h, on: W.inPoly(b.pts, L.x, L.y) }));
     if (!blocks.some((b) => b.on) && blocks.length) [...blocks].sort((a, b) => reach(a.pts) - reach(b.pts))[0].on = true;
-    const form = (polygon) => GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
+    const form = (polygon) => GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], run.fill ?? { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
     if (blocks.length && GCS.app?.pickBlocks) return GCS.app.pickBlocks("Search area", blocks, form, { at: L });
     // No blocks nearby: a circle round the point.
     form(Array.from({ length: 12 }, (_, n) => [L.x + Math.sin((n / 12) * 2 * Math.PI) * 180, L.y + Math.cos((n / 12) * 2 * Math.PI) * 180]));
@@ -262,7 +314,7 @@
         GCS.app?.selectArea?.(a.id, { fly: true });
       }
     }
-    const det = W.detections.find((d) => d.person === run.child);
+    const det = W.detections.find((d) => (run.targets ?? [run.child]).includes(d.person));
     if (!det) return;
     if (!run.firstSeen) {
       run.firstSeen = W.t;
@@ -276,14 +328,15 @@
   // looking for somebody, which is a thing any search can be. What is left
   // here is the story around it.
   function onConfirmed(det, hold) {
-    if (!run || run.kind !== "lost-child" || run.found) return;
+    if (!run || !["lost-child", "lost-pair"].includes(run.kind) || run.found) return;
+    const say = run.words ?? { found: "Child found", them: "her", wrong: "That was not her", still: "she is still out there", alert: "Child found" };
     // Yes was said to somebody else. It happens, it is the mistake the
     // description on the form is there to prevent, and the search has
     // already stood down on the strength of it.
-    if (det.person !== run.child) {
+    if (!(run.targets ?? [run.child]).includes(det.person)) {
       run.wrong++;
       if (!run.areas.includes(hold.id)) run.areas.push(hold.id);
-      result(false, "That was not her", [`You confirmed ${W.describeLooks(det)}.`, "The search stood down, and she is still out there."], () => {
+      result(false, say.wrong, [`You confirmed ${W.describeLooks(det)}.`, `The search stood down, and ${say.still}.`], () => {
         const a = W.area(hold.id);
         if (a) W.removeArea(a);
         planSearch();
@@ -291,7 +344,7 @@
       return;
     }
     run.found = true;
-    hold.name = "Child found";
+    hold.name = say.found;
     hold.crew = { find: 1, hold: 1 };
     if (!run.areas.includes(hold.id)) run.areas.push(hold.id);
     const by = W.robot(det.by);
@@ -310,14 +363,14 @@
     const back = sent.filter((m) => m.to).length;
     if (sent.length)
       W.alert(null, "info", "scenario-standdown", `Rest of the search stood down · ${sent.length} aircraft released${back ? `, ${back} back on their previous tasks` : ""}`, { x: det.x, y: det.y });
-    W.alert(by, "crit", "child-found", `Child found (${Math.round(det.conf * 100)}%) · ${by ? by.name : "GCS"} holding, ${Math.round((W.t - run.started) / 60)} min into the search`, { x: det.x, y: det.y });
+    W.alert(by, "crit", "child-found", `${say.alert} (${Math.round(det.conf * 100)}%) · ${by ? by.name : "GCS"} holding, ${Math.round((W.t - run.started) / 60)} min into the search`, { x: det.x, y: det.y });
     const passed = run.areas.map(W.area).filter(Boolean).reduce((n, a) => n + (a.passed ?? 0), 0) + (run.passed ?? 0);
     result(
       true,
-      `Child found · ${clock(W.t - run.started)} from the report`,
+      `${say.found} · ${clock(W.t - run.started)} from the report`,
       [
-        run.searchAt ? `Search started ${clock(run.searchAt - run.started)} after the report, and found her ${clock(W.t - run.searchAt)} later.` : null,
-        `${by ? by.name : "An aircraft"} is following her${sent.length ? `; ${sent.length} released${back ? `, ${back} back on their previous tasks` : ""}` : ""}.`,
+        run.searchAt ? `Search started ${clock(run.searchAt - run.started)} after the report, and found ${say.them} ${clock(W.t - run.searchAt)} later.` : null,
+        `${by ? by.name : "An aircraft"} is following ${say.them}${sent.length ? `; ${sent.length} released${back ? `, ${back} back on their previous tasks` : ""}` : ""}.`,
         run.wrong ? `${run.wrong} wrong confirmation${run.wrong > 1 ? "s" : ""} on the way.` : "No wrong confirmations.",
       ],
       lostChild,
@@ -886,12 +939,12 @@
     run.drive = { route, name };
   }
 
-  const ALL = { "lost-child": lostChild, "wander-off": wanderOff };
+  const ALL = { "lost-child": lostChild, "wander-off": wanderOff, "lost-pair": lostPair };
 
   // The picture a search has to go on, while there is a report open.
   const reference = () => (run?.kind === "lost-child" && !run.found ? { img: PORTRAIT, label: "From the report" } : null);
 
-  GCS.scenarios = { reference, lostChild, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
+  GCS.scenarios = { reference, lostChild, lostPair, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your

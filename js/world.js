@@ -24,6 +24,9 @@
   const R = rng(7);
   const rand = (a, b) => a + (b - a) * R();
   const C = GCS.citadel;
+  // The other world (?world=snow): the same simulator over snow and spruce,
+  // flying Tau. What differs is set at the foot of this file.
+  const SNOW = GCS.worldId === "snow";
 
   const W = (GCS.world = {
     t: 0,
@@ -840,6 +843,24 @@
   }
 
   function stepWalker(p, dt) {
+    // Somebody (or an animal) keeping with another: a pace or two behind,
+    // going where they go.
+    if (p.with) {
+      const L = W.people.find((q) => q.id === p.with);
+      if (L) {
+        const gap = p.gap ?? 1.6;
+        const tx = L.x - Math.sin(L.hdg) * gap + Math.cos(L.hdg) * (p.side ?? 0.6);
+        const ty = L.y - Math.cos(L.hdg) * gap - Math.sin(L.hdg) * (p.side ?? 0.6);
+        const d = Math.hypot(tx - p.x, ty - p.y);
+        const go = Math.min(d, 2.2 * dt);
+        if (d > 0.05) {
+          p.x += ((tx - p.x) / d) * go;
+          p.y += ((ty - p.y) / d) * go;
+        }
+        p.hdg = L.hdg;
+        return;
+      }
+    }
     if (p.roam) return stepRoam(p, dt);
     if (!p.walk) {
       p.hdg += Math.sin(W.t * 0.3 + p.x) * 0.5 * dt;
@@ -1364,7 +1385,7 @@
   };
   // How the detector would describe what it has.
   W.describeLooks = function (d) {
-    if (d?.looks?.animal === true) return "an animal";
+    if (d?.looks?.animal === true) return d.looks.size ? `a ${d.looks.size} animal` : "an animal";
     const L = d?.looks ?? {};
     const bits = [];
     if (L.child != null) bits.push(L.child ? "a child" : "an adult");
@@ -2244,7 +2265,8 @@
   W.DROPOUT_KEEP = 400;
   let dropSeq = 0;
 
-  const MESH_RANGE = 460; // metres where a link fades out
+  // Open country, a proper mast and a bigger aircraft carry a link a good deal further than a town does.
+  const MESH_RANGE = SNOW ? 1700 : 460; // metres where a link fades out
   const RATES = [2, 4, 8, 12, 16, 20, 25]; // Mb/s, by link quality
   W.mesh = { nodes: [], edges: [], routes: new Map(), t: -1 };
   W.isGateway = (r) => r.kind === "ptz";
@@ -2690,6 +2712,9 @@
       }
     }
   }
+  // How big an animal is, as a camera would put it. Size is most of what
+  // tells a hare from a moose from above, and all of what thermal has.
+  const sizeWord = (p) => ((p.size ?? 1) < 0.7 ? "small" : (p.size ?? 1) < 1.9 ? "medium-sized" : "large");
   function detect(r) {
     // A thermal aircraft on a search that also has daylight aircraft flies
     // a sweep: fast, and only saying where something warm is. Saying what
@@ -2762,6 +2787,7 @@
         looks: {
           child: q > can.child && person ? !!p.child : null,
           animal: q > can.animal ? !!p.dog : null,
+          size: q > can.animal && p.dog ? sizeWord(p) : null,
           clothes: q > can.clothes && person ? p.clothes : null,
           bottom: q > can.bottom && person ? (p.legs ?? p.clothes) : null,
           pack: q > can.extras && person ? !!p.pack : null,
@@ -2807,6 +2833,7 @@
     // A better look settles what an earlier one could not.
     det.looks = det.looks ?? { child: null, clothes: null };
     if (q > can.animal && det.looks.animal == null) det.looks.animal = !!p.dog;
+    if (q > can.animal && p.dog && !det.looks.size) det.looks.size = sizeWord(p);
     if (q > can.child && det.looks.child == null && !p.dog) det.looks.child = !!p.child;
     if (q > can.clothes && !det.looks.clothes && !p.dog) det.looks.clothes = p.clothes;
     if (q > can.bottom && !det.looks.bottom && person) det.looks.bottom = p.legs ?? p.clothes;
@@ -2911,6 +2938,60 @@
     W.assign(W.robot("sim/mu-4"), a);
     a.created = -60;
     station(W.robot("sim/mu-4"), a);
+  }
+
+  // ---- The snow world ----------------------------------------------------------
+  //
+  // Everything above built the town's fleet and its day. Here that is put
+  // away and the country one set out: four Tau on the pad, a mast at the
+  // command post for the radio, a ground team on the trail, animals in the
+  // stands, and nobody lost until a scenario says so.
+  W.snow = SNOW;
+  if (SNOW) {
+    for (const a of [...W.areas]) W.removeArea(a);
+    W.cars.length = 0;
+    W.people.length = 0;
+    // Tau: the larger aircraft. An hour in the air, and room for two
+    // gimbals, so each carries the thermal camera beside the daylight one.
+    const keep = W.robots.filter((r) => r.kind !== "ptz").slice(0, 4);
+    const mast = W.robots.find((r) => r.id.endsWith("cam-mast"));
+    W.robots.length = 0;
+    keep.forEach((r, i) => {
+      r.id = r.name = `${W.NS}/tau-${i + 1}`;
+      Object.assign(r, { x: W.home.x - 9 + i * 6, y: W.home.y - 4, alt: 0, vx: 0, vy: 0, vz: 0, mode: "LANDED", task: "Landed · ready", battery: 100 - i * 2, drain: 100 / 3600, thermal: true, ndvi: false, controller: null, hand: null, mission: null, route: null, target: null, orbit: null, track: null, area: null, role: null, gimbal: -35, flags: r.flags ?? {} });
+      r.hold = { x: r.x, y: r.y, alt: 0 };
+      r.gz = W.groundZ(r.x, r.y);
+      r.airframe = "tau";
+      W.robots.push(r);
+    });
+    if (mast) {
+      Object.assign(mast, { x: W.home.x + 14, y: W.home.y + 12, alt: 10, task: "Mast camera · command post", area: null, role: null });
+      mast.id = mast.name = `${W.NS}/cam-post`;
+      mast.gz = W.groundZ(mast.x, mast.y);
+      W.robots.push(mast);
+    }
+    // The ground team walks the trail.
+    const trailWalk = measured(W.roads[0].pts.slice(3, 8));
+    W.tak.forEach((p, i) => Object.assign(p, { id: `SAR-${i + 1}`, walk: trailWalk, s: 60 + i * 5 }));
+    for (const p of W.tak) stepTak(p, 0);
+
+    const stand = (name) => W.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]);
+    const roamIn = (a, b, pace, sd) => ({ parks: [stand(a), stand(b)], at: 0, pace, goal: null, crossing: false, next: 200 + (sd % 240), seed: sd });
+    const at = (name, dx = 0, dy = 0) => {
+      const pts = stand(name);
+      return { x: pts.reduce((n, q) => n + q[0], 0) / pts.length + dx, y: pts.reduce((n, q) => n + q[1], 0) / pts.length + dy };
+    };
+    // Animals, by size: what else is warm out here. size is against a dog.
+    const animal = (id, kind, size, coat, where, to, pace, sd, extra = {}) => W.people.push({ id, dog: true, animal: kind, size, clothes: coat, hdg: 0, ...at(where, extra.dx ?? 0, extra.dy ?? 0), roam: roamIn(where, to, pace, sd), ...extra });
+    animal("hare-1", "hare", 0.45, [236, 236, 232], "South stand", "North stand", 1.4, 311);
+    animal("hare-2", "hare", 0.45, [232, 232, 228], "East stand", "Creek stand", 1.3, 977);
+    animal("fox-1", "fox", 0.8, [196, 96, 40], "Burn stand", "East stand", 1.1, 5501);
+    animal("deer-1", "deer", 1.7, [142, 104, 70], "North stand", "Creek stand", 0.8, 1213);
+    W.people.push({ id: "deer-2", dog: true, animal: "deer", size: 1.6, clothes: [150, 112, 78], hdg: 0, ...at("North stand", 3, 2), with: "deer-1", gap: 4, side: 2.5 });
+    W.people.push({ id: "deer-3", dog: true, animal: "deer", size: 1.3, clothes: [158, 120, 86], hdg: 0, ...at("North stand", -3, 3), with: "deer-1", gap: 7, side: -2 });
+    animal("moose-1", "moose", 2.7, [74, 54, 40], "Ridge stand", "South stand", 0.5, 8089);
+    for (const p of W.people) stepWalker(p, 0);
+    W.setAlertProfile?.("close");
   }
 
   W.dist = dist;
