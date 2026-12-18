@@ -993,14 +993,18 @@
     });
   }
 
-  // Put the nearest free aircraft on it. Not the patrol's own: that one has
-  // somebody flying it and a run to finish.
+  // Put the nearest aircraft on it, whatever it is doing: the one already
+  // out over the harbour is seconds away, and a spare on the pad is a
+  // kilometre off. (It used to prefer one with no task, and sent a spare
+  // from the far side of the town.) It goes back to its own task when this
+  // one ends. The only one it will not take is an aircraft somebody else
+  // is flying by hand.
   function subTrack(det, look) {
     let a = W.areas.find((x) => x.kind === "follow" && x.geom.ref === det.id);
     if (!a) {
       const free = W.robots
         .filter((r) => r.kind !== "ptz" && r.controller == null && r.battery > 30)
-        .sort((p, q) => (p.area ? 1 : 0) - (q.area ? 1 : 0) || Math.hypot(p.x - det.x, p.y - det.y) - Math.hypot(q.x - det.x, q.y - det.y))[0];
+        .sort((p, q) => Math.hypot(p.x - det.x, p.y - det.y) - Math.hypot(q.x - det.x, q.y - det.y))[0];
       a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: free ? [free] : [], name: "Unannounced vessel" });
       a.alt = 70;
       run.areas.push(a.id);
