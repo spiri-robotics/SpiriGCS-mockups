@@ -54,6 +54,7 @@
       else if (k === "Enter") GCS.app.confirmPick();
       else if (k === "Backspace") GCS.app.undoPickPoint();
       else if ((k === "c" || k === "C") && S().pick.kind === "polygon") GCS.app.togglePickCircle();
+      else if (S().pick.kind === "paint" && ["1", "2", "3"].includes(k)) GCS.app.setBrush(+k - 1);
       // The key you pressed to start it takes it back, so a key you hit by
       // mistake isn't a prompt you have to find your way out of.
       else if (S().pick.cmdId && GCS.commands.forKey(k)?.id === S().pick.cmdId) GCS.app.cancelPick();
@@ -117,7 +118,7 @@
     if (GCS.palette.isOpen()) return GCS.palette.onButton(b);
     if (S().pick) {
       const shape = S().pick.kind !== "point";
-      if (b === "A") shape ? GCS.app.addPickPoint() : GCS.app.confirmPick();
+      if (b === "A") S().pick.kind === "paint" ? GCS.app.paintDab() : shape ? GCS.app.addPickPoint() : GCS.app.confirmPick();
       else if (b === "Y" && shape) GCS.app.confirmPick();
       else if (b === "X" && shape) GCS.app.undoPickPoint();
       else if (b === "B") GCS.app.cancelPick();

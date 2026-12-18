@@ -728,7 +728,19 @@
     const mod = s.modality;
     const C = GCS.commands;
     const items = [];
-    if (s.pick?.kind === "blocks") {
+    if (s.pick?.kind === "paint") {
+      const pad = mod === "pad";
+      if (pad) items.push([padGlyph("A"), "paint here"]);
+      else {
+        items.push([rawGlyph("Drag", "mouse"), "paint"]);
+        items.push([rawGlyph("Drag the edge", "mouse"), "bigger or smaller circle"]);
+        items.push([keyGlyph("1+2+3"), `brush: ${GCS.app.BRUSH_NAMES[s.pick.brush]}`]);
+        items.push([rawGlyph("Space+Drag", "mouse"), "move the map"]);
+      }
+      items.push([pad ? padGlyph("X") : keyGlyph("Backspace"), "undo"]);
+      items.push([pad ? padGlyph("Y") : keyGlyph("Enter"), "search this"]);
+      items.push([pad ? padGlyph("B") : keyGlyph("Escape"), "cancel"]);
+    } else if (s.pick?.kind === "blocks") {
       const pad = mod === "pad";
       items.push([pad ? padGlyph("A") : rawGlyph("Click", "mouse"), "add or remove a block"]);
       items.push([pad ? padGlyph("Y") : keyGlyph("Enter"), "search these"]);
@@ -830,6 +842,26 @@
     p.hidden = !s.pick;
     if (!s.pick) return;
     const pad = s.modality === "pad";
+    p.classList.toggle("paint", s.pick.kind === "paint");
+    if (s.pick.kind === "paint") {
+      // Text, then the three brushes to click. Rebuilt only when it would
+      // read differently, so a button is not replaced under the pointer.
+      const sig = `${s.pick.prompt}|${s.pick.brush}|${pad}`;
+      if (p.dataset.sig === sig) return;
+      p.dataset.sig = sig;
+      p.textContent = `${s.pick.prompt}: ${pad ? "A paints where the reticle is" : "drag to paint it in, drag the circle's edge to resize"} · brush `;
+      GCS.app.BRUSHES.forEach((m, i) => {
+        const b = el("button", `brush${i === s.pick.brush ? " on" : ""}`, "");
+        b.type = "button";
+        b.title = `${GCS.app.BRUSH_NAMES[i]} brush, ${m} m (${i + 1})`;
+        b.style.setProperty("--d", `${8 + i * 6}px`);
+        b.addEventListener("click", () => GCS.app.setBrush(i));
+        p.append(b);
+      });
+      p.append(` · ${pad ? "Y" : "Enter"} to go on`);
+      return;
+    }
+    delete p.dataset.sig;
     if (s.pick.kind === "point") p.textContent = `${s.pick.prompt}: ${pad ? "aim the reticle and press A" : "click a point on the map"}`;
     else if (s.pick.kind === "blocks") {
       const on = s.pick.blocks.filter((b) => b.on);

@@ -273,35 +273,19 @@
   // over, changes what they like, and starts it.
   function planSearch() {
     if (!run?.last) return;
-    // A first search is suggested as one block with the place they were
-    // last seen in the middle of it: a circle as far out as somebody lost
-    // could have got in the time since, at a slow pace and no further than
-    // LOST_MAX. That is the one already picked. The shapes the map knows
-    // near it (a park, a stand of trees, a playing field) are on offer, to
-    // be added with a click. The operator knows a point and a time, and
-    // dragging a dozen corners into place is no way to start a search.
-    // (It used to pick the map shape the point was in, or the nearest one
-    // when it was in none, which in open country put the search somewhere
-    // the report had not been.)
+    // A first search is painted on the map: a red wash over a circle with
+    // the place they were last seen in the middle of it, as far out as
+    // somebody lost could have got in the time since at a slow pace, and no
+    // further than LOST_MAX. The operator drags its edge in or out and
+    // paints in whatever else they have in mind. (It was the map shape the
+    // point was in, then a set of map shapes to click on and off; neither
+    // had the report in the middle, and open country has few shapes.)
     const L = run.last;
     const R = GCS.util.clamp((run.ago ?? 10) * 60 * W.LOST_MIN_SPEED, 120, W.LOST_MAX);
-    const N = 24;
-    const round = { name: `${Math.round(R)} m round the last report`, pts: Array.from({ length: N }, (_, n) => [L.x + Math.sin((n / N) * 2 * Math.PI) * R, L.y + Math.cos((n / N) * 2 * Math.PI) * R]), size: Math.PI * R * R, on: true };
-    const span = (pts) => {
-      const xs = pts.map((q) => q[0]);
-      const ys = pts.map((q) => q[1]);
-      return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-    };
-    const reach = (pts) => Math.min(...pts.map((q) => Math.hypot(q[0] - L.x, q[1] - L.y)));
-    const near = GCS.citadel.ground
-      .filter((g) => ["park", "cemetery", "wood", "pitch"].includes(g.kind))
-      .map((g) => ({ g, pts: g.pts.map((q) => [q[0], q[1]]), ...span(g.pts) }))
-      .filter((b) => Math.min(b.w, b.h) > 60 && (W.inPoly(b.pts, L.x, L.y) || reach(b.pts) < R + 100))
-      .map((b, i) => ({ name: b.g.name || `${b.g.kind} ${i + 1}`, pts: b.pts, size: b.w * b.h, on: false }));
-    const blocks = [round, ...near];
     const form = (polygon) => GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], run.fill ?? { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
-    if (GCS.app?.pickBlocks) return GCS.app.pickBlocks("Search area", blocks, form, { at: L });
-    form(round.pts);
+    if (GCS.app?.pickPaint) return GCS.app.pickPaint("Search area", form, { at: L, radius: R });
+    const N = 24;
+    form(Array.from({ length: N }, (_, n) => [L.x + Math.sin((n / N) * 2 * Math.PI) * R, L.y + Math.cos((n / N) * 2 * Math.PI) * R]));
   }
 
   function tick() {

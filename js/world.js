@@ -1619,7 +1619,13 @@
       if (xs.length < 2) continue;
       // A lane stops at a keep-out area and picks up on the far side; the
       // flying between the two pieces goes round it like any other flying.
-      let runs = [[Math.min(...xs), Math.max(...xs)]];
+      // In and out of the shape as often as the row crosses its edge, so
+      // a shape with a bay in it, or painted in two lobes, is flown where
+      // it is and not straight across the gap. (It was one run from the
+      // leftmost crossing to the rightmost.)
+      xs.sort((p, q) => p - q);
+      let runs = [];
+      for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 6) runs.push([xs[i], xs[i + 1]]);
       for (const z of W.zones) {
         const zx = rowCuts(z.far, y);
         if (zx.length < 2) continue;

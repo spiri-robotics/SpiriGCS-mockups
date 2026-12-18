@@ -1058,6 +1058,34 @@ body[data-mode="remote"] #minimap {
   z-index: 8;
 }
 
+#pick-prompt .brush {
+  width: 26px;
+  height: 26px;
+  margin: -6px 1px;
+  padding: 0;
+  vertical-align: middle;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  cursor: pointer;
+}
+#pick-prompt .brush::before {
+  content: "";
+  display: block;
+  width: var(--d);
+  height: var(--d);
+  margin: auto;
+  border-radius: 50%;
+  background: #e03131;
+  opacity: 0.55;
+}
+#pick-prompt .brush.on {
+  border-color: var(--accent);
+}
+#pick-prompt .brush.on::before {
+  opacity: 1;
+}
+
 /* Toasts */
 #toasts {
   position: absolute;

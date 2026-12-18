@@ -784,6 +784,170 @@
     }
     GCS.ui.update();
   }
+  // Painting an area: the first search after a report. It opens as a red
+  // wash over a circle with the report in the middle of it. The circle's
+  // edge drags in and out; dragging anywhere else paints more ground in
+  // with a brush of one of three sizes. What is searched is everything
+  // painted. (It was blocks before this: shapes the map already knew, to
+  // click on or off. In open country the map knows very little, and the
+  // ground somebody has in mind is rarely the shape of a park.)
+  const BRUSHES = [20, 45, 90]; // metres, the brush's radius
+  const BRUSH_NAMES = ["small", "medium", "large"];
+  function pickPaint(prompt, cb, { at, radius = 200 } = {}) {
+    if (state.mode !== "overview" || !at) return;
+    state.pick = { prompt, cb, kind: "paint", pts: [], at: { x: at.x, y: at.y }, r: radius, strokes: [], undo: [], brush: 1, cursor: null };
+    state.follow = null;
+    const c = map.getContainer();
+    // Far enough out that the circle is on the screen with room to paint
+    // round it: zoom 16 is about 0.88 m to the pixel here.
+    const zoom = Math.min(16, 16 - Math.log2((radius * 2.8) / (0.88 * Math.min(c.clientWidth, c.clientHeight))));
+    setTimeout(() => map.easeTo({ center: ll(at), zoom, pitch: 0, bearing: 0, duration: 500 }), 60);
+    GCS.ui.update();
+  }
+  function setBrush(i) {
+    const pk = state.pick;
+    if (pk?.kind !== "paint" || !BRUSHES[i]) return;
+    pk.brush = i;
+    GCS.ui.update();
+  }
+  // One dab of the brush where the cursor is: what the controller's A does.
+  function paintDab(p = cursorWorld()) {
+    const pk = state.pick;
+    if (pk?.kind !== "paint") return;
+    pk.strokes.push({ r: BRUSHES[pk.brush], pts: [[p.x, p.y]] });
+    pk.undo.push({ stroke: true });
+    GCS.ui.update();
+  }
+  // Everything painted, as one outline with a handful of corners. It is
+  // worked out on a 5 m grid: which squares are under the circle or a
+  // stroke, then the line round them. Patches that do not touch are joined
+  // by a strip between their nearest points, because a task is one shape.
+  function paintOutline(pk) {
+    const CELL = 5;
+    const discs = [[pk.at.x, pk.at.y, pk.r]];
+    for (const st of pk.strokes) {
+      for (let i = 0; i < st.pts.length; i++) {
+        const [ax, ay] = st.pts[i];
+        discs.push([ax, ay, st.r]);
+        if (i + 1 < st.pts.length) {
+          const [bx, by] = st.pts[i + 1];
+          const n = Math.ceil(Math.hypot(bx - ax, by - ay) / CELL);
+          for (let k = 1; k < n; k++) discs.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, st.r]);
+        }
+      }
+    }
+    const x0 = Math.min(...discs.map((d) => d[0] - d[2])) - CELL * 2;
+    const y0 = Math.min(...discs.map((d) => d[1] - d[2])) - CELL * 2;
+    const nx = Math.ceil((Math.max(...discs.map((d) => d[0] + d[2])) - x0) / CELL) + 3;
+    const ny = Math.ceil((Math.max(...discs.map((d) => d[1] + d[2])) - y0) / CELL) + 3;
+    const g = new Uint8Array(nx * ny);
+    for (const [cx, cy, r] of discs) {
+      const i0 = Math.max(0, Math.floor((cx - r - x0) / CELL));
+      const i1 = Math.min(nx - 1, Math.ceil((cx + r - x0) / CELL));
+      const j0 = Math.max(0, Math.floor((cy - r - y0) / CELL));
+      const j1 = Math.min(ny - 1, Math.ceil((cy + r - y0) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot(x0 + (i + 0.5) * CELL - cx, y0 + (j + 0.5) * CELL - cy) <= r) g[j * nx + i] = 1;
+    }
+    // Patches, numbered from 2.
+    const patches = [];
+    for (let s0 = 0; s0 < g.length; s0++) {
+      if (g[s0] !== 1) continue;
+      const id = patches.length + 2;
+      const cells = [];
+      const todo = [s0];
+      g[s0] = id;
+      while (todo.length) {
+        const c = todo.pop();
+        cells.push(c);
+        const i = c % nx;
+        for (const n of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) if (n >= 0 && n < g.length && g[n] === 1) (g[n] = id), todo.push(n);
+      }
+      patches.push(cells);
+    }
+    if (!patches.length) return [];
+    patches.sort((a, b) => b.length - a.length);
+    const main0 = patches[0];
+    const edge = (cells) => cells.filter((c) => [c - 1, c + 1, c - nx, c + nx].some((n) => !g[n]));
+    let mainEdge = edge(main0);
+    for (const other of patches.slice(1)) {
+      let best = null;
+      for (const a of edge(other)) for (const b of mainEdge) {
+        const d = Math.hypot((a % nx) - (b % nx), Math.floor(a / nx) - Math.floor(b / nx));
+        if (!best || d < best.d) best = { a, b, d };
+      }
+      const n = Math.ceil(best.d * 2) + 1;
+      for (let k = 0; k <= n; k++) {
+        const i = Math.round((best.a % nx) + (((best.b % nx) - (best.a % nx)) * k) / n);
+        const j = Math.round(Math.floor(best.a / nx) + ((Math.floor(best.b / nx) - Math.floor(best.a / nx)) * k) / n);
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) g[(j + dj) * nx + i + di] = 9;
+      }
+      for (const c of other) main0.push(c);
+      mainEdge = edge(main0.filter((c) => g[c]));
+    }
+    // The line round it: every side of a painted square that faces an
+    // unpainted one, walked head to tail with the paint on the left. The
+    // longest loop is the outside; holes are left to be searched.
+    const next = new Map();
+    const key = (i, j) => j * (nx + 1) + i;
+    const add = (i0, j0, i1, j1) => {
+      const k = key(i0, j0);
+      if (!next.has(k)) next.set(k, []);
+      next.get(k).push([i1, j1]);
+    };
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      if (!g[j * nx + i]) continue;
+      if (j === 0 || !g[(j - 1) * nx + i]) add(i, j, i + 1, j);
+      if (i === nx - 1 || !g[j * nx + i + 1]) add(i + 1, j, i + 1, j + 1);
+      if (j === ny - 1 || !g[(j + 1) * nx + i]) add(i + 1, j + 1, i, j + 1);
+      if (i === 0 || !g[j * nx + i - 1]) add(i, j + 1, i, j);
+    }
+    let ring = [];
+    for (const [k0, outs] of next) {
+      while (outs.length) {
+        const loop = [];
+        let k = k0;
+        let from = null;
+        for (;;) {
+          const o = next.get(k);
+          if (!o?.length) break;
+          // Where two painted squares meet only at a corner, keep to the left.
+          let pick = 0;
+          if (o.length > 1 && from) {
+            const [fi, fj] = from;
+            const ci = k % (nx + 1);
+            const cj = Math.floor(k / (nx + 1));
+            pick = o.findIndex(([ti, tj]) => (ci - fi) * (tj - cj) - (cj - fj) * (ti - ci) > 0);
+            if (pick < 0) pick = 0;
+          }
+          const [ti, tj] = o.splice(pick, 1)[0];
+          from = [k % (nx + 1), Math.floor(k / (nx + 1))];
+          loop.push([x0 + from[0] * CELL, y0 + from[1] * CELL]);
+          k = key(ti, tj);
+          if (k === k0) break;
+        }
+        if (loop.length > ring.length) ring = loop;
+      }
+    }
+    // Fewer corners (Douglas-Peucker), so the task has a shape to pull about
+    // and not four hundred steps of a staircase.
+    const TOL = 7;
+    const simplify = (pts) => {
+      if (pts.length < 3) return pts;
+      const [a, b] = [pts[0], pts[pts.length - 1]];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      let far = 0;
+      let at = 0;
+      for (let i = 1; i < pts.length - 1; i++) {
+        const d = Math.abs((b[0] - a[0]) * (a[1] - pts[i][1]) - (a[0] - pts[i][0]) * (b[1] - a[1])) / L;
+        if (d > far) (far = d), (at = i);
+      }
+      return far <= TOL ? [a, b] : simplify(pts.slice(0, at + 1)).slice(0, -1).concat(simplify(pts.slice(at)));
+    };
+    if (ring.length < 8) return ring;
+    const half = ring.length >> 1;
+    const out = simplify(ring.slice(0, half + 1)).slice(0, -1).concat(simplify(ring.slice(half).concat([ring[0]])).slice(0, -1));
+    return out.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+  }
   // The selected blocks as one outline: round all of them, with corners
   // that barely turn dropped so it stays a shape with a handful of points.
   function blocksOutline(blocks) {
@@ -825,6 +989,7 @@
   function addPickPoint(p = cursorWorld(), { finish = false } = {}) {
     const pk = state.pick;
     if (!pk) return;
+    if (pk.kind === "paint") return; // the press that began this click has already painted
     if (pk.kind === "blocks") {
       // The smallest block under the click, so a pitch inside a park can be
       // picked by itself.
@@ -864,7 +1029,14 @@
     GCS.ui.update();
   }
   function undoPickPoint() {
-    state.pick?.pts.pop();
+    const pk = state.pick;
+    if (pk?.kind === "paint") {
+      const u = pk.undo.pop();
+      if (u?.stroke) pk.strokes.pop();
+      else if (u) pk.r = u.r;
+      return GCS.ui.update();
+    }
+    pk?.pts.pop();
     GCS.ui.update();
   }
   function confirmPick(point) {
@@ -874,6 +1046,13 @@
       state.pick = null;
       GCS.ui.update();
       return pk.cb(point ?? cursorWorld());
+    }
+    if (pk.kind === "paint") {
+      const shape = paintOutline(pk);
+      if (shape.length < 3) return toast("Nothing is painted", "warn");
+      state.pick = null;
+      GCS.ui.update();
+      return pk.cb(shape);
     }
     if (pk.kind === "blocks") {
       const shape = blocksOutline(pk.blocks);
@@ -920,7 +1099,8 @@
   function hoverCursor() {
     let c = "";
     if (state.mode === "overview" && mouse.over && !mouse.buttons && !entering) {
-      if (state.pick) c = "crosshair";
+      if (state.pick?.kind === "paint") c = paintSpace ? "grab" : nearPaintEdge(mouse.x, mouse.y) ? "ew-resize" : "crosshair";
+      else if (state.pick) c = "crosshair";
       else if (main.handleAt(mouse.x, mouse.y)) c = "move";
       else if (main.robotAt(mouse.x, mouse.y) || main.markAt(mouse.x, mouse.y) || main.contactAt(mouse.x, mouse.y) || main.areaAt(mouse.x, mouse.y)) c = "pointer";
     }
@@ -970,6 +1150,71 @@
     if (r) GCS.commands.run("robot.remote", { robot: r });
   });
   map.on("dragstart", () => (state.follow = null));
+
+  // Painting: a press on the circle's edge drags it in or out, a press
+  // anywhere else paints with the brush for as long as the button is down.
+  // Space held gives the drag back to the map, to move it.
+  let paintSpace = false;
+  window.addEventListener("keydown", (e) => e.code === "Space" && state.pick?.kind === "paint" && (paintSpace = true));
+  window.addEventListener("keyup", (e) => e.code === "Space" && (paintSpace = false));
+  const pxPerMetre = (at) => {
+    const a = main.project(at.x, at.y);
+    const b = main.project(at.x + 100, at.y);
+    return Math.hypot(b.x - a.x, b.y - a.y) / 100;
+  };
+  function nearPaintEdge(sx, sy) {
+    const pk = state.pick;
+    if (pk?.kind !== "paint") return false;
+    const c = main.project(pk.at.x, pk.at.y);
+    return Math.abs(Math.hypot(sx - c.x, sy - c.y) - pk.r * pxPerMetre(pk.at)) < 9;
+  }
+  {
+    const box = map.getContainer();
+    let paint = null;
+    const at = (e) => {
+      const b = box.getBoundingClientRect();
+      return { sx: e.clientX - b.left, sy: e.clientY - b.top };
+    };
+    box.addEventListener(
+      "pointerdown",
+      (e) => {
+        const pk = state.pick;
+        if (e.button !== 0 || state.mode !== "overview" || pk?.kind !== "paint" || paintSpace) return;
+        // Not the zoom buttons or anything else standing on the map.
+        if (e.target !== map.getCanvas()) return;
+        const { sx, sy } = at(e);
+        map.dragPan.disable();
+        if (nearPaintEdge(sx, sy)) {
+          pk.undo.push({ r: pk.r });
+          paint = { edge: true };
+        } else {
+          const w = main.toWorld(sx, sy);
+          const st = { r: BRUSHES[pk.brush], pts: [[w.x, w.y]] };
+          pk.strokes.push(st);
+          pk.undo.push({ stroke: true });
+          paint = { st };
+        }
+      },
+      true,
+    );
+    window.addEventListener("pointermove", (e) => {
+      const pk = state.pick;
+      if (!paint || pk?.kind !== "paint") return;
+      const { sx, sy } = at(e);
+      const w = main.toWorld(sx, sy);
+      if (paint.edge) pk.r = Math.max(30, Math.hypot(w.x - pk.at.x, w.y - pk.at.y));
+      else {
+        const last = paint.st.pts[paint.st.pts.length - 1];
+        if (Math.hypot(w.x - last[0], w.y - last[1]) > 3) paint.st.pts.push([w.x, w.y]);
+      }
+    });
+    window.addEventListener("pointerup", () => {
+      if (!paint) return;
+      paint = null;
+      map.dragPan.enable();
+      GCS.ui.update();
+    });
+  }
 
   // Editing the selected task's shape by dragging its handles.
   let dragged = false;
@@ -1231,6 +1476,7 @@
 
     if (state.mode === "overview") {
       const { ctx } = main.update(state, dt);
+      drawPaint(ctx);
       drawCursor(ctx);
       const pr = W.robot(state.peek);
       $("pip").hidden = !pr;
@@ -1270,10 +1516,78 @@
     }
   }
 
+  // The painted area: everything drawn solid on a spare canvas and laid on
+  // the map once at a third strength, so strokes that overlap are no darker
+  // than ones that do not.
+  let wash = null;
+  function drawPaint(ctx) {
+    const pk = state.pick;
+    if (pk?.kind !== "paint") return;
+    const cv = ctx.canvas;
+    wash ??= document.createElement("canvas");
+    if (wash.width !== cv.width || wash.height !== cv.height) [wash.width, wash.height] = [cv.width, cv.height];
+    const w = wash.getContext("2d");
+    w.setTransform(1, 0, 0, 1, 0, 0);
+    w.clearRect(0, 0, wash.width, wash.height);
+    w.setTransform(ctx.getTransform());
+    const k = pxPerMetre(pk.at);
+    const c = main.project(pk.at.x, pk.at.y);
+    w.fillStyle = w.strokeStyle = "#e03131";
+    w.lineCap = w.lineJoin = "round";
+    w.beginPath();
+    w.arc(c.x, c.y, pk.r * k, 0, Math.PI * 2);
+    w.fill();
+    for (const st of pk.strokes) {
+      const P = st.pts.map((q) => main.project(q[0], q[1]));
+      w.beginPath();
+      if (P.length === 1) {
+        w.arc(P[0].x, P[0].y, st.r * k, 0, Math.PI * 2);
+        w.fill();
+      } else {
+        w.lineWidth = st.r * 2 * k;
+        w.moveTo(P[0].x, P[0].y);
+        for (const q of P.slice(1)) w.lineTo(q.x, q.y);
+        w.stroke();
+      }
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 0.3;
+    ctx.drawImage(wash, 0, 0);
+    ctx.restore();
+    // The circle's edge, which is the part that drags.
+    ctx.save();
+    ctx.strokeStyle = "#c92a2a";
+    ctx.lineWidth = nearPaintEdge(mouse.x, mouse.y) && mouse.over ? 3.5 : 2;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, pk.r * k, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "600 11px ui-monospace, monospace";
+    ctx.fillStyle = "#c92a2a";
+    ctx.fillText(GCS.util.fmtDist(pk.r), c.x + pk.r * k * 0.71 + 6, c.y - pk.r * k * 0.71 - 4);
+    ctx.restore();
+  }
+
   function drawCursor(ctx) {
     const padCursor = state.modality === "pad";
     if (!padCursor && !state.pick) return;
     const { x: sx, y: sy } = cursorScreen();
+    if (state.pick?.kind === "paint") {
+      // The brush, at its real size on the ground.
+      if (!padCursor && (!mouse.over || nearPaintEdge(sx, sy) || paintSpace)) return;
+      ctx.strokeStyle = "#c92a2a";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(4, BRUSHES[state.pick.brush] * pxPerMetre(state.pick.at)), 0, Math.PI * 2);
+      ctx.moveTo(sx - 4, sy);
+      ctx.lineTo(sx + 4, sy);
+      ctx.moveTo(sx, sy - 4);
+      ctx.lineTo(sx, sy + 4);
+      ctx.stroke();
+      return;
+    }
     ctx.strokeStyle = state.pick ? "#4cc3ff" : "rgba(255,255,255,0.85)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1346,6 +1660,12 @@
     ackAlert,
     pick,
     pickBlocks,
+    pickPaint,
+    setBrush,
+    paintDab,
+    paintOutline,
+    BRUSHES,
+    BRUSH_NAMES,
     blocksOutline,
     centreOn,
     addPickPoint,
@@ -1360,7 +1680,9 @@
     GCS.palette.refresh();
   });
   GCS.ui.update();
-  map.once("load", () => setTimeout(fitAll, 50));
+  // Not if something is already being picked: a slow first load would pull
+  // the map away from under a search area being painted.
+  map.once("load", () => setTimeout(() => !state.pick && fitAll(), 50));
   setTimeout(() => toast("Ctrl+K or / for commands · ? for controls · plug in a controller any time"), 400);
   requestAnimationFrame(frame);
 })();

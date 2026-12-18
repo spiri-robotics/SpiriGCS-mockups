@@ -655,16 +655,24 @@ green tasks (most visible in night). The YAML colours stay as they are.
   not seen through. The mockup does not show that state. Should it, and
   what does a robot card say when it is "commandable, no picture"?
 
-- **How big is the first search block?** A report's search now starts as a
-  circle with the last contact in the middle: minutes since the report at
-  a slow lost pace (`LOST_MIN_SPEED`), between 120 m and `LOST_MAX`. For
-  somebody 40 minutes overdue that is the full 400 m, which three aircraft
-  take about four minutes to cover out to its far side (the snow scenario's
-  pair are 100 m from their last contact, and are sighted in about a
-  minute). Should the report's own words
-  narrow it ("leaving the trail northward"), should it be a ring rather
-  than a disc once they have had time to move, and should the nearest
-  stand or park be picked along with it?
+- **The first search area is painted, not drawn or picked.** "Plan a
+  search" on a report opens a red wash over a circle with the last contact
+  in the middle (minutes since the report at a slow lost pace,
+  `LOST_MIN_SPEED`, between 120 m and `LOST_MAX`). Dragging the circle's
+  edge resizes it; dragging anywhere else paints more in with one of three
+  brushes (20, 45, 90 m; keys 1 2 3 or the dots in the prompt); Backspace
+  undoes; Space and drag moves the map. Questions it leaves:
+  - There is no eraser, only undo. Is taking ground out with a brush wanted?
+  - Patches that do not touch are joined by a thin strip, because a task is
+    one shape. Should each patch be its own task, or a task hold several?
+  - The brush sizes are three dots in the prompt as well as keys, which is
+    a button outside the command registry. Keep, or keys only?
+  - On a controller, A paints one dab at the reticle and nothing resizes
+    the circle. What should the sticks do here?
+  - The block picker it replaced (`pickBlocks`) is still in the code,
+    unused. Should the map's own shapes come back as something to tap in?
+  - Should the report's own words narrow the circle ("leaving the trail
+    northward"), and should it be a ring once they have had time to move?
 
 ## Layout
 
