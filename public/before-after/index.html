@@ -462,6 +462,11 @@
 <section><h2>Getting there is faster than working there</h2>
 <p class="why">Every aircraft moved at 9 to 11 m/s whether it was flying survey lanes or crossing town to a missing child. Now lanes are flown at 9 m/s, the trip to an ordinary task and the trip home at 16, and the trip to a search or a follow at 22.</p>
 <div class="q">For Alex: these three numbers are placeholders (W.SPEED in world.js). What are the real cruise and dash speeds for the Mu, and should the operator be able to pick the urgency?</div></section>
+<section><h2>Thermal finds, daylight identifies</h2>
+<p class="why">On a search that has both kinds of aircraft, the thermal ones now fly a sweep: their lanes at 15 m/s instead of 9, reporting only that something warm is there. Each warm patch goes to the nearest daylight aircraft on the same search, which leaves its lane, flies to it, circles until its camera can make out clothing, and then goes back to the lane it left. The operator is asked once the daylight picture exists, not over a heat blob. A search with only thermal aircraft works as before, each doing both jobs.</p>
+<div class="q">For Alex: this is my guess at a division of labour, not something Spiri has said it does. Is a sweep-and-cue pattern realistic for the Mu's thermal payload, and would the sweep fly higher as well as faster?</div></section>
+<section><h2>After "Closer look", the next picture comes when there is something new in it</h2>
+<p class="why">The second question used to wait a flat 20 seconds. Now it comes after 4 seconds at the earliest, as soon as the detector can say more than it could or the camera has got a third of the way round to another side, and after 20 seconds regardless.</p></section>
 <section>
   <h2>Not shown here</h2>
   <ul class="rest">

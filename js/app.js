@@ -533,6 +533,19 @@
   // a park that asks about every passer-by is a survey nobody runs twice.
   const ASK_CONF = 0.45;
   const asked = new Map(); // detection id -> when we last asked
+  // After "Closer look": what the detector could say when you asked for
+  // one, so the next question waits for it to be able to say more.
+  const lookAgain = new Map();
+  // Which side of them the camera is on, as a bearing from them to it.
+  const sideOf = (d) => {
+    const r = W.robot(d.by);
+    return r ? Math.atan2(r.x - d.x, r.y - d.y) : 0;
+  };
+  const turned = (d, from) => {
+    const a = Math.abs(sideOf(d) - from) % (2 * Math.PI);
+    return Math.min(a, 2 * Math.PI - a);
+  };
+  const knownOf = (d) => ["child", "animal", "clothes", "bottom", "pack", "hat"].filter((k) => d.looks?.[k] != null).length;
 
   function askAbout(det, area) {
     // The question is "is this them?", and it is only a question with a
@@ -581,7 +594,14 @@
               r.circle = true;
               W.sayCircling(r);
             }
-            asked.set(det.id, W.t + 20);
+            // Ask again when there is something new to show, not on a
+            // timer. It used to wait a flat 20 seconds, however good the
+            // view had become in the first five. Now: a few seconds for
+            // the aircraft to start round, then as soon as the detector
+            // can say more than it could or the camera has got round to
+            // another side of them, and after 20 seconds regardless.
+            asked.set(det.id, W.t + 4);
+            lookAgain.set(det.id, { known: knownOf(det), conf: det.conf, side: sideOf(det), by: W.t + 20 });
           },
         },
         {
@@ -660,6 +680,15 @@
       // passed over instead of vanishing from the account of itself.
       if ((!d.person && !d.animal) || d.conf < ASK_CONF || W.t - d.t > 3) continue;
       if (W.t < (asked.get(d.id) ?? -1)) continue;
+      // A warm patch that a daylight aircraft is on its way to look at:
+      // wait for what it sees rather than asking about the blob.
+      if (W.heatOnly(d) && d.cuedAt != null && W.t - d.cuedAt < 40) continue;
+      const again = lookAgain.get(d.id);
+      // Something new is either more that the detector can say, or a
+      // different side of them: a third of the way round is a different
+      // picture even when the description has not changed.
+      if (again && W.t < again.by && knownOf(d) <= again.known && turned(d, again.side) < 1.05) continue;
+      lookAgain.delete(d.id);
       const area = W.searchAreaAt(d.x, d.y);
       if (!area) continue;
       // A search for a child does not ask about every adult it finds. It

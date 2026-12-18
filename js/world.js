@@ -1840,7 +1840,7 @@
       const seat = seatOf(a, r) ?? takeSeat(a, r);
       const from = seat ? seat.from : 0;
       const to = seat ? seat.to : a.lanes.length;
-      r.route = { path: a.lanes.slice(from, to), idx: seat ? seat.idx - from : (a.laneIdx ?? 0), alt: a.alt, loop: false, speed: 9 };
+      r.route = { path: a.lanes.slice(from, to), idx: seat ? seat.idx - from : (a.laneIdx ?? 0), alt: a.alt, loop: false, speed: r.thermal && a.searching ? W.SPEED.sweep : W.SPEED.survey };
       r.seat = seat ? a.seats.indexOf(seat) : null;
     }
   }
@@ -2092,7 +2092,7 @@
   // Fly toward a point, easing in; returns the remaining horizontal distance.
   // Metres a second: working a survey lane, going somewhere, and going
   // somewhere because it matters.
-  W.SPEED = { survey: 9, cruise: 16, urgent: 22 };
+  W.SPEED = { survey: 9, sweep: 15, cruise: 16, urgent: 22 };
   function flyToward(r, tx, ty, talt, speed, dt) {
     let arrived = false;
     if (W.zones.length) {
@@ -2396,6 +2396,26 @@
             followRoute(r, dt);
           } else approachVelocity(r, 0, 0, dt, 4);
           break;
+        case !!r.cue && r.controller == null: {
+          // Sent off its lane to look at something a thermal aircraft
+          // found: round it until the daylight camera can say what it is,
+          // a few seconds more for the operator's picture, then back to
+          // the lane it left.
+          const d = r.mode === "SURVEY" ? W.detections.find((x) => x.id === r.cue.det) : null;
+          const made = d && !heatOnly(d);
+          if (made && r.cue.madeAt == null) r.cue.madeAt = W.t;
+          if (!d || W.t > r.cue.until || (made && W.t > r.cue.madeAt + 8)) {
+            r.cue = null;
+            r.task = `${r.area} · surveying`;
+            break;
+          }
+          const ang = Math.atan2(r.x - d.x, r.y - d.y) + 0.6;
+          const far = Math.hypot(r.x - d.x, r.y - d.y) > 60;
+          flyToward(r, d.x + Math.sin(ang) * 28, d.y + Math.cos(ang) * 28, r.route?.alt ?? 38, far ? W.SPEED.urgent : 12, dt);
+          aimAt(r, d, dt, 2.5);
+          r.task = `${r.area} · checking a heat source`;
+          break;
+        }
         case r.mode === "FOLLOW": {
           const o = W.trackable(r.track);
           if (!o) {
@@ -2600,6 +2620,7 @@
     GCS.scenarios?.tick();
     // Anything else that has to look at the world every step: a search
     // task deciding whether to put something in front of the operator.
+    cueHeat();
     GCS.emit("tick");
   };
 
@@ -2624,7 +2645,50 @@
     const k = HALF_W / (r.zoom ?? 1);
     return Math.abs((v[0] * rt[0] + v[1] * rt[1]) / d) <= k && Math.abs((v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) / d) <= k * 0.75;
   }
+  // Found by heat, and no daylight look at it yet.
+  // (Thermal can tell a child from an adult by size on a good view, but
+  // never what they are wearing, and the description is mostly clothes.)
+  const heatOnly = (d) => !!d.thermal && d.looks?.animal !== true && !d.looks?.clothes;
+  W.heatOnly = heatOnly;
+  // Thermal finds, daylight identifies. On a search with both kinds of
+  // aircraft the thermal ones sweep their lanes fast, and a warm patch they
+  // cannot make out goes to the nearest daylight aircraft on the same
+  // search, which leaves its lane to look. The operator hears about it
+  // once there is something to see rather than being asked to judge a
+  // blob.
+  function cueHeat() {
+    // Only a patch that has stayed unidentified for a few seconds: most
+    // of the time the thermal aircraft's own daylight camera settles it on
+    // the next frame, and pulling another aircraft off its lane for that
+    // is a lane not flown.
+    for (const d of W.detections) d.heatSince = heatOnly(d) ? (d.heatSince ?? W.t) : null;
+    for (const a of W.areas) {
+      if (!a.searching || a.done) continue;
+      const lookers = a.robots.map(W.robot).filter((r) => r && r.kind !== "ptz" && !r.thermal && r.controller == null);
+      if (!lookers.length) continue;
+      for (const d of W.detections) {
+        if (!heatOnly(d) || W.t - d.t > 20 || (d.cuedAt != null && W.t - d.cuedAt < 45) || !W.inArea(a, d.x, d.y)) continue;
+        const free = lookers.filter((r) => !r.cue && r.mode === "SURVEY").sort((p, q) => Math.hypot(p.x - d.x, p.y - d.y) - Math.hypot(q.x - d.x, q.y - d.y));
+        if (!free.length) break;
+        const r = free[0];
+        r.cue = { det: d.id, until: W.t + 15 + Math.hypot(r.x - d.x, r.y - d.y) / 12 + 20 };
+        d.cuedAt = W.t;
+        d.cuedTo = r.id;
+        const finder = W.robot(d.by);
+        W.alert(r, "info", `cue-${d.id}`, `Heat source from ${finder ? finder.name : "thermal"} · ${r.name} sent to look`, { x: d.x, y: d.y });
+      }
+    }
+  }
   function detect(r) {
+    // A thermal aircraft on a search that also has daylight aircraft flies
+    // a sweep: fast, and only saying where something warm is. Saying what
+    // it is belongs to the aircraft that gets sent to look. On a search
+    // with nothing else to send, it does both jobs itself as before.
+    const a = r.thermal && r.mode === "SURVEY" && r.area ? W.area(r.area) : null;
+    r.sweep = !!a?.searching && a.robots.some((id) => {
+      const o = W.robot(id);
+      return o && o.kind !== "ptz" && !o.thermal && o.controller == null;
+    });
     const range = r.kind === "ptz" ? 90 * r.zoom : 75;
     for (const p of W.people) seen(r, range, p, p.dog ? "Animal" : "Person");
     for (const c of W.traffic) seen(r, range, c, "Vehicle");
@@ -2652,7 +2716,7 @@
     // shade is not much to go on by eye; one warm patch between cold
     // leaves is hard to miss. So an aircraft that has one reports on a
     // glimpse, and is surer that something is there.
-    const byDay = view.clear >= 0.3;
+    const byDay = view.clear >= 0.3 && !r.sweep;
     const byHeat = !!r.thermal && view.warm >= 0.1;
     if (!byDay && !byHeat) return;
     // Found by heat alone: the daylight camera on the same aircraft has
