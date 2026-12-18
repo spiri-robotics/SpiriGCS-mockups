@@ -486,6 +486,28 @@
   // The path is in milsymbol's own 200-unit grid; FIGURE_ORIGIN and FIGURE_SPAN
   // are the viewBox it draws into (23.75 23.75 152.5 152.5).
   const FIGURE = "M113,80 A13,13 0 1,1 87,80 A13,13 0 1,1 113,80 Z M83,128 L89,105 Q100,98 111,105 L117,128 Z";
+  // The same goes for an animal and a vessel, which the standard draws as
+  // the same empty frame as each other: an animal on four legs (heavier and
+  // larger for a large one, which is the one worth a second look) and a hull
+  // with a tower on it.
+  const BEAST = "M72,96 L124,96 L132,86 L142,86 L140,98 Q138,104 132,104 L132,112 Q132,116 128,116 L128,128 L120,128 L120,116 L84,116 L84,128 L76,128 L76,116 Q68,116 68,110 L68,104 L60,96 L64,92 Z";
+  const HULL = "M60,100 L140,100 L128,120 L72,120 Z M92,78 L108,78 L108,100 L92,100 Z";
+  const INSIDE = { animal: { d: BEAST, k: 0.8 }, big: { d: BEAST, k: 1.15 }, hull: { d: HULL, k: 1 } };
+  function stampInside(canvas, faded, which) {
+    const { d, k: grow } = INSIDE[which];
+    const c = canvas.getContext("2d");
+    const k = canvas.width / FIGURE_SPAN;
+    c.save();
+    c.setTransform(k, 0, 0, k, -FIGURE_ORIGIN * k, -FIGURE_ORIGIN * k);
+    // Grown about the middle of the frame, which is (100, 100) in this grid.
+    c.translate(100, 102);
+    c.scale(grow, grow);
+    c.translate(-100, -106);
+    c.globalAlpha = faded ? 0.4 : 1;
+    c.fillStyle = "#000000";
+    c.fill(new Path2D(d));
+    c.restore();
+  }
   const [FIGURE_ORIGIN, FIGURE_SPAN] = [23.75, 152.5];
   function stampFigure(canvas, faded) {
     const c = canvas.getContext("2d");
@@ -498,8 +520,8 @@
     c.restore();
   }
 
-  function milSymbol(sidc, { direction = null, faded = false } = {}) {
-    const key = `${sidc}|${direction ?? ""}|${faded ? 1 : 0}|${GCS.colors.tak}`;
+  function milSymbol(sidc, { direction = null, faded = false, inside = null } = {}) {
+    const key = `${sidc}|${direction ?? ""}|${faded ? 1 : 0}|${GCS.colors.tak}|${inside ?? ""}`;
     let m = milCache.get(key);
     if (!m) {
       const o = { size: 17, outlineWidth: 3, outlineColor: "#ffffff", colorMode: milColors() };
@@ -510,6 +532,7 @@
       const a = sym.getAnchor();
       m = { canvas: sym.asCanvas(2), w: width, h: height, ax: a.x, ay: a.y };
       if (sidc === GCS.MIL.person) stampFigure(m.canvas, faded);
+      if (inside) stampInside(m.canvas, faded, inside);
       milCache.set(key, m);
     }
     return m;
@@ -1033,13 +1056,14 @@
         } else {
           // Unknown, on the ground: a person, or a vehicle. Faded once
           // it's stale. (It was a yellow diamond with a question mark.)
-          drawMil(ctx, milSymbol(d.kind === "Vessel" ? GCS.MIL.vessel : d.kind === "Vehicle" ? GCS.MIL.vehicle : d.kind === "Animal" ? GCS.MIL.animal : GCS.MIL.person, { faded: stale }), p.x, p.y);
+          drawMil(ctx, milSymbol(d.kind === "Vessel" ? GCS.MIL.vessel : d.kind === "Vehicle" ? GCS.MIL.vehicle : d.kind === "Animal" ? GCS.MIL.animal : GCS.MIL.person, { faded: stale, inside: d.kind === "Vessel" ? "hull" : d.kind === "Animal" ? (d.big ? "big" : "animal") : null }), p.x, p.y);
         }
         if (!mini) {
           if (s.layers.detlabels || d.id === s.selectedMark) {
             // A mark that stopped moving looks live unless it says otherwise.
             const age = W.t - d.t;
-            const t = stale || lost > 0 ? `${d.kind}, last seen ${age < 90 ? `${Math.round(age)} s` : `${Math.round(age / 60)} min`} ago` : `${d.kind}, seen by ${d.by}`;
+            const what = d.big ? "Large animal" : d.kind;
+            const t = stale || lost > 0 ? `${what}, last seen ${age < 90 ? `${Math.round(age)} s` : `${Math.round(age / 60)} min`} ago` : `${what}, seen by ${d.by}`;
             ctx.font = "11px system-ui, sans-serif";
             const ly = bookSpace(p.x + 17, p.y - 15, ctx.measureText(t).width, 12) + 9;
             label(ctx, t, p.x + 17, ly, { size: 11, font: "system-ui, sans-serif", color: stale || lost > 0 ? "#9aa" : GCS.colors.detection });
@@ -1724,5 +1748,5 @@
     ctx.fillText(s, x, y);
   }
 
-  GCS.map = { create, ll, xy, statusOf, statusFull, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, LAYERS, LAYER_GROUPS, LABEL_LAYERS, BASES, outlineOf, outlines };
+  GCS.map = { create, ll, xy, statusOf, statusFull, badgeAt, MODE_COLOR, STATUS, KIND_ICON, FIGURE, HULL, LAYERS, LAYER_GROUPS, LABEL_LAYERS, BASES, outlineOf, outlines };
 })();

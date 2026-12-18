@@ -1386,6 +1386,18 @@
     },
   });
 
+  define({
+    id: "alert.animals",
+    group: "Alerts",
+    icon: "🐾",
+    title: () => (W.notifyAllAnimals ? "Stop notifying for small and medium animals" : "Notify for small and medium animals too"),
+    desc: "Large animals always notify. The rest are marked on the map without a word unless this is on",
+    run: () => {
+      W.notifyAllAnimals = !W.notifyAllAnimals;
+      return W.notifyAllAnimals ? "Every animal detected will notify" : "Only large animals will notify";
+    },
+  });
+
   // Alert thresholds as mission configuration: see W.ALERT_PROFILES. The
   // profile is picked for the job, the way a crew picks a radio plan, and
   // what it changes is what reaches the operator, not what the aircraft do.

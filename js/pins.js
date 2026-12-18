@@ -42,7 +42,7 @@
     for (const r of W.robots) {
       if (r === self) continue;
       if (r.kind === "ptz") out.push({ ref: r.id, name: r.name.toUpperCase(), kind: "air", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 1, aff: "f", sidc: "SFGPUUS---", mast: true, gz: r.gz, robot: true });
-      else out.push({ ref: r.id, name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMFQ---", gz: r.gz, robot: true });
+      else out.push({ ref: r.id, name: r.name.toUpperCase(), kind: r.alt > 0.5 ? "air" : "ground", x: r.x, y: r.y, agl: r.alt, vouched: true, ce: 2, aff: "f", sidc: "SFAPMHQ---", gz: r.gz, robot: true });
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
@@ -65,6 +65,8 @@
       let svg = new window.ms.Symbol(sidc, { size: 26, colorMode }).asSVG();
       // The same figure the map stamps inside an unidentified person's frame.
       if (sidc === GCS.MIL.person && GCS.map.FIGURE) svg = svg.replace("</svg>", `<path d="${GCS.map.FIGURE}" fill="black"/></svg>`);
+      // And the hull it stamps inside a vessel's.
+      if (sidc === GCS.MIL.vessel && GCS.map.HULL) svg = svg.replace("</svg>", `<path d="${GCS.map.HULL}" fill="black"/></svg>`);
       img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       symbols.set(key, img);
     }

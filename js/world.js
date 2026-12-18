@@ -2917,6 +2917,7 @@
   }
   // How big an animal is, as a camera would put it. Size is most of what
   // tells a hare from a moose from above, and all of what thermal has.
+  W.notifyAllAnimals = false;
   const sizeWord = (p) => ((p.size ?? 1) < 0.7 ? "small" : (p.size ?? 1) < 1.9 ? "medium-sized" : "large");
   function detect(r) {
     // A thermal aircraft on a search that also has daylight aircraft flies
@@ -2984,6 +2985,9 @@
         // What it is called on the map and in the alerts: a vessel is a
         // vehicle to the detector's logic, and not to anybody reading.
         kind: p.what ?? kind,
+        // A large animal is its own matter (a moose, a bear): it is drawn
+        // heavier and it is the only animal that speaks up by itself.
+        big: kind === "Animal" && sizeWord(p) === "large",
         conf: want,
         by: r.id,
         // What the detector can make out about them, which is not the same
@@ -3012,7 +3016,11 @@
       // The app renders a snapshot (det.snap) from this camera, cropped to
       // the subject's bounding box.
       GCS.emit("detection", det);
-      const al = W.alert(r, "info", `det-${p.id}`, `${p.what ?? kind} detected (${Math.round(det.conf * 100)}%)`, { x: det.x, y: det.y });
+      // Small and medium animals are marked on the map and say nothing: a
+      // wood has a hare every hundred metres, and an operator told about
+      // each one stops reading alerts. W.notifyAllAnimals turns them on.
+      const quiet = kind === "Animal" && !det.big && !W.notifyAllAnimals;
+      const al = quiet ? null : W.alert(r, "info", `det-${p.id}`, `${det.big ? "Large animal" : (p.what ?? kind)} detected (${Math.round(det.conf * 100)}%)`, { x: det.x, y: det.y });
       if (al) {
         al.det = det.id;
         al.snap = det.snap;
