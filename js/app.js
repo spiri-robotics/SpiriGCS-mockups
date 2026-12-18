@@ -40,7 +40,10 @@
       ...Object.fromEntries(GCS.map.LAYERS.map((l) => [l.id, !!l.on])),
       ...JSON.parse(localStorage.getItem("gcs-layers-3") ?? "{}"),
     },
-    base: localStorage.getItem("gcs-base") ?? "mock",
+    // The snow world is nowhere on Earth: imagery of Halifax under it is
+    // the wrong place showing through, so it only has the drawn base. The
+    // town's remembered choice is left alone for when you go back.
+    base: GCS.worldId === "snow" ? "mock" : (localStorage.getItem("gcs-base") ?? "mock"),
     layersOpen: false,
     // Dev: which HUD design the camera view draws (classic | pins).
     hudStyle: localStorage.getItem("gcs-hud") ?? "pins",
@@ -242,7 +245,7 @@
 
   function applyLayers() {
     localStorage.setItem("gcs-layers-3", JSON.stringify(state.layers));
-    localStorage.setItem("gcs-base", state.base);
+    if (GCS.worldId !== "snow") localStorage.setItem("gcs-base", state.base);
     main.setLayers(state.layers, state.base);
     mini.setLayers(state.layers, state.base);
     main.refresh();
@@ -257,6 +260,7 @@
     applyLayers();
   }
   function setBase(id) {
+    if (GCS.worldId === "snow" && id !== "mock") return toast("The snow world is not a real place: there is no imagery of it", "warn");
     state.base = id;
     applyLayers();
   }

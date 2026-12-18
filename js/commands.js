@@ -1578,7 +1578,7 @@
       icon: "▭",
       title: `Base map: ${b.label}`,
       desc: b.desc,
-      check: (s) => (s.base === b.id ? "Already showing" : true),
+      check: (s) => (GCS.worldId === "snow" && b.id !== "mock" ? "The snow world is not a real place" : s.base === b.id ? "Already showing" : true),
       run: () => app().setBase(b.id),
     });
   }
