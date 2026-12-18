@@ -60,11 +60,15 @@
   // Day: a light map like a printed topo sheet, for reading in sunlight.
   // The overlay (robot labels on dark plates, haloed text) works on both.
   // Beyond the edge of the map data there's nothing: black, not more land.
+  // The ground carries on past the edge of the detailed data, in the plain
+  // land colour, with the roads and water that run out that far. It was
+  // masked to black at the edge for a while, which made a neat rectangle
+  // and threw away map that was there.
   const UNMAPPED = "#07090b";
   const THEMES = {
     dark: {
       ground: GROUND_COLORS,
-      background: UNMAPPED,
+      background: GROUND_COLORS.land,
       trees: "#2c4f27",
       buildings: ["#6f6a62", "#636870", "#74695a", "#5d5752"],
       shade: "#000000",
@@ -85,7 +89,7 @@
         path: "#ecebe6",
         land: "#e9ecdf",
       },
-      background: UNMAPPED,
+      background: "#e9ecdf",
       trees: "#7fae6a",
       buildings: ["#b9b2a6", "#aeb3ba", "#bfb3a0", "#a9a39a"],
       shade: "#5c5a4a",
@@ -97,6 +101,8 @@
     THEMES.day.trees = "#3f6b52";
     Object.assign(GROUND_COLORS, { land: "#39424a", wood: "#2f3d3a", grass: "#39424a", water: "#2c4656", road: "#59636b", park: "#39424a" });
     THEMES.dark.trees = "#1f3a2c";
+    THEMES.day.background = THEMES.day.ground.land;
+    THEMES.dark.background = GROUND_COLORS.land;
   }
   const B = W.bounds;
   const land = polygon([[B.x0, B.y0], [B.x1, B.y0], [B.x1, B.y1], [B.x0, B.y1]], { kind: "land" });
@@ -206,11 +212,11 @@
       },
       terrain: { source: "dem", exaggeration: 1 },
       layers: [
-        { id: "background", type: "background", paint: { "background-color": UNMAPPED } },
+        { id: "background", type: "background", paint: { "background-color": GROUND_COLORS.land } },
         { id: "satellite", type: "raster", source: "satellite", layout: { visibility: "none" } },
         { id: "ground", type: "fill", source: "ground", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
         { id: "hill", type: "fill", source: "hill", paint: { "fill-color": ex("kind"), "fill-antialias": false } },
-        { id: "beyond", type: "fill", source: "beyond", paint: { "fill-color": UNMAPPED, "fill-antialias": false } },
+        { id: "beyond", type: "fill", source: "beyond", layout: { visibility: "none" }, paint: { "fill-color": UNMAPPED, "fill-antialias": false } },
         {
           id: "hillshade",
           type: "hillshade",
@@ -1402,7 +1408,7 @@
         map.setPaintProperty("ground", "fill-opacity", sat ? 0.15 : 1);
         map.setPaintProperty("hill", "fill-opacity", sat ? 0.15 : 1);
         // Satellite imagery carries on past the edge; don't mask it.
-        map.setLayoutProperty("beyond", "visibility", sat ? "none" : "visible");
+        map.setLayoutProperty("beyond", "visibility", "none");
       },
       setTheme(t) {
         theme = t;
