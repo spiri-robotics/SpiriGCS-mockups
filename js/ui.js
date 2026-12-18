@@ -207,9 +207,11 @@
     head.append(el("span", "", s.group.size ? `New task with group of ${s.group.size}` : "New task"));
     top.append(head);
     const news = el("div", "new-tasks");
-    for (const [id, word] of [["area.watch", "Watch"], ["area.patrol", "Patrol"], ["area.survey", "Survey"], ["area.follow", "Follow"], ["area.fromYaml", "From YAML"]]) {
+    for (const [id, word] of [["area.watch", "Watch"], ["area.patrol", "Patrol"], ["area.survey", "Survey"], ["area.follow", "Follow"], ["area.fromYaml", "From YAML"], ["zone.add", "Keep-out"]]) {
       const cmd = C.get(id);
-      const b = el("button", `new-task ${id === "area.fromYaml" ? "wide" : ""}`);
+      // (A keep-out area is not a task, but this is where you go to draw on
+      // the map, and it had no button anywhere: only Shift+K and the palette.)
+      const b = el("button", "new-task");
       b.type = "button";
       b.title = typeof cmd.desc === "function" ? cmd.desc({}) : cmd.desc;
       b.append(el("span", "kind", cmd.icon), el("span", "", word));
