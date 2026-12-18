@@ -2156,6 +2156,7 @@
   // 35. The lane speed is still a guess, and the thermal sweep is held to
   // the ordinary pace rather than above it.
   if (SNOW) W.SPEED = { survey: 9, sweep: 12, cruise: 12, urgent: 35 };
+  const BRAKE = 4; // m/s², against the 5 it can change its velocity by
   function flyToward(r, tx, ty, talt, speed, dt) {
     let arrived = false;
     if (W.zones.length) {
@@ -2185,7 +2186,13 @@
     const dx = tx - r.x;
     const dy = ty - r.y;
     const d = arrived ? 0 : Math.hypot(dx, dy);
-    const want = Math.min(speed, Math.hypot(dx, dy) * 0.7);
+    // Slow down in time to stop on the point. It used to ease off only
+    // over the last 50 m whatever it was doing, which is enough from 12 m/s
+    // and nowhere near enough from 35: it went through its survey start at
+    // 31 m/s and had to come back for it. Now it brakes from as far out as
+    // its speed needs (v² = 2·a·d, a little inside what it can pull).
+    const left = Math.hypot(dx, dy);
+    const want = Math.min(speed, left * 0.7, Math.sqrt(2 * BRAKE * left));
     const wx = Math.hypot(dx, dy) > 0.01 ? (dx / Math.hypot(dx, dy)) * want : 0;
     const wy = Math.hypot(dx, dy) > 0.01 ? (dy / Math.hypot(dx, dy)) * want : 0;
     approachVelocity(r, wx, wy, dt, 5);
