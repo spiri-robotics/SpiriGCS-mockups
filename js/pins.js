@@ -46,7 +46,7 @@
     }
     for (const d of W.detections) {
       const stale = W.t - d.t > W.DET_FADE;
-      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, det: d.car ? "vehicle" : d.kind === "Animal" ? "animal" : "person", sidc: d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
+      out.push({ ref: d.id, name: `${d.kind.toUpperCase()} ${d.id}`, kind: "ground", x: d.x, y: d.y, agl: 0, vouched: true, ce: stale ? 12 : 6, aff: "u", stale, det: d.car ? "vehicle" : d.kind === "Animal" ? "animal" : "person", sidc: d.kind === "Vessel" ? GCS.MIL.vessel : d.car ? GCS.MIL.vehicle : GCS.MIL.person, note: `${Math.round(d.conf * 100)}%${stale ? ", stale" : ""}` });
     }
     for (const m of W.markers) out.push({ name: m.label, kind: "ground", x: m.x, y: m.y, agl: 0, vouched: true, ce: 3, aff: "m" });
     return out;

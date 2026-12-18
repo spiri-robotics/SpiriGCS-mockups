@@ -655,11 +655,42 @@
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     scene.add(m);
   }
+  // A submarine on the surface: most of it is under the water. A long dark
+  // back awash, the sail standing out of it, and a line of white where it
+  // pushes the water. X is forward, as with the cars.
+  const boat = new T.Group();
+  {
+    const hullMat = lambert(0x1d2226, { heat: 0.3 });
+    const hull = new T.Mesh(new T.CylinderGeometry(3.6, 3.6, 62, 14).rotateZ(Math.PI / 2), hullMat);
+    hull.position.z = -2.3;
+    const bow = new T.Mesh(new T.SphereGeometry(3.6, 12, 8), hullMat);
+    bow.position.set(31, 0, -2.3);
+    const stern = new T.Mesh(new T.ConeGeometry(3.6, 12, 12).rotateZ(Math.PI / 2), hullMat);
+    stern.position.set(-37, 0, -2.3);
+    const sail = new T.Mesh(new T.BoxGeometry(9, 2.4, 5.2), hullMat);
+    sail.position.set(7, 0, 3.2);
+    const planes = new T.Mesh(new T.BoxGeometry(2.2, 8, 0.35), hullMat);
+    planes.position.set(8, 0, 4);
+    const mast = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 3.4, 6).rotateX(Math.PI / 2), hullMat);
+    mast.position.set(8.5, 0, 7.4);
+    const wake = new T.Mesh(new T.PlaneGeometry(70, 7), lambert(0xdfe8ee, { heat: 0.12, transparent: true, opacity: 0.55 }));
+    wake.position.set(-52, 0, 0.06);
+    boat.add(hull, bow, stern, sail, planes, mast, wake);
+    boat.visible = false;
+    scene.add(boat);
+  }
   const tmp = new T.Object3D();
   function syncTraffic() {
-    const n = Math.min(W.traffic.length, TRAFFIC_MAX);
+    const ship = W.traffic.find((c) => c.vessel);
+    boat.visible = !!ship;
+    if (ship) {
+      boat.position.set(ship.x, ship.y, 0);
+      boat.rotation.set(0, 0, Math.PI / 2 - ship.hdg);
+    }
+    const cars = ship ? W.traffic.filter((c) => !c.vessel) : W.traffic;
+    const n = Math.min(cars.length, TRAFFIC_MAX);
     for (let i = 0; i < n; i++) {
-      const c = W.traffic[i];
+      const c = cars[i];
       tmp.position.set(c.x, c.y, W.groundZ(c.x, c.y));
       tmp.rotation.set(0, 0, Math.PI / 2 - c.hdg);
       tmp.updateMatrix();

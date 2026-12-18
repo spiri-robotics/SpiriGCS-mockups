@@ -460,6 +460,7 @@
     person: "SUGPU-----", // unknown, on the ground: a detected person
     vehicle: "SUGPEVC---", // unknown ground vehicle: a detected vehicle
     animal: "SUGP------", // unknown, on the ground, no figure in it: a detected animal
+    vessel: "SUSP------", // unknown, on the sea surface: a detected vessel
   };
   let satWarned = false;
   const milCache = new Map();
@@ -974,7 +975,7 @@
       // begin with, an aircraft following somebody would otherwise be
       // following nothing you could see.
       const tasked = new Set(W.areas.filter((a) => a.geom.type === "object").map((a) => a.geom.ref));
-      const markShown = (m) => tasked.has(m.id) || (W.isDetection(m) ? (m.kind === "Vehicle" ? s.layers.vehicles : s.layers.people) : s.layers.markers);
+      const markShown = (m) => tasked.has(m.id) || (W.isDetection(m) ? (m.kind === "Vessel" ? true : m.kind === "Vehicle" ? s.layers.vehicles : s.layers.people) : s.layers.markers);
       const selMark = !mini && W.mark(s.selectedMark);
       if (selMark && markShown(selMark)) {
         const p = P(selMark.x, selMark.y - 0);
@@ -1026,7 +1027,7 @@
         } else {
           // Unknown, on the ground: a person, or a vehicle. Faded once
           // it's stale. (It was a yellow diamond with a question mark.)
-          drawMil(ctx, milSymbol(d.kind === "Vehicle" ? GCS.MIL.vehicle : d.kind === "Animal" ? GCS.MIL.animal : GCS.MIL.person, { faded: stale }), p.x, p.y);
+          drawMil(ctx, milSymbol(d.kind === "Vessel" ? GCS.MIL.vessel : d.kind === "Vehicle" ? GCS.MIL.vehicle : d.kind === "Animal" ? GCS.MIL.animal : GCS.MIL.person, { faded: stale }), p.x, p.y);
         }
         if (!mini) {
           if (s.layers.detlabels || d.id === s.selectedMark) {

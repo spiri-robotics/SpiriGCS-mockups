@@ -1412,6 +1412,18 @@
     },
   });
   define({
+    id: "scenario.submarine",
+    available: () => !W.snow,
+    group: "Alerts",
+    icon: "⚲",
+    title: "Scenario: unannounced submarine",
+    desc: "A submarine comes up the harbour on the surface; the harbour patrol picks it up and the decision is yours",
+    run: () => {
+      GCS.scenarios.submarine();
+      return "Harbour scenario running";
+    },
+  });
+  define({
     id: "scenario.lostChild",
     available: () => !W.snow,
     group: "Alerts",

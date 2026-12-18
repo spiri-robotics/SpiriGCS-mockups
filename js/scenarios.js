@@ -306,6 +306,7 @@
   function tick() {
     if (!run) return;
     if (run.kind === "wander-off") return tickWanderOff();
+    if (run.kind === "submarine") return tickSubmarine();
     if (run.found) return;
     // The search is whatever the operator starts after the report: any
     // survey looking for somebody. It is theirs, and the scenario only
@@ -945,12 +946,129 @@
     run.drive = { route, name };
   }
 
-  const ALL = { "lost-child": lostChild, "wander-off": wanderOff, "lost-pair": lostPair };
+  // ---- An unannounced submarine in the harbour ---------------------------
+  //
+  // Nothing is reported and nobody is asked to look. A submarine comes up
+  // the harbour on the surface while the harbour patrol is on its usual
+  // run, and the patrol's camera picks it up. The ground station says what
+  // it sees and what it does not know (no schedule, no AIS), and the
+  // operator decides: track and report, look closer, or let it go.
+  function submarine() {
+    clear();
+    if (W.snow) return toast("This scenario belongs to the harbour: switch back to the town world", "warn");
+    // Down the harbour from the north-east, where the water is open, and
+    // along the outside of the wharves: clear of every pier, and across
+    // the patrol's line.
+    const pts = [[935, 635], [918, 500], [900, 380], [888, 260], [896, 170], [912, 90], [925, 20], [932, -60]];
+    const route = measure(pts);
+    const q = at(route, 0);
+    const boat = { id: "S-scn", x: q.x, y: q.y, hdg: Math.atan2(q.ux, q.uy), moving: false, scripted: true, vessel: true, what: "Vessel" };
+    W.traffic.push(boat);
+    run = { kind: "submarine", car: boat.id, route, s: 0, speed: 2.6, phase: "transit", started: W.t, lastT: W.t, people: [], areas: [], marks: [], held: 0, watched: 0 };
+    toast("Scenario running: the harbour patrol is on its usual run", "ok");
+    return run;
+  }
+
+  function subCard(det, again) {
+    GCS.app?.snapshot?.(det);
+    const by = W.robot(det.by);
+    // Whoever on the harbour had it first: the aircraft HAWK-2 is flying
+    // along the waterfront, the ferry watch, or the harbour camera.
+    const job = by?.controller ? `${by.controller} flying the waterfront` : (by?.area && W.area(by.area)?.name) || (by?.kind === "ptz" ? "harbour camera" : "");
+    const who = by ? `${by.name}${job ? ` · ${job}` : ""}` : "a camera";
+    GCS.ui?.askConfirm?.({
+      title: again ? "Unannounced vessel · closer look" : "Unannounced vessel · possible submarine",
+      sub: `Low dark hull with a sail, about 60 m, making 5 knots south down the harbour.\nNot on the port schedule. No AIS.\nSeen by ${who}`,
+      img: det.snap,
+      actions: [
+        { label: "Track and report", kind: "yes", run: () => subTrack(det, false) },
+        ...(again ? [] : [{ label: "Closer look", kind: "", run: () => subTrack(det, true) }]),
+        { label: "Dismiss", kind: "no", run: () => {
+          W.alert(null, "info", `scenario-decide-${W.t}`, "OP-1 decided: dismiss the vessel", { x: det.x, y: det.y });
+          run.phase = "dismissed";
+          result(false, "Let go", ["An unannounced submarine went down the harbour and nobody was told.", "It was seen and put in front of you; the decision not to act was the operator's, and is in the log."], submarine);
+        } },
+      ],
+    });
+  }
+
+  // Put the nearest free aircraft on it. Not the patrol's own: that one has
+  // somebody flying it and a run to finish.
+  function subTrack(det, look) {
+    let a = W.areas.find((x) => x.kind === "follow" && x.geom.ref === det.id);
+    if (!a) {
+      const free = W.robots
+        .filter((r) => r.kind !== "ptz" && r.controller == null && r.battery > 30)
+        .sort((p, q) => (p.area ? 1 : 0) - (q.area ? 1 : 0) || Math.hypot(p.x - det.x, p.y - det.y) - Math.hypot(q.x - det.x, q.y - det.y))[0];
+      a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: free ? [free] : [], name: "Unannounced vessel" });
+      a.alt = 70;
+      run.areas.push(a.id);
+      run.follower = free?.id ?? null;
+      GCS.app?.selectArea?.(a.id, { fly: true });
+    }
+    const r = W.robot(run.follower);
+    if (look) {
+      if (r) r.circle = true;
+      W.alert(null, "info", `scenario-decide-${W.t}`, `OP-1 decided: closer look at the vessel${r ? ` with ${r.name}` : ""}`, { x: det.x, y: det.y });
+      run.phase = "looking";
+      run.askAt = W.t + 25;
+      return;
+    }
+    if (r) r.circle = false;
+    W.alert(null, "info", `scenario-decide-${W.t}`, `OP-1 decided: track the vessel${r ? ` with ${r.name}` : ""} and report it`, { x: det.x, y: det.y });
+    W.alert(r, "crit", "sub-report", "Reported: position, heading and photograph shared to TAK (mock)", { x: det.x, y: det.y });
+    run.phase = "tracking";
+    run.trackAt = W.t;
+  }
+
+  function tickSubmarine() {
+    const dt = W.t - run.lastT;
+    run.lastT = W.t;
+    if (!(dt > 0)) return;
+    const boat = W.traffic.find((c) => c.id === run.car);
+    if (!boat) return;
+    run.s = Math.min(run.route.L, run.s + run.speed * dt);
+    const q = at(run.route, run.s);
+    Object.assign(boat, { x: q.x, y: q.y, hdg: Math.atan2(q.ux, q.uy) });
+    if (run.result) return;
+    const det = W.detections.find((d) => d.car === run.car);
+    const fresh = det && W.t - det.t < 4;
+    if (run.phase === "transit" && fresh && det.conf > 0.5 && !GCS.ui?.confirmOpen?.()) {
+      run.phase = "asked";
+      run.seenAt = W.t;
+      const by = W.robot(det.by);
+      W.alert(by, "crit", "sub-seen", `Unannounced vessel in the harbour · possible submarine · not on the schedule, no AIS`, { x: det.x, y: det.y });
+      return subCard(det, false);
+    }
+    if (run.phase === "looking" && W.t > run.askAt && fresh && !GCS.ui?.confirmOpen?.()) {
+      run.phase = "asked";
+      return subCard(det, true);
+    }
+    if (run.phase === "tracking") {
+      run.watched += dt;
+      if (fresh) run.held += dt;
+      if (W.t - run.trackAt > 60 || run.s >= run.route.L) {
+        const share = run.held / Math.max(1, run.watched);
+        const r = W.robot(run.follower);
+        return result(share > 0.7, share > 0.7 ? "Contact held and reported" : "Reported, but the contact was lost", [
+          `Picked up ${clock(run.seenAt - run.started)} after it entered the harbour.`,
+          `${r ? r.name : "No aircraft"} kept it in view ${Math.round(share * 100)}% of the time since.`,
+          "Every decision was the operator's, and each is in the log.",
+        ], submarine);
+      }
+    }
+    if (run.phase === "transit" && run.s >= run.route.L) {
+      run.phase = "missed";
+      result(false, "It went through unseen", ["A submarine ran the length of the harbour on the surface and no camera picked it up."], submarine);
+    }
+  }
+
+  const ALL = { "lost-child": lostChild, "wander-off": wanderOff, "lost-pair": lostPair, submarine };
 
   // The picture a search has to go on, while there is a report open.
   const reference = () => (run?.kind === "lost-child" && !run.found ? { img: PORTRAIT, label: "From the report" } : null);
 
-  GCS.scenarios = { reference, lostChild, lostPair, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
+  GCS.scenarios = { reference, lostChild, lostPair, submarine, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your

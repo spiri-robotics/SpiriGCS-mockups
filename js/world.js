@@ -2769,7 +2769,9 @@
     });
     const range = r.kind === "ptz" ? 90 * r.zoom : 75;
     for (const p of W.people) seen(r, range, p, p.dog ? "Animal" : "Person");
-    for (const c of W.traffic) seen(r, range, c, "Vehicle");
+    // Something the size of a ship on open water is seen from much further
+    // off than a car in a street.
+    for (const c of W.traffic) seen(r, c.vessel ? range * 6 : range, c, "Vehicle");
   }
   function seen(r, range, p, kind) {
     const d = Math.hypot(p.x - r.x, p.y - r.y);
@@ -2818,7 +2820,9 @@
         id: `D-${++detSeq}`,
         subject: p.id,
         ...(kind === "Person" ? { person: p.id } : kind === "Animal" ? { animal: p.id } : { car: p.id }),
-        kind,
+        // What it is called on the map and in the alerts: a vessel is a
+        // vehicle to the detector's logic, and not to anybody reading.
+        kind: p.what ?? kind,
         conf: want,
         by: r.id,
         // What the detector can make out about them, which is not the same
@@ -2847,7 +2851,7 @@
       // The app renders a snapshot (det.snap) from this camera, cropped to
       // the subject's bounding box.
       GCS.emit("detection", det);
-      const al = W.alert(r, "info", `det-${p.id}`, `${kind} detected (${Math.round(det.conf * 100)}%)`, { x: det.x, y: det.y });
+      const al = W.alert(r, "info", `det-${p.id}`, `${p.what ?? kind} detected (${Math.round(det.conf * 100)}%)`, { x: det.x, y: det.y });
       if (al) {
         al.det = det.id;
         al.snap = det.snap;

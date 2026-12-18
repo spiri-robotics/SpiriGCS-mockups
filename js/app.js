@@ -432,7 +432,7 @@
     // (6 m for a 4.4 m car).
     // A child gets a tighter frame than an adult: the same picture of
     // somebody two thirds the height left her small in the middle of it.
-    const fov = 2 * Math.atan((d.car ? 3 : p.dog ? Math.max(0.7, 1.1 * (p.size ?? 1)) : p.child ? 0.9 : 1.2) / dist);
+    const fov = 2 * Math.atan((p.vessel ? 42 : d.car ? 3 : p.dog ? Math.max(0.7, 1.1 * (p.size ?? 1)) : p.child ? 0.9 : 1.2) / dist);
     const saved = { hdg: r.hdg, gimbal: r.gimbal, zoom: r.zoom };
     r.hdg = Math.atan2(p.x - r.x, p.y - r.y);
     r.gimbal = -Math.atan2(camZ - midZ, horiz) / D2R;
