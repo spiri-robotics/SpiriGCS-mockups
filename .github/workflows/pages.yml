@@ -18,16 +18,35 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # Two sites from one repo. The address everybody has is the demo: it is
+      # built from the commit named in the file demo-version and only changes
+      # when that file does. The latest main is at /next/, for trying things
+      # on a real browser without changing what a demo shows.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+      - name: Build the latest main
+        run: |
+          npm ci
+          npm run build
+          mv dist "$RUNNER_TEMP/next"
+      - name: Build the demo version
+        run: |
+          git worktree add "$RUNNER_TEMP/demo" "$(cat demo-version)"
+          cd "$RUNNER_TEMP/demo"
+          npm ci
+          npm run build
+      - name: Put them together
+        run: |
+          mv "$RUNNER_TEMP/demo/dist" site
+          mv "$RUNNER_TEMP/next" site/next
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
