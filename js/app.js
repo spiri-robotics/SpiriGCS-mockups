@@ -575,6 +575,9 @@
                 const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: [r], name: "Unconfirmed contact" });
                 a.alt = 34;
               }
+              // One aircraft, one closer look: the one it was pulled off is
+              // not left on the list with nobody on it.
+              for (const x of W.areas.filter((q) => q.kind === "follow" && q.name === "Unconfirmed contact" && !q.robots.length)) W.removeArea(x);
               r.circle = true;
               W.sayCircling(r);
             }
@@ -603,6 +606,9 @@
     const hold = held ?? W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: by ? [by] : [], name: "Confirmed · following" });
     hold.name = "Confirmed · following";
     hold.alt = 34;
+    // A closer look started earlier can have lost its aircraft to another
+    // closer look since. The one that has her in view now takes it.
+    if (by && !hold.robots.length) W.assign(by, hold);
     // Circling was for the closer look: getting round to the side for a
     // view of who it is. Once you have said who it is, it goes back to
     // trailing them. It used to keep circling, because "Closer look" turned
@@ -614,8 +620,25 @@
         W.sayCircling(r);
       }
     }
-    const sent = W.standDown(area, area.crew?.hold ?? 0);
+    // "Stay once found" is how many stay with the person, and the aircraft
+    // already following them is the first of those. It used to be counted
+    // on top: one followed, and another carried on flying the search
+    // lanes over somebody who had been found.
+    const more = Math.max(0, (area.crew?.hold ?? 0) - hold.robots.length);
+    const join = area.robots
+      .map(W.robot)
+      .filter((r) => r && r.kind !== "ptz")
+      .sort((p, q) => q.battery - p.battery)
+      .slice(0, more);
+    for (const r of join) W.assign(r, hold);
+    const sent = W.standDown(area, 0);
     if (!area.robots.length) W.removeArea(area);
+    // And the closer looks at other people that this search asked for:
+    // they were to find out whether it was her, and now that is known.
+    for (const a of W.areas.filter((x) => x.kind === "follow" && x.name === "Unconfirmed contact" && x !== hold)) {
+      for (const m of W.standDown(a, 0)) sent.push(m);
+      W.removeArea(a);
+    }
     const back = sent.filter((m) => m.to).length;
     W.alert(by, "crit", `confirmed-${det.id}`, `Confirmed by the operator · ${by ? by.name : "GCS"} holding`, { x: det.x, y: det.y });
     if (sent.length) toast(`${area.name} stood down · ${sent.length} released${back ? `, ${back} back on their previous tasks` : ""}`, "ok");

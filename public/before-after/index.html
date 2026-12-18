@@ -457,6 +457,8 @@
 <div class="q">For Alex: reshaping a survey restarts its coverage from zero, which is fine in the first minute and wrong after ten. Keep-out here is a flat shape with no height limits or times, and routing uses the shape's convex outline. Should these come from TAK or an airspace source rather than being drawn here?</div></section>
 <section><h2>Camera view: the other robots are off unless asked for</h2>
 <p class="why">In a search, several aircraft working the same park were most of what was drawn over the full-screen camera picture. Their markers are now a layer, "Robots in the camera view", off by default. The TAK team, the convoy, dropped markers and the contact being followed are still drawn.</p></section>
+<section><h2>An aircraft only detects what its camera is pointed at, and a found person ends the search properly</h2>
+<p class="why">Two faults found by watching a search. Aircraft were "detecting" anybody within 75 m in any direction, so marks on the map kept moving, and said "seen 0s ago", with no camera on them. Detection now needs the subject inside the camera frame, the same frame the camera view and the map footprint are drawn from. And when the operator confirmed the child, one aircraft followed her while another carried on flying the search lanes: "stay once found" was being counted on top of the follower. Now the follower counts, the rest go back to their previous task or home, and closer looks at other people started during the search are released.</p></section>
 <section>
   <h2>Not shown here</h2>
   <ul class="rest">

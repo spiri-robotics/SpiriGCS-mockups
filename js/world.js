@@ -2599,6 +2599,21 @@
   // Something close enough to a camera becomes (or updates) a detection: the
   // people, and with the dev traffic flood on, every car. A detection only
   // moves while a camera sees it, and goes stale (20 s) once none does.
+  const HALF_W = Math.tan((78 * D2R) / 2);
+  function inFrame(r, p) {
+    const g = (r.gimbal ?? -30) * D2R;
+    const sh = Math.sin(r.hdg);
+    const ch = Math.cos(r.hdg);
+    const f = [sh * Math.cos(g), ch * Math.cos(g), Math.sin(g)];
+    const rt = [ch, -sh, 0];
+    const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]];
+    const camZ = (r.gz ?? W.groundZ(r.x, r.y)) + Math.max(r.alt, 0.9);
+    const v = [p.x - r.x, p.y - r.y, W.groundZ(p.x, p.y) + 0.9 - camZ];
+    const d = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
+    if (d <= 0.5) return false;
+    const k = HALF_W / (r.zoom ?? 1);
+    return Math.abs((v[0] * rt[0] + v[1] * rt[1]) / d) <= k && Math.abs((v[0] * up[0] + v[1] * up[1] + v[2] * up[2]) / d) <= k * 0.75;
+  }
   function detect(r) {
     const range = r.kind === "ptz" ? 90 * r.zoom : 75;
     for (const p of W.people) seen(r, range, p, p.dog ? "Animal" : "Person");
@@ -2608,6 +2623,11 @@
     const d = Math.hypot(p.x - r.x, p.y - r.y);
     if (d > range) return;
     if (r.kind === "ptz" && Math.abs(angDiff(r.hdg, Math.atan2(p.x - r.x, p.y - r.y))) > 0.8 / r.zoom) return;
+    // An aircraft only sees what its camera is pointed at. It used to
+    // "detect" anybody within range in any direction, so marks on the map
+    // kept moving with nothing looking at them. The frame is the same one
+    // the camera view and the footprint on the map are drawn from.
+    if (r.kind !== "ptz" && !inFrame(r, p)) return;
     // Near enough isn't seen: there has to be a clear line from the camera
     // to it, past the buildings and trees (it used to go by distance alone,
     // and "detected" people on the far side of a building).
