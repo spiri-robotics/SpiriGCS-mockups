@@ -390,6 +390,20 @@
     },
   });
   define({
+    id: "robot.cutLink",
+    group: "Robot",
+    icon: "⌁",
+    title: (a) => `Demo: cut the link to ${name(a)} for a minute`,
+    desc: "Shows what it does without one: keeps following, finishes its lane and comes back into range, holds if flown by hand, otherwise comes home",
+    modes: ["overview"],
+    needs: ["robot"],
+    check: (s, a) => all(mobile(a.robot), flying(a.robot)),
+    run: ({ robot }) => {
+      robot.jamUntil = W.t + 60;
+      return `${robot.name}: link cut for 60 s`;
+    },
+  });
+  define({
     id: "robot.hold",
     group: "Robot",
     icon: "❚❚",

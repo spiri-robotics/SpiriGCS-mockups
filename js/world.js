@@ -2469,7 +2469,9 @@
   const rateOf = (q) => RATES[Math.min(RATES.length - 1, Math.floor(q * RATES.length))];
 
   function stepMesh() {
-    const nodes = W.robots.filter((r) => r.kind === "ptz" || r.kind === "mu");
+    // (An aircraft whose link has been cut for a demonstration takes no part.)
+    const nodes = W.robots.filter((r) => (r.kind === "ptz" || r.kind === "mu") && !(r.jamUntil > W.t));
+    for (const r of W.robots) if (r.jamUntil > W.t) r.mesh = null;
     const edges = [];
     const adj = new Map(nodes.map((n) => [n.id, []]));
     for (let i = 0; i < nodes.length; i++) {
@@ -2570,6 +2572,25 @@
       const cam = !yours && r.camCtl === ctx.me && r.camHeld;
       const aim = cam && [r.hdg, r.gimbal];
       switch (true) {
+        // ---- What an aircraft does when its link has been gone a while ----
+        //
+        // It used to fly on its last orders whatever they were. What it
+        // should do depends on what it was doing, so that is what decides:
+        //   flown by hand      it holds where it is (nobody's hands reach it)
+        //   following          it keeps following (losing them is worse)
+        //   on a survey/search it finishes the lane it is on, then goes back
+        //                      to where it last had a link and waits there
+        //   anything else      it comes home
+        // and when the link returns it goes back to what it was doing.
+        case r.lostPlan === "hold":
+          approachVelocity(r, 0, 0, dt, 4);
+          r.vz = 0;
+          break;
+        case r.lostPlan === "regain": {
+          const back = r.linkAt ?? r.home;
+          flyToward(r, back.x, back.y, r.route?.alt ?? Math.max(r.alt, 38), W.SPEED.cruise, dt);
+          break;
+        }
         case yours:
           stepManual(r, dt, ctx.precision);
           break;
@@ -2778,16 +2799,47 @@
         r.meshLost = m ? null : (r.meshLost ?? W.t);
         r.meshSince = m ? (r.meshSince ?? W.t) : null;
         const down = r.meshLost == null ? 0 : W.t - r.meshLost;
+        if (m) r.linkAt = { x: r.x, y: r.y };
+        // Past the point where an outage stops being routine, it acts.
+        const airborne = r.alt > 3 && !["RTL", "LAND", "LANDED"].includes(r.mode);
+        if (down > RULES.noRouteCrit && !r.lostPlan && airborne) {
+          if (yours) r.lostPlan = "hold";
+          else if (r.controller != null) r.lostPlan = null;
+          else if (r.mode === "FOLLOW") r.lostPlan = "follow";
+          else if (r.mode === "SURVEY") r.lostPlan = "lane";
+          else {
+            r.lostPlan = "home";
+            r.lostFrom = r.area ?? null;
+            r.mode = "RTL";
+            r.task = "No link · coming home";
+          }
+        }
+        // On a lane: flown to its end (the points go in pairs, start then
+        // end), and then back toward the link.
+        if (r.lostPlan === "lane" && (!r.route || r.route.idx % 2 === 0 || r.mode !== "SURVEY")) r.lostPlan = r.mode === "SURVEY" ? "regain" : null;
+        if (r.lostPlan === "regain") r.task = `${r.area ?? ""} · no link, going back into range`.trim();
+        // The link is back and has held: on with what it was doing.
+        if (r.lostPlan && r.meshSince != null && W.t - r.meshSince > 3) {
+          const plan = r.lostPlan;
+          r.lostPlan = null;
+          if (plan === "home") {
+            const a = r.lostFrom && W.area(r.lostFrom);
+            r.lostFrom = null;
+            // (It may have got all the way home and landed by then.)
+            if (a && !a.done && a.robots.includes(r.id) && r.battery > 40 && ["RTL", "LAND", "LANDED"].includes(r.mode)) dispatch(r, a, "relief");
+          }
+        }
+        const doing = { hold: "holding where it is", follow: "still following", lane: "finishing its lane, then back into range", regain: "going back into range", home: "coming home" }[r.lostPlan] ?? "flying on its last orders";
         if (down > RULES.noRouteHold) {
           const bad = down > RULES.noRouteCrit;
-          const said = W.alert(r, bad ? "crit" : "warn", "nolink", `No mesh route to a gateway · ${Math.round(down)} s, flying on its last orders`);
+          const said = W.alert(r, bad ? "crit" : "warn", "nolink", `No mesh route to a gateway · ${Math.round(down)} s, ${doing}`);
           // Already on the list and the outage has gone past the point where
           // it stops being routine: the row is raised rather than repeated.
           if (!said && bad) {
             const open = W.alerts.find((a) => !a.acked && a.key === "nolink" && a.robot === r.id);
             if (open && open.level !== "crit") {
               open.level = "crit";
-              open.text = `No mesh route to a gateway · ${Math.round(down)} s, flying on its last orders`;
+              open.text = `No mesh route to a gateway · ${Math.round(down)} s, ${doing}`;
             }
           }
         }
