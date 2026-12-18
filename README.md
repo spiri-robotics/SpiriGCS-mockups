@@ -646,6 +646,15 @@ green tasks (most visible in night). The YAML colours stay as they are.
 - Should the robots in a task's spec be listed by id, or should a task ask
   for a pool or for capabilities (thermal, zoom) and let the server choose?
 
+- **One radio or two, at long range.** The mesh model is one radio
+  carrying control and video together: as a link weakens the picture
+  breaks up first and the route goes a little later (about three quarters
+  and 0.94 of the fade-out distance). If the aircraft also keeps a
+  separate narrow control link that reaches several times further than
+  video, there is a long stretch where an aircraft can be commanded but
+  not seen through. The mockup does not show that state. Should it, and
+  what does a robot card say when it is "commandable, no picture"?
+
 ## Layout
 
 | File | What |

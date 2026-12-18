@@ -2152,6 +2152,10 @@
   // Metres a second: working a survey lane, going somewhere, and going
   // somewhere because it matters.
   W.SPEED = { survey: 9, sweep: 15, cruise: 16, urgent: 22 };
+  // The Tau: about 12 m/s is its ordinary pace and it tops out at about
+  // 35. The lane speed is still a guess, and the thermal sweep is held to
+  // the ordinary pace rather than above it.
+  if (SNOW) W.SPEED = { survey: 9, sweep: 12, cruise: 12, urgent: 35 };
   function flyToward(r, tx, ty, talt, speed, dt) {
     let arrived = false;
     if (W.zones.length) {
@@ -2292,8 +2296,12 @@
   W.DROPOUT_KEEP = 400;
   let dropSeq = 0;
 
-  // Open country, a proper mast and a bigger aircraft carry a link a good deal further than a town does.
-  const MESH_RANGE = SNOW ? 1700 : 460; // metres where a link fades out
+  // Open country, a proper mast and a bigger aircraft carry a link a good
+  // deal further than a town does. The country figure is a stand-in until
+  // there is a measured one for the Tau. The picture starts to break up at
+  // about three quarters of it and the route goes at about 0.94 of it, so
+  // the video is lost before the aircraft is.
+  const MESH_RANGE = SNOW ? 3000 : 460; // metres where a link fades out
   const RATES = [2, 4, 8, 12, 16, 20, 25]; // Mb/s, by link quality
   W.mesh = { nodes: [], edges: [], routes: new Map(), t: -1 };
   W.isGateway = (r) => r.kind === "ptz";
