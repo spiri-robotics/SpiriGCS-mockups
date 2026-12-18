@@ -490,9 +490,13 @@
   // the same empty frame as each other: an animal on four legs (heavier and
   // larger for a large one, which is the one worth a second look) and a hull
   // with a tower on it.
-  const BEAST = "M72,96 L124,96 L132,86 L142,86 L140,98 Q138,104 132,104 L132,112 Q132,116 128,116 L128,128 L120,128 L120,116 L84,116 L84,128 L76,128 L76,116 Q68,116 68,110 L68,104 L60,96 L64,92 Z";
+  // Two shapes rather than one at two sizes: light on its feet with its head
+  // up for the ordinary run of animals, low and heavy for a large one, so
+  // the difference survives at the size these are drawn.
+  const BEAST = "M64,98 Q64,92 72,92 L110,92 L124,78 L128,70 L133,78 L146,84 L146,90 L134,94 L128,104 L128,128 L118,128 L118,113 L84,113 L84,128 L74,128 L74,110 Q64,108 64,98 Z M66,96 L56,88 L60,84 L70,92 Z";
+  const HEAVY = "M60,104 Q60,88 78,86 Q96,80 112,86 L126,84 Q138,82 144,90 L148,98 L144,104 L132,104 L128,110 L128,128 L116,128 L116,116 L88,116 L88,128 L76,128 L76,116 Q60,116 60,104 Z M128,84 L130,76 L136,82 Z";
   const HULL = "M60,100 L140,100 L128,120 L72,120 Z M92,78 L108,78 L108,100 L92,100 Z";
-  const INSIDE = { animal: { d: BEAST, k: 0.8 }, big: { d: BEAST, k: 1.15 }, hull: { d: HULL, k: 1 } };
+  const INSIDE = { animal: { d: BEAST, k: 0.9 }, big: { d: HEAVY, k: 1.15 }, hull: { d: HULL, k: 1 } };
   function stampInside(canvas, faded, which) {
     const { d, k: grow } = INSIDE[which];
     const c = canvas.getContext("2d");
