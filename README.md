@@ -655,6 +655,15 @@ green tasks (most visible in night). The YAML colours stay as they are.
   not seen through. The mockup does not show that state. Should it, and
   what does a robot card say when it is "commandable, no picture"?
 
+- **How big is the first search block?** A report's search now starts as a
+  circle with the last contact in the middle: minutes since the report at
+  a slow lost pace (`LOST_MIN_SPEED`), between 120 m and `LOST_MAX`. For
+  somebody 40 minutes overdue that is the full 400 m, which three aircraft
+  take about four minutes to find a pair in. Should the report's own words
+  narrow it ("leaving the trail northward"), should it be a ring rather
+  than a disc once they have had time to move, and should the nearest
+  stand or park be picked along with it?
+
 ## Layout
 
 | File | What |

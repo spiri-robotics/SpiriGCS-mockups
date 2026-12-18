@@ -774,7 +774,13 @@
     // After whatever else this click set moving (an alert, a card closing).
     if (at) {
       state.follow = null;
-      setTimeout(() => map.easeTo({ center: ll(at), zoom: 16, pitch: 0, duration: 500 }), 60);
+      // Far enough out that everything already picked is on the screen with
+      // room round it: zoom 16 is about 0.88 m to the pixel here, and each
+      // level out doubles that.
+      const far = Math.max(60, ...blocks.filter((b) => b.on).flatMap((b) => b.pts.map((q) => Math.hypot(q[0] - at.x, q[1] - at.y))));
+      const c = map.getContainer();
+      const zoom = Math.min(16, 16 - Math.log2((far * 2.5) / (0.88 * Math.min(c.clientWidth, c.clientHeight))));
+      setTimeout(() => map.easeTo({ center: ll(at), zoom, pitch: 0, duration: 500 }), 60);
     }
     GCS.ui.update();
   }
