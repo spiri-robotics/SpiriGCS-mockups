@@ -226,7 +226,7 @@
   }
   // The highest leaf and the highest thing of any kind: a line of sight
   // above these has nothing left to hit and need not be walked.
-  W.treeTop = Math.max(0, ...W.trees.map((t) => t.z + t.h * 0.62 + t.r * 1.2));
+  W.treeTop = Math.max(0, ...W.trees.map((t) => t.z + t.h * 0.62 + t.r * 1.2 * (SNOW ? 1.7 : 1)));
   W.coverTop = Math.max(W.treeTop, ...W.buildings.map((b) => b.base + b.h));
 
   // ---- Plant health -----------------------------------------------------
@@ -311,6 +311,16 @@
           const dx = (x - t.x) / t.r;
           const dy = (y - t.y) / t.r;
           const dz = (z - (t.z + t.h * 0.62)) / (t.r * 1.2);
+          if (SNOW) {
+            // Spruce are drawn as cones, 3.4 high for 1 across the base,
+            // point up: 1.7 above and below the middle. The detector went
+            // on treating them as the balls the town's trees are, which
+            // are 40% shorter and miss the wide skirt at the bottom, so it
+            // saw people through the lower half of every tree the picture
+            // showed in the way. Same shape as the picture now.
+            if (dz > -1.7 && dz < 1.7 && dx * dx + dy * dy < ((1.7 - dz) / 3.4) ** 2) return true;
+            continue;
+          }
           if (dx * dx + dy * dy + dz * dz < 1) return true;
         }
       }
@@ -370,7 +380,10 @@
   // gets dapple and a thermal one gets a warm patch showing between cold
   // leaves. The thermal picture draws foliage the same way, thin enough to
   // glow through, so its photo shows what it says it found too.
-  const THIN_LEAF = 2.5; // metres of crown a warm body still shows through
+  // (Not through spruce: a conifer's crown is dense to the trunk, and the
+  // thermal picture of the snow world draws it solid. With 2.5 m allowed,
+  // one thermal sighting in sixteen there had nobody in the photo.)
+  const THIN_LEAF = SNOW ? 0 : 2.5; // metres of crown a warm body still shows through
   W.bodyView = function (ax, ay, az, p, kind) {
     const gz = W.groundZ(p.x, p.y);
     const tall = kind === "Vehicle" ? 1.5 : kind === "Animal" ? 0.55 : p.child ? 1.24 : 1.72;
@@ -1471,7 +1484,7 @@
       // straight onto another task is unassigned quietly, because that task
       // is about to tell it where to go.
       r.mode = "RTL";
-      r.task = "Released · returning to charge";
+      r.task = `Released · ${homeward(r)}`;
     }
     GCS.emit("areas");
   };
@@ -1879,10 +1892,14 @@
     GCS.emit("areas");
   };
 
+  // An aircraft sent home says why. "Returning to charge" at 96% reads as
+  // a fault: it was let go because the job ended or somebody relieved it,
+  // and the battery had nothing to do with it.
+  const homeward = (r) => (r && r.battery < 60 ? "returning to charge" : "returning to the pad");
   const ROLE_TASK = {
     station: (a) => `${a.id} · ${{ watch: "on station", patrol: "patrolling", survey: "surveying", follow: "following" }[a.kind]}`,
     relief: (a) => `${a.id} · relief en route`,
-    returning: (a) => `${a.id} · returning to charge`,
+    returning: (a, r) => `${a.id} · ${homeward(r)}`,
     charging: (a) => `${a.id} · charging`,
     ready: (a) => `${a.id} · ready`,
     camera: (a) => `${a.id} · watching`,
@@ -1891,7 +1908,7 @@
 
   function setRole(r, a, role) {
     r.role = role;
-    r.task = ROLE_TASK[role](a);
+    r.task = ROLE_TASK[role](a, r);
   }
   // The task line is set once, when the role is, so circling has to rewrite it.
   W.sayCircling = function (r) {
@@ -2089,7 +2106,7 @@
           } else if (a.seats.some((x) => !x.done) && r.area === a.id && r.role === "station") {
             setRole(r, a, "returning");
             r.mode = "RTL";
-            r.task = `${a.id} · its block flown · returning to charge`;
+            r.task = `${a.id} · its block flown · ${homeward(r)}`;
           }
         }
       }
