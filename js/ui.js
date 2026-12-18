@@ -728,7 +728,12 @@
     const mod = s.modality;
     const C = GCS.commands;
     const items = [];
-    if (s.pick && s.pick.kind !== "point") {
+    if (s.pick?.kind === "blocks") {
+      const pad = mod === "pad";
+      items.push([pad ? padGlyph("A") : rawGlyph("Click", "mouse"), "add or remove a block"]);
+      items.push([pad ? padGlyph("Y") : keyGlyph("Enter"), "search these"]);
+      items.push([pad ? padGlyph("B") : keyGlyph("Escape"), "cancel"]);
+    } else if (s.pick && s.pick.kind !== "point") {
       const pad = mod === "pad";
       items.push(pad ? [rawGlyph("LS", "pad"), "aim"] : [rawGlyph("Click", "mouse"), "add a point"]);
       if (pad) items.push([padGlyph("A"), "add a point"]);
@@ -826,7 +831,10 @@
     if (!s.pick) return;
     const pad = s.modality === "pad";
     if (s.pick.kind === "point") p.textContent = `${s.pick.prompt}: ${pad ? "aim the reticle and press A" : "click a point on the map"}`;
-    else if (s.pick.circle) p.textContent = `${s.pick.prompt}: ${s.pick.pts.length ? "click how far out it goes" : "click the middle of the circle"}`;
+    else if (s.pick.kind === "blocks") {
+      const on = s.pick.blocks.filter((b) => b.on);
+      p.textContent = `${s.pick.prompt}: ${on.length ? on.map((b) => b.name).join(" + ") : "nothing selected"} · click a block to add or remove it, ${pad ? "Y" : "Enter"} to go on`;
+    } else if (s.pick.circle) p.textContent = `${s.pick.prompt}: ${s.pick.pts.length ? "click how far out it goes" : "click the middle of the circle"}`;
     else {
       const n = s.pick.pts.length;
       const need = s.pick.kind === "line" ? 2 : 3;

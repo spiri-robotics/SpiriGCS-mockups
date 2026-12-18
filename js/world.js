@@ -1726,6 +1726,8 @@
     }
     return { x: tx, y: ty, held, tx, ty };
   }
+  W.hullOf = hullOf;
+  W.inPoly = inPoly;
   W.zoneAt = (x, y) => W.zones.find((z) => inPoly(z.pts, x, y)) ?? null;
   W.zone = (id) => W.zones.find((z) => z.id === id) ?? null;
   function replanSurveys() {

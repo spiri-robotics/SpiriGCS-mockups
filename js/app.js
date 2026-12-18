@@ -762,6 +762,34 @@
     state.pick = { prompt, cb, from, kind, pts, cursor: null, cmdId };
     GCS.ui.update();
   }
+  // Choosing an area out of the blocks the map already knows (a park, a
+  // cemetery, a playing field): click one to add it or take it away. The
+  // search goes over what is selected and whatever lies between, as one
+  // shape. Quicker than drawing, and nothing to drag into place.
+  function pickBlocks(prompt, blocks, cb, { at = null } = {}) {
+    if (state.mode !== "overview") return;
+    state.pick = { prompt, cb, kind: "blocks", pts: [], blocks, cursor: null };
+    // After whatever else this click set moving (an alert, a card closing).
+    if (at) {
+      state.follow = null;
+      setTimeout(() => map.easeTo({ center: ll(at), zoom: 16, pitch: 0, duration: 500 }), 60);
+    }
+    GCS.ui.update();
+  }
+  // The selected blocks as one outline: round all of them, with corners
+  // that barely turn dropped so it stays a shape with a handful of points.
+  function blocksOutline(blocks) {
+    const on = blocks.filter((b) => b.on);
+    if (!on.length) return [];
+    const h = W.hullOf(on.flatMap((b) => b.pts));
+    const keep = h.filter((q, i) => {
+      const a = h[(i + h.length - 1) % h.length];
+      const c = h[(i + 1) % h.length];
+      const turn = Math.abs(Math.atan2(c[1] - q[1], c[0] - q[0]) - Math.atan2(q[1] - a[1], q[0] - a[0]));
+      return Math.min(turn, 2 * Math.PI - turn) > 0.14 && Math.hypot(q[0] - a[0], q[1] - a[1]) > 12;
+    });
+    return (keep.length >= 3 ? keep : h).map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+  }
   function cursorScreen() {
     const c = map.getContainer();
     return state.modality === "pad" || !mouse.over ? { x: c.clientWidth / 2, y: c.clientHeight / 2 } : mouse;
@@ -789,6 +817,13 @@
   function addPickPoint(p = cursorWorld(), { finish = false } = {}) {
     const pk = state.pick;
     if (!pk) return;
+    if (pk.kind === "blocks") {
+      // The smallest block under the click, so a pitch inside a park can be
+      // picked by itself.
+      const hit = pk.blocks.filter((b) => W.inPoly(b.pts, p.x, p.y)).sort((a, b) => a.size - b.size)[0];
+      if (hit) hit.on = !hit.on;
+      return GCS.ui.update();
+    }
     if (pk.circle) {
       if (!pk.pts.length) pk.pts.push([p.x, p.y]);
       else {
@@ -831,6 +866,13 @@
       state.pick = null;
       GCS.ui.update();
       return pk.cb(point ?? cursorWorld());
+    }
+    if (pk.kind === "blocks") {
+      const shape = blocksOutline(pk.blocks);
+      if (shape.length < 3) return toast("Pick at least one block", "warn");
+      state.pick = null;
+      GCS.ui.update();
+      return pk.cb(shape);
     }
     if (pk.circle) {
       if (!pk.pts.length) return toast("Click the middle of the circle first", "warn");
@@ -1295,6 +1337,9 @@
     jumpToAlert,
     ackAlert,
     pick,
+    pickBlocks,
+    blocksOutline,
+    centreOn,
     addPickPoint,
     togglePickCircle,
     undoPickPoint,

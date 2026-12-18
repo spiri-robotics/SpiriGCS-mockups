@@ -195,6 +195,7 @@
         intents: { type: "geojson", data: fc([]) },
         areas: { type: "geojson", data: fc([]) },
         zones: { type: "geojson", data: fc([]) },
+        blocks: { type: "geojson", data: fc([]) },
       },
       terrain: { source: "dem", exaggeration: 1 },
       layers: [
@@ -209,6 +210,10 @@
           source: "shade",
           paint: { "hillshade-shadow-color": "#000000", "hillshade-highlight-color": "rgba(255,255,255,0.25)", "hillshade-exaggeration": 0.6 },
         },
+        // Blocks on offer for a search: the picked ones filled, the rest
+        // outlined so they read as there for the taking.
+        { id: "block-fill", type: "fill", source: "blocks", paint: { "fill-color": ["case", ["get", "on"], "#12b886", "#f2a900"], "fill-opacity": ["case", ["get", "on"], 0.42, 0.14] } },
+        { id: "block-line", type: "line", source: "blocks", paint: { "line-color": ["case", ["get", "on"], "#0b7a5a", "#b97f00"], "line-width": ["case", ["get", "on"], 3, 2], "line-dasharray": [3, 2] } },
         // Keep-out areas: red, hatched by its dashes, named in the middle.
         { id: "zone-fill", type: "fill", source: "zones", paint: { "fill-color": "#e5484d", "fill-opacity": 0.3 } },
         { id: "zone-line", type: "line", source: "zones", paint: { "line-color": "#c62a2f", "line-width": 3 } },
@@ -407,6 +412,12 @@
     }
     // A shape being drawn (pick mode for lines and areas).
     const p = s.pick;
+    const blocks = [];
+    if (p?.kind === "blocks") {
+      for (const b of p.blocks) blocks.push(polygon(b.pts, { on: !!b.on }));
+      const out = GCS.app.blocksOutline(p.blocks);
+      if (out.length > 2) areas.push(line(out.concat([out[0]]), { selected: true, covered: true }));
+    }
     if (p && p.kind !== "point" && p.pts.length) {
       let pts = p.cursor && !p.closed ? p.pts.concat([[p.cursor.x, p.cursor.y]]) : p.pts;
       if (p.circle && p.pts.length === 1 && p.cursor) pts = circlePts(p.pts[0][0], p.pts[0][1], Math.max(8, Math.hypot(p.cursor.x - p.pts[0][0], p.cursor.y - p.pts[0][1])), 48);
@@ -414,7 +425,7 @@
       else areas.push(line(pts, { selected: true, covered: true }));
     }
     const zones = W.zones.map((z) => polygon(z.pts, { name: z.name }));
-    return { footprints: fc(foot), trails: fc(trail), paths: fc(paths), intents: fc(intents), areas: fc(areas), zones: fc(zones) };
+    return { footprints: fc(foot), trails: fc(trail), paths: fc(paths), intents: fc(intents), areas: fc(areas), zones: fc(zones), blocks: fc(blocks) };
   }
 
   // A task's two states come from the palette (taskCovered, taskOpen). On the

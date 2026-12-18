@@ -214,22 +214,35 @@
     return run;
   }
 
-  // The survey form, opened on a circle round where she was last seen, with
-  // the description from the report already filled in. The operator looks it
+  // Choosing where, then the survey form with the description from the
+  // report already filled in. The operator looks it
   // over, changes what they like, and starts it.
   function planSearch() {
     if (!run?.last) return;
-    // A first search goes round the place she was last seen, not over the
-    // park's outline: the operator knows a point and a time, and a park
-    // boundary is something a map knows. 180 m is a starting guess at how
-    // far a six-year-old gets in ten minutes of wandering; it is a shape
-    // like any other and can be pulled wider while the aircraft fly out.
-    const R0 = 180;
-    const polygon = Array.from({ length: 12 }, (_, i) => {
-      const a = (i / 12) * 2 * Math.PI;
-      return [Math.round((run.last.x + Math.sin(a) * R0) * 10) / 10, Math.round((run.last.y + Math.cos(a) * R0) * 10) / 10];
-    });
-    GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
+    // A first search is suggested as blocks of the map round the place she
+    // was last seen: the one she was in already picked, its neighbours
+    // there to be added with a click. The operator knows a point and a
+    // time; the map knows the park's edges, and dragging a dozen corners
+    // into place is no way to start a search. (The map data has parks,
+    // cemeteries and playing fields as shapes, not the street blocks
+    // between roads, so those are what is on offer.)
+    const L = run.last;
+    const span = (pts) => {
+      const xs = pts.map((q) => q[0]);
+      const ys = pts.map((q) => q[1]);
+      return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    };
+    const reach = (pts) => Math.min(...pts.map((q) => Math.hypot(q[0] - L.x, q[1] - L.y)));
+    const blocks = GCS.citadel.ground
+      .filter((g) => ["park", "cemetery", "wood", "pitch"].includes(g.kind))
+      .map((g) => ({ g, pts: g.pts.map((q) => [q[0], q[1]]), ...span(g.pts) }))
+      .filter((b) => Math.min(b.w, b.h) > 60 && (W.inPoly(b.pts, L.x, L.y) || reach(b.pts) < 260))
+      .map((b, i) => ({ name: b.g.name || `${b.g.kind} ${i + 1}`, pts: b.pts, size: b.w * b.h, on: W.inPoly(b.pts, L.x, L.y) }));
+    if (!blocks.some((b) => b.on) && blocks.length) [...blocks].sort((a, b) => reach(a.pts) - reach(b.pts))[0].on = true;
+    const form = (polygon) => GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
+    if (blocks.length && GCS.app?.pickBlocks) return GCS.app.pickBlocks("Search area", blocks, form, { at: L });
+    // No blocks nearby: a circle round the point.
+    form(Array.from({ length: 12 }, (_, n) => [L.x + Math.sin((n / 12) * 2 * Math.PI) * 180, L.y + Math.cos((n / 12) * 2 * Math.PI) * 180]));
   }
 
   function tick() {
