@@ -224,16 +224,17 @@
     const stand = (name) => GCS.citadel.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]);
     const north = stand("North stand");
     if (!north) return toast("This scenario belongs to the snow world: add ?world=snow to the address", "warn");
-    const cx = north.reduce((n, q) => n + q[0], 0) / north.length;
-    const cy = north.reduce((n, q) => n + q[1], 0) / north.length;
-    // Slow, and staying in the one stand: people who are lost and cold do
-    // not cover ground.
-    const lead = { id: "lost-1", x: cx - 70, y: cy + 40, hdg: 1.1, clothes: [200, 50, 40], legs: [38, 38, 44], pack: true, roam: { parks: [north, north], at: 0, pace: 0.3, goal: null, crossing: false, next: 1e9, seed: 90210 } };
-    const mate = { id: "lost-2", x: cx - 71, y: cy + 39, hdg: 1.1, clothes: [50, 90, 170], legs: [38, 38, 44], hat: true, with: "lost-1", gap: 1.5, side: 0.7 };
-    W.people.push(lead, mate);
-
     // Where they were last heard from: on the trail, south of the stand.
     const last = { x: -300, y: 120 };
+    // About 100 m on from there, 30 m inside the stand's near edge. They
+    // were 270 m off, in the middle of it, which no search centred on the
+    // report could reach quickly.
+    // Slow, and staying in the one stand: people who are lost and cold do
+    // not cover ground.
+    const lead = { id: "lost-1", x: last.x - 48, y: last.y + 86, hdg: 1.1, clothes: [200, 50, 40], legs: [38, 38, 44], pack: true, roam: { parks: [north, north], at: 0, pace: 0.3, goal: null, crossing: false, next: 1e9, seed: 90210 } };
+    const mate = { id: "lost-2", x: last.x - 49, y: last.y + 85, hdg: 1.1, clothes: [50, 90, 170], legs: [38, 38, 44], hat: true, with: "lost-1", gap: 1.5, side: 0.7 };
+    W.people.push(lead, mate);
+
     const mark = W.addMarker(last.x, last.y, "REPORT", "Last contact");
     GCS.app?.toggleLayer?.("markers", true);
     W.setAlertProfile?.("close");
