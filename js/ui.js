@@ -94,6 +94,7 @@
   // ---- Roster ----------------------------------------------------------------
 
   const cards = new Map();
+  const earlier = new Map(); // robot id -> the problem it had, and when it cleared
   let areasKey = "";
   // ---- Filtering the Robots and Tasks lists ----------------------------------
   //
@@ -495,7 +496,19 @@
       // The dot says how bad; hovering the name says what. Two different
       // problems wearing the same dot is only workable if the card can tell
       // you which one it is without reading the whole row.
-      c.querySelector(".name").title = full.why || r.name;
+      // A problem that has fixed itself leaves a quiet mark: a hollow ring
+      // where the dot was, saying what it was and how long ago. It goes
+      // when you select the robot, or after five minutes. A link that
+      // drops and comes back while you were looking elsewhere is worth
+      // knowing about, and not worth the same dot as one that is down now.
+      const was = earlier.get(r.id);
+      if (st !== "ok") earlier.set(r.id, { why: full.why, live: true, t: W.t });
+      else if (was?.live) earlier.set(r.id, { why: was.why, live: false, t: W.t });
+      const past = earlier.get(r.id);
+      if (past && !past.live && (s.selected === r.id || W.t - past.t > 300)) earlier.delete(r.id);
+      const shown = st === "ok" ? earlier.get(r.id) : null;
+      c.classList.toggle("earlier", !!shown);
+      c.querySelector(".name").title = full.why || (shown ? `Earlier: ${shown.why} · cleared ${Math.round(W.t - shown.t)} s ago` : r.name);
       c.classList.toggle("selected", s.selected === r.id);
       c.classList.toggle("grouped", s.group.has(r.id));
       c.dataset.status = st;

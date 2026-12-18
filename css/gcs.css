@@ -2177,3 +2177,16 @@ body[data-mode="remote"] #dataview {
 .list-filter-x:hover {
   color: var(--text);
 }
+
+/* A problem that cleared by itself: a hollow ring where the dot was. */
+.card.earlier .name::after {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mute, #8a949c);
+  background: transparent;
+  vertical-align: middle;
+}

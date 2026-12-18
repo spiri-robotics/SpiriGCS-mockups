@@ -872,12 +872,21 @@
     p.s += p.dir * p.speed * dt;
     if (p.s > w.L - 5 || p.s < 5) p.dir *= -1;
     const q = along(w.pts, w.cum, p.s);
+    // One of the team loses GPS for half a minute every few: downtown,
+    // between tall buildings, it happens. What TAK has for them then is
+    // where they last were, and the map should say so rather than draw an
+    // old position as if it were now. (ATAK strikes the circle through.)
+    const lost = p.flaky && W.t % 150 > 110;
+    if (lost && p.fixAt != null) return;
+    p.fixAt = W.t;
     // On the sidewalk, right of the way.
     p.x = q.x + q.uy * 5;
     p.y = q.y - q.ux * 5;
     p.hdg = Math.atan2(q.ux * p.dir, q.uy * p.dir);
   }
+  W.takAge = (p) => (p.fixAt == null ? 0 : W.t - p.fixAt);
   for (const p of W.tak) stepTak(p, 0);
+  if (W.tak.length) W.tak[W.tak.length - 1].flaky = true;
 
   // Things a robot can be told to follow: vehicles, TAK contacts, people
   // the cameras have detected, and other drones.

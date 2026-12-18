@@ -763,6 +763,8 @@
         ctx.fillRect(bx, by, bw, 30);
         const prog = W.coverProgress(a);
         if (prog != null) {
+          ctx.fillStyle = GCS.colors.taskOpen;
+          ctx.fillRect(bx, by + 27, bw, 3);
           ctx.fillStyle = GCS.colors.taskCovered;
           ctx.fillRect(bx, by + 27, bw * prog, 3);
         }
@@ -850,10 +852,12 @@
         const lead = leads.find((l) => Math.hypot(l.p.x - p.x, l.p.y - p.y) < 10);
         if (lead) lead.n++;
         else leads.push({ p, n: 1, t });
+        if (W.takAge(t) > 3) (lead ?? leads[leads.length - 1]).stale = true;
         const at = (lead ?? leads[leads.length - 1]).p;
-        contactLabels.push({ s: t.role ? `${t.id} ${t.role}` : t.id, x: at.x + 15, y: at.y - 5 });
+        const age = W.takAge(t);
+        contactLabels.push({ s: (t.role ? `${t.id} ${t.role}` : t.id) + (age > 3 ? ` · no GPS ${Math.round(age)} s` : ""), x: at.x + 15, y: at.y - 5 });
       }
-      for (const { p, n, t } of leads) {
+      for (const { p, n, t, stale } of leads) {
         const r = 10;
         // One blue for everything from TAK. ATAK colours a teammate's circle
         // by their team; with one team in the simulator there is nothing to
@@ -871,6 +875,20 @@
         ctx.strokeStyle = "rgba(11,20,24,0.75)";
         ctx.stroke();
         if (t.role) label(ctx, t.role, p.x, p.y + 4, { size: t.role.length > 2 ? 9 : 11, weight: 800, align: "center", color: GCS.util.inkOn(c), outline: false });
+        if (stale) {
+          // No GPS fix: struck through, as ATAK draws it.
+          ctx.save();
+          ctx.lineCap = "round";
+          for (const [w2, col] of [[5, "#ffffff"], [2.5, "#0b1418"]]) {
+            ctx.lineWidth = w2;
+            ctx.strokeStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(p.x - r - 2, p.y + r + 2);
+            ctx.lineTo(p.x + r + 2, p.y - r - 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
         if (n > 1) {
           // On the far corner from the names.
           const bx = p.x - r + 1;
@@ -1448,10 +1466,18 @@
     const r = 16;
     ctx.save();
     ctx.lineCap = "butt";
+    // The whole ring is there from the start, in the uncovered colour, and
+    // turns to the covered one as the relief closes: amber to green, not
+    // nothing to green, so what is left to go is as visible as what is done.
     ctx.strokeStyle = "rgba(0,0,0,0.55)";
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(x, y, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * t);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = GCS.colors.taskOpen;
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = GCS.colors.taskCovered;
     ctx.lineWidth = 2.6;

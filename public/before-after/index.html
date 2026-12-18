@@ -80,7 +80,9 @@
     <figure><figcaption><b>Now</b></figcaption><img src="img/map_new.png" alt="The map now: robots as numbered arrows in one colour, with labels off and the ground visible."></figure>
   </div>
   <p class="why">Every robot used to have its own colour, so colour couldn't also mean anything else, and every robot, camera and task carried an open label box with a thumbnail, which covered most of the ground. <strong>Robots are now one colour with their number on the arrow</strong>, so colour is free to mean status: an outline for what it's doing and who's flying it, a dot for battery. Labels, thumbnails and task badges each have a layer toggle, and J hides all of them at once. The map opens with tasks, mesh links, drones, fixed cameras, contacts, people, vehicles and buildings on, and everything else off.</p>
-  <div class="q"><b>Open:</b> drones are still arrows rather than anything drone-shaped. An arrow shows heading at a glance and a quadcopter outline doesn't, but it's worth a look at both.</div>
+  <div class="q">
+  Decided: drones stay arrows. Heading at a glance matters more than looking like the product.
+</div>
 </section>
 
 <section>
@@ -91,7 +93,9 @@
     <figure><figcaption><b>Now</b></figcaption><img src="img/cont_new.png" alt="Now: the team as a circle with TL in it and a count badge, the convoy as a military vehicle symbol with a heading arrow."></figure>
   </div>
   <p class="why">The convoy was a box with a cross through it, which reads as a missing icon, and the team were dots. The convoy is now <strong>the MIL-STD-2525 friendly ground vehicle symbol with the standard's direction-of-movement arrow</strong> for the way it's driving, and detections carry the unknown-ground symbols, matching what the contact pins already do in the camera view. The team are <strong>circles in their team colour with the member's role letter</strong>, which is how the ATAK manual says ATAK draws other TAK users: TL for team lead, FO for forward observer, + for medic and so on. A 2525 unit frame would have said what kind of unit they are, which we don't know. VIPER-1 and VIPER-2 are a team lead and a forward observer in the simulator so there's something to read. Contacts are drawn over the robots now, so an escort overhead doesn't cover what it's escorting, and names stack when two would land on each other.</p>
-  <div class="q"><b>Open:</b> ATAK puts a diagonal line through a teammate's circle when that device has no GPS fix. The mockup has no idea of a contact whose position is stale. Worth showing?</div>
+  <div class="q">
+  Decided and built: a TAK contact with no GPS fix is struck through the way ATAK does it, stays where it last was, and its label says how old that position is.
+</div>
 </section>
 
 <section>
@@ -102,7 +106,9 @@
     <figure><figcaption><b>Now</b></figcaption><img src="img/task_new.png" alt="Now: a small mint ring with a dark halo where the task is."></figure>
   </div>
   <p class="why">A task carried a dark panel with its name and status wherever it sat, which covered the ground it was about. With task labels off it became the same panel with the words taken out, so it read as a black square with something small in it. A task now shows <strong>what kind of task it is as a drawn symbol</strong>: a ring for a watch, two arrows for a patrol, a grid for a survey, a wave for a follow. <strong>Mint means a robot is on it, amber means nothing is.</strong> The full panel is still there when task labels are on or the task is selected. Both colours come from the colour panel, which now reaches the shape on the ground as well, and the halo under the symbol is dark rather than white because mint and amber are both light.</p>
-  <div class="q"><b>Open:</b> a task goes amber the moment the drone on station leaves and stays amber until the relief arrives, so a battery swap reads the same as nobody assigned. The code already knows someone is en route. Is that worth a third state?</div>
+  <div class="q">
+  Decided and built: the relief ring and the bar under the task badge start fully amber and turn green as the relief closes, so a battery swap never looks like an empty task.
+</div>
 </section>
 
 <section>
@@ -134,7 +140,9 @@
     <figure><figcaption><b>Now</b></figcaption><img src="img/lost_circle.png" alt="Now: a dashed circle growing around the last place the subject was seen, with the drone searching its band."></figure>
   </div>
   <p class="why">A follow task used to fly to the last known position and hover there indefinitely, with the mark still drawn as though it were a live track, which is the interface telling you something it doesn't know. Twenty-five seconds after the last sighting the mark now carries <strong>a circle that grows at walking pace</strong> around where the subject was last actually seen, 42 m after half a minute, 170 m after two, capped at 400. Its label says how long ago rather than who saw it. The drone <strong>flies the band of that circle</strong> instead of sitting over an empty spot, and one alert says it has lost contact. A fresh sighting collapses the circle and the follow resumes by itself.</p>
-  <div class="q"><b>Open:</b> a person follows streets rather than spreading out as a disc, so the truthful search area is a shape along the road network and a good deal smaller than this circle. The roads are in the data. Worth doing properly in the product?</div>
+  <div class="q">
+  Decided: the lost area stays a circle. These searches happen in parks and open ground.
+</div>
 </section>
 
 <section>
@@ -155,7 +163,9 @@
     <figure><figcaption><b>Now</b></figcaption><img src="img/snap_new.png" alt="Now: the detection snapshot shows the person standing on grass."></figure>
   </div>
   <p class="why">A drone counted as having detected someone whenever they were within range, whether or not anything stood in the way, so it would report a person on the far side of a building and the snapshot would be a picture of the wall or, here, of the trees. <strong>A camera now only detects what it has a clear line to</strong>, past the buildings and trees. Over ten simulated minutes, two of the three people are found at the same moment as before and their snapshots show them. The third walks a stretch no camera has a clear line to and is never found.</p>
-  <div class="q"><b>Open:</b> should a drone that is near someone it can't see change height or position to get a look? And would it help to show on the map where the cameras can't see?</div>
+  <div class="q">
+  Decided, not yet built: an aircraft on a follow moves by itself to regain a lost view; one on a survey keeps its lane. Where the cameras cannot see becomes an optional map layer, off by default.
+</div>
 </section>
 
 <section>
@@ -176,7 +186,9 @@
     <figure><figcaption><b>Now</b></figcaption><img src="img/bril_new.png" alt="Now: a single wide slider that can be dragged, with no buttons."></figure>
   </div>
   <p class="why">The slider was never broken, it was display only: the OpenBridge component shows the value and changes it with the four arrow buttons underneath. Dragging it did nothing, which reads as a control that doesn't work. <strong>The component's other variant gives a slider you drag</strong>, and that's what's in now. It takes the arrow buttons away with it.</p>
-  <div class="q"><b>Open:</b> the buttons are probably the default for a reason. Are they better with gloves, or on something that's moving?</div>
+  <div class="q">
+  Decided, not yet built: step buttons are the main brightness control, with the slider kept for fine tuning.
+</div>
 </section>
 
 <section>
@@ -191,7 +203,9 @@
     <div><span>2 of 8</span>flagged now</div>
   </div>
   <p class="why">A robot stayed marked for as long as it had an alert nobody had acknowledged, even after the thing that raised the alert was over: a link that came back, a drone that had landed. A couple of minutes in, nearly everything was flagged and the status stopped telling you anything. <strong>Status now follows the problems a robot has at that moment.</strong> Alerts nobody has acknowledged are still in the Alerts list; they just don't keep the robot marked once the cause is gone.</p>
-  <div class="q"><b>Open:</b> is there a reason an operator would want a robot to stay marked for a problem that has already fixed itself? If so it probably wants its own quieter mark rather than the same one as a live problem.</div>
+  <div class="q">
+  Decided and built: a problem that fixed itself leaves a quiet hollow ring on the robot card, saying what it was on hover. It goes when you select the robot, or after five minutes.
+</div>
 </section>
 
 <section>
