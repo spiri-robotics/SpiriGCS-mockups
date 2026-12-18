@@ -799,13 +799,21 @@
   const BRUSH_NAMES = ["small", "medium", "large"];
   function pickPaint(prompt, cb, { at, radius = 200 } = {}) {
     if (state.mode !== "overview" || !at) return;
-    state.pick = { prompt, cb, kind: "paint", pts: [], at: { x: at.x, y: at.y }, r: radius, strokes: [], undo: [], brush: 1, cursor: null };
+    state.pick = { prompt, cb, kind: "paint", pts: [], at: { x: at.x, y: at.y }, r: radius, strokes: [], undo: [], brush: 1, erase: false, cursor: null };
     state.follow = null;
     const c = map.getContainer();
     // Far enough out that the circle is on the screen with room to paint
     // round it: zoom 16 is about 0.88 m to the pixel here.
-    const zoom = Math.min(16, 16 - Math.log2((radius * 2.8) / (0.88 * Math.min(c.clientWidth, c.clientHeight))));
+    // The circle starts small, to be pulled out, so leave room for that.
+    const zoom = Math.min(16, 16 - Math.log2((Math.max(radius, 300) * 2.8) / (0.88 * Math.min(c.clientWidth, c.clientHeight))));
     setTimeout(() => map.easeTo({ center: ll(at), zoom, pitch: 0, bearing: 0, duration: 500 }), 60);
+    GCS.ui.update();
+  }
+  // The brush takes ground out instead of putting it in.
+  function toggleErase(on = !state.pick?.erase) {
+    const pk = state.pick;
+    if (pk?.kind !== "paint") return;
+    pk.erase = on;
     GCS.ui.update();
   }
   function setBrush(i) {
@@ -818,7 +826,7 @@
   function paintDab(p = cursorWorld()) {
     const pk = state.pick;
     if (pk?.kind !== "paint") return;
-    pk.strokes.push({ r: BRUSHES[pk.brush], pts: [[p.x, p.y]] });
+    pk.strokes.push({ r: BRUSHES[pk.brush], erase: pk.erase, pts: [[p.x, p.y]] });
     pk.undo.push({ stroke: true });
     GCS.ui.update();
   }
@@ -828,15 +836,18 @@
   // by a strip between their nearest points, because a task is one shape.
   function paintOutline(pk) {
     const CELL = 5;
-    const discs = [[pk.at.x, pk.at.y, pk.r]];
+    // In the order it was done: the circle, then each stroke, painting or
+    // rubbing out.
+    const discs = [[pk.at.x, pk.at.y, pk.r, 1]];
     for (const st of pk.strokes) {
+      const v = st.erase ? 0 : 1;
       for (let i = 0; i < st.pts.length; i++) {
         const [ax, ay] = st.pts[i];
-        discs.push([ax, ay, st.r]);
+        discs.push([ax, ay, st.r, v]);
         if (i + 1 < st.pts.length) {
           const [bx, by] = st.pts[i + 1];
           const n = Math.ceil(Math.hypot(bx - ax, by - ay) / CELL);
-          for (let k = 1; k < n; k++) discs.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, st.r]);
+          for (let k = 1; k < n; k++) discs.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n, st.r, v]);
         }
       }
     }
@@ -844,13 +855,13 @@
     const y0 = Math.min(...discs.map((d) => d[1] - d[2])) - CELL * 2;
     const nx = Math.ceil((Math.max(...discs.map((d) => d[0] + d[2])) - x0) / CELL) + 3;
     const ny = Math.ceil((Math.max(...discs.map((d) => d[1] + d[2])) - y0) / CELL) + 3;
-    const g = new Uint8Array(nx * ny);
-    for (const [cx, cy, r] of discs) {
+    const g = new Uint16Array(nx * ny);
+    for (const [cx, cy, r, v] of discs) {
       const i0 = Math.max(0, Math.floor((cx - r - x0) / CELL));
       const i1 = Math.min(nx - 1, Math.ceil((cx + r - x0) / CELL));
       const j0 = Math.max(0, Math.floor((cy - r - y0) / CELL));
       const j1 = Math.min(ny - 1, Math.ceil((cy + r - y0) / CELL));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot(x0 + (i + 0.5) * CELL - cx, y0 + (j + 0.5) * CELL - cy) <= r) g[j * nx + i] = 1;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (Math.hypot(x0 + (i + 0.5) * CELL - cx, y0 + (j + 0.5) * CELL - cy) <= r) g[j * nx + i] = v;
     }
     // Patches, numbered from 2.
     const patches = [];
@@ -870,6 +881,8 @@
     }
     if (!patches.length) return [];
     patches.sort((a, b) => b.length - a.length);
+    // Specks an eraser leaves along an edge are not ground anybody meant.
+    while (patches.length > 1 && patches[patches.length - 1].length < 8) for (const c of patches.pop()) g[c] = 0;
     const main0 = patches[0];
     const edge = (cells) => cells.filter((c) => [c - 1, c + 1, c - nx, c + nx].some((n) => !g[n]));
     let mainEdge = edge(main0);
@@ -879,11 +892,16 @@
         const d = Math.hypot((a % nx) - (b % nx), Math.floor(a / nx) - Math.floor(b / nx));
         if (!best || d < best.d) best = { a, b, d };
       }
+      // Nothing to join: an earlier strip already ran into this one.
+      if (!best) {
+        for (const c of other) main0.push(c);
+        continue;
+      }
       const n = Math.ceil(best.d * 2) + 1;
       for (let k = 0; k <= n; k++) {
         const i = Math.round((best.a % nx) + (((best.b % nx) - (best.a % nx)) * k) / n);
         const j = Math.round(Math.floor(best.a / nx) + ((Math.floor(best.b / nx) - Math.floor(best.a / nx)) * k) / n);
-        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) g[(j + dj) * nx + i + di] = 9;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) g[(j + dj) * nx + i + di] = 65535;
       }
       for (const c of other) main0.push(c);
       mainEdge = edge(main0.filter((c) => g[c]));
@@ -1037,6 +1055,7 @@
     if (pk?.kind === "paint") {
       const u = pk.undo.pop();
       if (u?.stroke) pk.strokes.pop();
+      else if (u?.at) pk.at = u.at;
       else if (u) pk.r = u.r;
       return GCS.ui.update();
     }
@@ -1103,7 +1122,7 @@
   function hoverCursor() {
     let c = "";
     if (state.mode === "overview" && mouse.over && !mouse.buttons && !entering) {
-      if (state.pick?.kind === "paint") c = paintSpace ? "grab" : nearPaintEdge(mouse.x, mouse.y) ? "ew-resize" : "crosshair";
+      if (state.pick?.kind === "paint") c = paintSpace ? "grab" : nearPaintCentre(mouse.x, mouse.y) ? "move" : nearPaintEdge(mouse.x, mouse.y) ? "ew-resize" : "crosshair";
       else if (state.pick) c = "crosshair";
       else if (main.handleAt(mouse.x, mouse.y)) c = "move";
       else if (main.robotAt(mouse.x, mouse.y) || main.markAt(mouse.x, mouse.y) || main.contactAt(mouse.x, mouse.y) || main.areaAt(mouse.x, mouse.y)) c = "pointer";
@@ -1172,6 +1191,12 @@
     const c = main.project(pk.at.x, pk.at.y);
     return Math.abs(Math.hypot(sx - c.x, sy - c.y) - pk.r * pxPerMetre(pk.at)) < 9;
   }
+  function nearPaintCentre(sx, sy) {
+    const pk = state.pick;
+    if (pk?.kind !== "paint") return false;
+    const c = main.project(pk.at.x, pk.at.y);
+    return Math.hypot(sx - c.x, sy - c.y) < 11;
+  }
   {
     const box = map.getContainer();
     let paint = null;
@@ -1188,12 +1213,16 @@
         if (e.target !== map.getCanvas()) return;
         const { sx, sy } = at(e);
         map.dragPan.disable();
-        if (nearPaintEdge(sx, sy)) {
+        if (nearPaintCentre(sx, sy)) {
+          // The dot in the middle moves the whole circle.
+          pk.undo.push({ at: { ...pk.at } });
+          paint = { centre: true };
+        } else if (nearPaintEdge(sx, sy)) {
           pk.undo.push({ r: pk.r });
           paint = { edge: true };
         } else {
           const w = main.toWorld(sx, sy);
-          const st = { r: BRUSHES[pk.brush], pts: [[w.x, w.y]] };
+          const st = { r: BRUSHES[pk.brush], erase: pk.erase, pts: [[w.x, w.y]] };
           pk.strokes.push(st);
           pk.undo.push({ stroke: true });
           paint = { st };
@@ -1206,7 +1235,8 @@
       if (!paint || pk?.kind !== "paint") return;
       const { sx, sy } = at(e);
       const w = main.toWorld(sx, sy);
-      if (paint.edge) pk.r = Math.max(30, Math.hypot(w.x - pk.at.x, w.y - pk.at.y));
+      if (paint.centre) pk.at = { x: w.x, y: w.y };
+      else if (paint.edge) pk.r = Math.max(30, Math.hypot(w.x - pk.at.x, w.y - pk.at.y));
       else {
         const last = paint.st.pts[paint.st.pts.length - 1];
         if (Math.hypot(w.x - last[0], w.y - last[1]) > 3) paint.st.pts.push([w.x, w.y]);
@@ -1543,6 +1573,7 @@
     w.fill();
     for (const st of pk.strokes) {
       const P = st.pts.map((q) => main.project(q[0], q[1]));
+      w.globalCompositeOperation = st.erase ? "destination-out" : "source-over";
       w.beginPath();
       if (P.length === 1) {
         w.arc(P[0].x, P[0].y, st.r * k, 0, Math.PI * 2);
@@ -1554,6 +1585,7 @@
         w.stroke();
       }
     }
+    w.globalCompositeOperation = "source-over";
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 0.3;
@@ -1571,6 +1603,14 @@
     ctx.font = "600 11px ui-monospace, monospace";
     ctx.fillStyle = "#c92a2a";
     ctx.fillText(GCS.util.fmtDist(pk.r), c.x + pk.r * k * 0.71 + 6, c.y - pk.r * k * 0.71 - 4);
+    // The dot in the middle, which moves the circle.
+    const hot = nearPaintCentre(mouse.x, mouse.y) && mouse.over;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, hot ? 7 : 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -1580,9 +1620,11 @@
     const { x: sx, y: sy } = cursorScreen();
     if (state.pick?.kind === "paint") {
       // The brush, at its real size on the ground.
-      if (!padCursor && (!mouse.over || nearPaintEdge(sx, sy) || paintSpace)) return;
-      ctx.strokeStyle = "#c92a2a";
+      if (!padCursor && (!mouse.over || nearPaintEdge(sx, sy) || nearPaintCentre(sx, sy) || paintSpace)) return;
+      const rub = state.pick.erase;
+      ctx.strokeStyle = rub ? "#343a40" : "#c92a2a";
       ctx.lineWidth = 1.5;
+      if (rub) ctx.setLineDash([4, 3]);
       ctx.beginPath();
       ctx.arc(sx, sy, Math.max(4, BRUSHES[state.pick.brush] * pxPerMetre(state.pick.at)), 0, Math.PI * 2);
       ctx.moveTo(sx - 4, sy);
@@ -1590,6 +1632,7 @@
       ctx.moveTo(sx, sy - 4);
       ctx.lineTo(sx, sy + 4);
       ctx.stroke();
+      ctx.setLineDash([]);
       return;
     }
     ctx.strokeStyle = state.pick ? "#4cc3ff" : "rgba(255,255,255,0.85)";
@@ -1666,6 +1709,7 @@
     pickBlocks,
     pickPaint,
     setBrush,
+    toggleErase,
     paintDab,
     paintOutline,
     BRUSHES,

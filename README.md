@@ -656,23 +656,24 @@ green tasks (most visible in night). The YAML colours stay as they are.
   what does a robot card say when it is "commandable, no picture"?
 
 - **The first search area is painted, not drawn or picked.** "Plan a
-  search" on a report opens a red wash over a circle with the last contact
-  in the middle (minutes since the report at a slow lost pace,
-  `LOST_MIN_SPEED`, between 120 m and `LOST_MAX`). Dragging the circle's
-  edge resizes it; dragging anywhere else paints more in with one of three
-  brushes (20, 45, 90 m; keys 1 2 3 or the dots in the prompt); Backspace
-  undoes; Space and drag moves the map. Questions it leaves:
-  - There is no eraser, only undo. Is taking ground out with a brush wanted?
+  search" on a report opens a red wash over a small circle (100 m) with
+  the last contact in the middle, meant to be pulled out. Dragging the
+  circle's edge resizes it; dragging the dot in its middle moves it;
+  dragging anywhere else paints more in, or with the eraser on (E, or
+  Paint / Erase in the prompt) takes ground out, with one of three brushes
+  (20, 45, 90 m; keys 1 2 3 or the dots in the prompt). Backspace undoes;
+  Space and drag moves the map. Starting the search leaves the map where
+  it is. Questions it leaves:
   - Patches that do not touch are joined by a thin strip, because a task is
     one shape. Should each patch be its own task, or a task hold several?
-  - The brush sizes are three dots in the prompt as well as keys, which is
-    a button outside the command registry. Keep, or keys only?
-  - On a controller, A paints one dab at the reticle and nothing resizes
-    the circle. What should the sticks do here?
+  - Paint / Erase and the brush sizes are buttons in the prompt as well as
+    keys, which is outside the command registry. Keep, or keys only?
+  - On a controller, A paints one dab at the reticle and nothing resizes or
+    moves the circle. What should the sticks do here?
   - The block picker it replaced (`pickBlocks`) is still in the code,
     unused. Should the map's own shapes come back as something to tap in?
-  - Should the report's own words narrow the circle ("leaving the trail
-    northward"), and should it be a ring once they have had time to move?
+  - Is 100 m the right size to start from, or should it depend on the
+    report (how long ago, on foot or not)?
 
 ## Layout
 

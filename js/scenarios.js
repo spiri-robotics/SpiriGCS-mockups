@@ -273,15 +273,18 @@
   // over, changes what they like, and starts it.
   function planSearch() {
     if (!run?.last) return;
-    // A first search is painted on the map: a red wash over a circle with
-    // the place they were last seen in the middle of it, as far out as
-    // somebody lost could have got in the time since at a slow pace, and no
-    // further than LOST_MAX. The operator drags its edge in or out and
-    // paints in whatever else they have in mind. (It was the map shape the
-    // point was in, then a set of map shapes to click on and off; neither
-    // had the report in the middle, and open country has few shapes.)
+    // A first search is painted on the map: a red wash over a small circle
+    // with the place they were last seen in the middle of it. The operator
+    // pulls its edge out, moves it by the dot in its middle, paints in
+    // whatever else they have in mind and rubs out what they do not. (It
+    // was the map shape the point was in, then a set of map shapes to click
+    // on and off, then a circle as big as the time since the report
+    // allowed; the first two did not have the report in the middle, and
+    // the third had to be pulled in before it was any use.)
     const L = run.last;
-    const R = GCS.util.clamp((run.ago ?? 10) * 60 * W.LOST_MIN_SPEED, 120, W.LOST_MAX);
+    // Small to begin with: the operator pulls it out to what they mean,
+    // which is quicker than pulling a big one in and says less than we know.
+    const R = 100;
     const form = (polygon) => GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], run.fill ?? { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
     if (GCS.app?.pickPaint) return GCS.app.pickPaint("Search area", form, { at: L, radius: R });
     const N = 24;
@@ -303,7 +306,10 @@
       a.alt = 42;
       if (!run.searchAt) {
         run.searchAt = W.t;
-        GCS.app?.selectArea?.(a.id, { fly: true });
+        // Selected, and the map left where it is: the operator has just
+        // painted this area and is looking at it. (It used to fly to the
+        // task's label, which sits on a corner of the shape.)
+        GCS.app?.selectArea?.(a.id);
       }
     }
     const det = W.detections.find((d) => (run.targets ?? [run.child]).includes(d.person));

@@ -732,8 +732,10 @@
       const pad = mod === "pad";
       if (pad) items.push([padGlyph("A"), "paint here"]);
       else {
-        items.push([rawGlyph("Drag", "mouse"), "paint"]);
-        items.push([rawGlyph("Drag the edge", "mouse"), "bigger or smaller circle"]);
+        items.push([rawGlyph("Drag", "mouse"), s.pick.erase ? "rub out" : "paint"]);
+        items.push([rawGlyph("Drag the edge", "mouse"), "bigger or smaller"]);
+        items.push([rawGlyph("Drag the dot", "mouse"), "move the circle"]);
+        items.push([keyGlyph("E"), s.pick.erase ? "back to painting" : "eraser"]);
         items.push([keyGlyph("1+2+3"), `brush: ${GCS.app.BRUSH_NAMES[s.pick.brush]}`]);
         items.push([rawGlyph("Space+Drag", "mouse"), "move the map"]);
       }
@@ -846,10 +848,18 @@
     if (s.pick.kind === "paint") {
       // Text, then the three brushes to click. Rebuilt only when it would
       // read differently, so a button is not replaced under the pointer.
-      const sig = `${s.pick.prompt}|${s.pick.brush}|${pad}`;
+      const sig = `${s.pick.prompt}|${s.pick.brush}|${s.pick.erase}|${pad}`;
       if (p.dataset.sig === sig) return;
       p.dataset.sig = sig;
-      p.textContent = `${s.pick.prompt}: ${pad ? "A paints where the reticle is" : "drag to paint it in, drag the circle's edge to resize"} · brush `;
+      p.textContent = `${s.pick.prompt}: ${pad ? "A paints where the reticle is · " : ""}`;
+      for (const [rub, label] of [[false, "Paint"], [true, "Erase"]]) {
+        const b = el("button", `tool${s.pick.erase === rub ? " on" : ""}`, label);
+        b.type = "button";
+        b.title = rub ? "Eraser: drag to take ground out (E)" : "Brush: drag to paint ground in (E)";
+        b.addEventListener("click", () => GCS.app.toggleErase(rub));
+        p.append(b);
+      }
+      p.append(" · size ");
       GCS.app.BRUSHES.forEach((m, i) => {
         const b = el("button", `brush${i === s.pick.brush ? " on" : ""}`, "");
         b.type = "button";
