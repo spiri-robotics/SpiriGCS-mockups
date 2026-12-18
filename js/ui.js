@@ -116,9 +116,12 @@
     ["thermal", "◐", "THERMAL", "Carries a thermal camera beside the daylight one: finds people under trees"],
     ["ndvi", "❋", "NDVI", "Carries a plant-health (NDVI) camera beside the daylight one"],
   ];
+  // A small coloured dot with the sensor's glyph, the word on hover. They
+  // were tags with the name spelled out, which made a point of a feature
+  // the next demo is not about.
   const sensorBadge = (r) =>
     SENSORS.filter(([k]) => r[k])
-      .map(([k, glyph, word, tip]) => `<span class="sensor ${k}" title="${tip}"><i>${glyph}</i>${word}</span>`)
+      .map(([k, glyph, word, tip]) => `<span class="sensor ${k}" title="${word}: ${tip}"><i>${glyph}</i></span>`)
       .join("");
   const robotHay = (r) => [r.id, r.kind === "ptz" ? "camera ptz" : "drone mu", r.thermal && "thermal ir infrared", r.ndvi && "ndvi plant health multispectral", r.mode, r.task, r.role, r.controller, ...W.areas.filter((a) => a.robots.includes(r.id)).map((a) => a.id)];
 

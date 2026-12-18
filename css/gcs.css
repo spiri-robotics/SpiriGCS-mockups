@@ -512,7 +512,7 @@ body[data-mode="remote"] #roster {
   /* The picture's own bottom-left corner: card border and padding in, and
      the picture's height less the tag's down. */
   left: 11px;
-  top: 41px;
+  top: 44px;
   display: flex;
   gap: 3px;
   pointer-events: none;
@@ -525,17 +525,17 @@ body[data-mode="remote"] #roster {
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 0 5px;
-  border-radius: 3px;
-  font: 700 9px var(--mono);
-  letter-spacing: 0.04em;
-  line-height: 15px;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
   color: #fff;
+  opacity: 0.85;
 }
 .card .sensor i {
   font-style: normal;
-  font-size: 10px;
+  font-size: 8px;
+  line-height: 1;
 }
 .card .sensor.thermal {
   background: #7a3fb0;

@@ -195,7 +195,7 @@
     // be nothing, so the thresholds go to the profile that says so.
     W.setAlertProfile?.("close");
 
-    run = { kind: "lost-child", child: child.id, people: resident ? [] : [child.id], areas: [], marks: [mark.id], best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q, poly, park, wrong: 0 };
+    run = { kind: "lost-child", child: child.id, people: resident ? [] : [child.id], areas: [], marks: [mark.id], best: 0, firstSeen: null, found: false, started: W.t, cover: spot.q, poly, park, last, wrong: 0 };
 
     // It starts the way it would: with a report, not with a search already
     // running. What happens next is the operator's.
@@ -208,18 +208,27 @@
       caption: "From the report · an illustration, not a photograph of anyone",
       actions: [
         { label: "Plan a search", kind: "yes", run: planSearch },
-        { label: "Later", kind: "", run: () => toast("The report is in the alert log. Start a survey over the park when you are ready: Shift+S.", "warn") },
+        { label: "Later", kind: "", run: () => toast("The report is in the alert log. Start a survey round the last-seen marker when you are ready: Shift+S, then C for a circle.", "warn") },
       ],
     });
     return run;
   }
 
-  // The survey form, opened over the park she was last seen in with the
-  // description from the report already filled in. The operator looks it
+  // The survey form, opened on a circle round where she was last seen, with
+  // the description from the report already filled in. The operator looks it
   // over, changes what they like, and starts it.
   function planSearch() {
-    if (!run?.poly) return;
-    const polygon = run.poly.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]);
+    if (!run?.last) return;
+    // A first search goes round the place she was last seen, not over the
+    // park's outline: the operator knows a point and a time, and a park
+    // boundary is something a map knows. 180 m is a starting guess at how
+    // far a six-year-old gets in ten minutes of wandering; it is a shape
+    // like any other and can be pulled wider while the aircraft fly out.
+    const R0 = 180;
+    const polygon = Array.from({ length: 12 }, (_, i) => {
+      const a = (i / 12) * 2 * Math.PI;
+      return [Math.round((run.last.x + Math.sin(a) * R0) * 10) / 10, Math.round((run.last.y + Math.cos(a) * R0) * 10) / 10];
+    });
     GCS.palette?.askRobots?.(GCS.commands.get("area.survey"), { polygon }, [], { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } });
   }
 
