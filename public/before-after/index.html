@@ -459,6 +459,9 @@
 <p class="why">In a search, several aircraft working the same park were most of what was drawn over the full-screen camera picture. Their markers are now a layer, "Robots in the camera view", off by default. The TAK team, the convoy, dropped markers and the contact being followed are still drawn.</p></section>
 <section><h2>An aircraft only detects what its camera is pointed at, and a found person ends the search properly</h2>
 <p class="why">Two faults found by watching a search. Aircraft were "detecting" anybody within 75 m in any direction, so marks on the map kept moving, and said "seen 0s ago", with no camera on them. Detection now needs the subject inside the camera frame, the same frame the camera view and the map footprint are drawn from. And when the operator confirmed the child, one aircraft followed her while another carried on flying the search lanes: "stay once found" was being counted on top of the follower. Now the follower counts, the rest go back to their previous task or home, and closer looks at other people started during the search are released.</p></section>
+<section><h2>Getting there is faster than working there</h2>
+<p class="why">Every aircraft moved at 9 to 11 m/s whether it was flying survey lanes or crossing town to a missing child. Now lanes are flown at 9 m/s, the trip to an ordinary task and the trip home at 16, and the trip to a search or a follow at 22.</p>
+<div class="q">For Alex: these three numbers are placeholders (W.SPEED in world.js). What are the real cruise and dash speeds for the Mu, and should the operator be able to pick the urgency?</div></section>
 <section>
   <h2>Not shown here</h2>
   <ul class="rest">

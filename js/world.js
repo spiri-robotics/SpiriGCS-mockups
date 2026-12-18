@@ -1864,7 +1864,14 @@
     } else target = nearestOn(a, r.x, r.y);
     // How far it has to come, kept so the badge can say how close it is.
     r.reliefFrom = Math.hypot(target.x - r.x, target.y - r.y);
-    r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true };
+    // Getting there is not the same flying as being there. Lanes are flown
+    // slowly because the camera has to make something of the ground; the
+    // trip out is flown at cruise, and flat out when somebody is missing or
+    // something is being followed. (Everything used to move at 9 to 11 m/s
+    // whatever it was doing.) The numbers are placeholders for the real
+    // airframe's.
+    const urgent = a.kind === "follow" || (a.looking?.length ?? 0) > 0;
+    r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true, speed: urgent ? W.SPEED.urgent : W.SPEED.cruise };
     // On the pad: it has to get up before it can go anywhere.
     r.launchTo = r.alt < 0.2;
     r.mode = r.launchTo ? "TAKEOFF" : "GUIDED";
@@ -2083,6 +2090,9 @@
   // ---- Simulation -------------------------------------------------------
 
   // Fly toward a point, easing in; returns the remaining horizontal distance.
+  // Metres a second: working a survey lane, going somewhere, and going
+  // somewhere because it matters.
+  W.SPEED = { survey: 9, cruise: 16, urgent: 22 };
   function flyToward(r, tx, ty, talt, speed, dt) {
     let arrived = false;
     if (W.zones.length) {
@@ -2422,7 +2432,7 @@
           followRoute(r, dt);
           break;
         case r.mode === "GUIDED":
-          if (flyToward(r, r.target.x, r.target.y, r.target.alt, 11, dt) < 2 && !r.target.keep) {
+          if (flyToward(r, r.target.x, r.target.y, r.target.alt, r.target.speed ?? 11, dt) < 2 && !r.target.keep) {
             r.mode = "LOITER";
             r.hold = { x: r.target.x, y: r.target.y, alt: r.target.alt };
             r.task = `Holding · ${r.target.label ?? "point"}`;
@@ -2441,7 +2451,7 @@
             r.vx *= 0.9;
             r.vy *= 0.9;
             r.vz = 3;
-          } else if (flyToward(r, slot.x, slot.y, Math.max(r.alt, 38), 12, dt) < 1.5) {
+          } else if (flyToward(r, slot.x, slot.y, Math.max(r.alt, 38), W.SPEED.cruise, dt) < 1.5) {
             r.mode = "LAND";
           }
           break;
