@@ -207,7 +207,8 @@
       img: PORTRAIT,
       caption: "From the report · an illustration, not a photograph of anyone",
       actions: [
-        { label: "Plan a search", kind: "yes", run: planSearch },
+        { label: "Send search", kind: "yes", run: sendSearch },
+        { label: "Plan it first", kind: "", run: planSearch },
         { label: "Later", kind: "", run: () => toast("The report is in the alert log. Start a survey round the last-seen marker when you are ready: Shift+S, then C for a circle.", "warn") },
       ],
     });
@@ -222,7 +223,7 @@
   function lostPair() {
     clear();
     const stand = (name) => GCS.citadel.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]);
-    const north = stand("North stand");
+    const north = stand("North woods");
     if (!north) return toast("This scenario belongs to the snow world: add ?world=snow to the address", "warn");
     // Where they were last heard from: on the trail, south of the stand.
     const last = { x: -300, y: 120 };
@@ -259,13 +260,41 @@
     W.alert(null, "crit", "scenario-report", `Two people overdue · ${what} Last contact 40 min ago on the Range trail`, last);
     GCS.ui?.askConfirm?.({
       title: "Two people overdue",
-      sub: `${what}\nLast radio contact 40 minutes ago on the Range trail, leaving it northward on foot. It is -18 °C.\nThe place is marked on the map. There are deer, a moose and smaller animals in these stands.`,
+      sub: `${what}\nLast radio contact 40 minutes ago on the Range trail, leaving it northward on foot. It is -18 °C.\nThe place is marked on the map. There are deer, a moose and smaller animals in these woods.`,
       actions: [
-        { label: "Plan a search", kind: "yes", run: planSearch },
+        { label: "Send search", kind: "yes", run: sendSearch },
+        { label: "Plan it first", kind: "", run: planSearch },
         { label: "Later", kind: "", run: () => toast("The report is in the alert log. Start a survey when you are ready: Shift+S.", "warn") },
       ],
     });
     return run;
+  }
+
+  // The quick answer to a report: no area and no form. The aircraft the
+  // form would have suggested go to the last contact and search outward
+  // from it, looking for whoever the report described, and while they are
+  // on their way the operator can say which way the people went. Getting
+  // something flying in roughly the right direction comes first; saying
+  // exactly where comes after, with the aircraft already working.
+  function sendSearch() {
+    if (!run?.last) return;
+    const L = run.last;
+    const me = GCS.state?.me;
+    const usable = W.robots.filter((r) => r.kind !== "ptz" && r.mode !== "RTL" && r.battery > 25 && (!r.controller || r.controller === me) && !r.area);
+    // As the crew form ranks them: thermal first on a search, then
+    // battery, already flying, and how far it has to come.
+    const score = (r) => r.battery - (r.alt > 0.2 ? 0 : 30) - Math.hypot(r.x - L.x, r.y - L.y) / 20;
+    const robots = usable.sort((a, b) => !!b.thermal - !!a.thermal || score(b) - score(a)).slice(0, 3);
+    if (!robots.length) return toast("No aircraft are free to send. Plan it first, and choose who to take off what.", "warn");
+    const f = run.fill ?? { looking: ["child"], wanted: { top: ["red"], bottom: ["blue"], extras: ["pack"] } };
+    const extras = f.wanted?.extras ?? [];
+    const wanted = { top: f.wanted?.top ?? [], bottom: f.wanted?.bottom ?? [], pack: extras.includes("pack"), hat: extras.includes("hat") };
+    const before = new Set(W.areas.map((a) => a.id));
+    GCS.commands.execute(GCS.commands.get("area.survey"), { polygon: [[L.x - 20, L.y - 20], [L.x + 20, L.y - 20], [L.x, L.y + 20]], robots, crew: { find: robots.length, hold: 1 }, searching: f.looking, wanted, outward: { x: L.x, y: L.y } });
+    const a = W.areas.find((x) => !before.has(x.id) && x.outward);
+    if (!a) return;
+    toast(`${robots.length} aircraft sent to search outward from the last contact`, "ok");
+    GCS.app?.pickSteer?.(a);
   }
 
   // Choosing where, then the survey form with the description from the

@@ -824,8 +824,8 @@
     canSearch: true,
     check: (s, a) => all(freeCheck(s, a, "survey"), !a.robots.length || drones(a.robots).length ? true : "A survey needs drones"),
     keys: ["Shift+S"],
-    run: ({ robots, polygon, crew, searching, wanted, product }) => {
-      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew, searching, wanted, product });
+    run: ({ robots, polygon, crew, searching, wanted, product, outward }) => {
+      const a = W.addArea({ kind: "survey", geom: { type: "area", pts: polygon }, robots, crew, searching, wanted, product, outward, name: outward ? "Search outward" : undefined });
       if (product === "health" && !S().layers.health) app().toggleLayer("health", true);
       app().selectArea(a.id);
       return `${a.id} survey: ${names(robots)}`;
@@ -1064,6 +1064,21 @@
       op.name = `Follow ${target.name}`;
       W.reshapeArea(op, { type: "object", ref: target.ref });
       return `${op.id} now following ${target.name}`;
+    },
+  });
+  define({
+    id: "area.steer",
+    group: "Tasks",
+    icon: "➚",
+    title: (a) => (a.op ? `${a.op.id}: which way did they go…` : "Search: which way did they go…"),
+    desc: "Drag from the last contact toward where they went; the search leans that way",
+    modes: ["overview"],
+    needs: ["op"],
+    check: (s, a) => (a.op && !a.op.outward ? "Only a search working outward from a point can be steered" : true),
+    keys: ["Shift+D"],
+    run: ({ op }) => {
+      app().pickSteer(op);
+      return null;
     },
   });
   define({

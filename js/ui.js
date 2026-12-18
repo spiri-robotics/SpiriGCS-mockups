@@ -728,7 +728,12 @@
     const mod = s.modality;
     const C = GCS.commands;
     const items = [];
-    if (s.pick?.kind === "paint") {
+    if (s.pick?.kind === "steer") {
+      items.push([rawGlyph("Click or drag", "mouse"), "they went this way"]);
+      items.push([keyGlyph("Backspace"), "all round again"]);
+      items.push([rawGlyph("Space+Drag", "mouse"), "move the map"]);
+      items.push([keyGlyph("Enter"), "done"]);
+    } else if (s.pick?.kind === "paint") {
       const pad = mod === "pad";
       if (pad) items.push([padGlyph("A"), "paint here"]);
       else {
@@ -844,6 +849,12 @@
     p.hidden = !s.pick;
     if (!s.pick) return;
     const pad = s.modality === "pad";
+    if (s.pick.kind === "steer") {
+      delete p.dataset.sig;
+      const a = W.area(s.pick.area);
+      p.textContent = `${a?.id ?? "The search"} is on its way · click or drag toward where they went, or Enter to leave it searching all round`;
+      return;
+    }
     p.classList.toggle("paint", s.pick.kind === "paint");
     if (s.pick.kind === "paint") {
       // Text, then the three brushes to click. Rebuilt only when it would

@@ -71,12 +71,12 @@
       return [Math.round((cx + Math.cos(a) * rx * k) * 10) / 10, Math.round((cy + Math.sin(a) * ry * k) * 10) / 10];
     });
   const STANDS = [
-    ["North stand", -330, 330, 250, 190],
-    ["Ridge stand", -640, 40, 150, 230],
-    ["Creek stand", 30, 420, 190, 150],
-    ["East stand", 520, 250, 230, 200],
-    ["South stand", -260, -390, 270, 170],
-    ["Burn stand", 430, -330, 260, 190],
+    ["North woods", -330, 330, 250, 190],
+    ["Ridge woods", -640, 40, 150, 230],
+    ["Creek woods", 30, 420, 190, 150],
+    ["East woods", 520, 250, 230, 200],
+    ["South woods", -260, -390, 270, 170],
+    ["Burn woods", 430, -330, 260, 190],
   ];
   const inPoly = (pts, x, y) => {
     let c = false;

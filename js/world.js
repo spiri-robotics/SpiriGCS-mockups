@@ -1244,7 +1244,7 @@
     GCS.emit("areas");
   };
 
-  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching, wanted, product }) {
+  W.addArea = function ({ kind, geom, robots, keep, name, crew, searching, wanted, product, outward }) {
     const a = {
       id: `TK-${++areaSeq}`,
       kind,
@@ -1283,6 +1283,13 @@
     a.wanted = a.searching && any && (look.includes("child") || look.includes("adult")) ? { top: wanted.top ?? [], bottom: wanted.bottom ?? [], pack: !!wanted.pack, hat: !!wanted.hat } : null;
     a.passed = 0;
     if (kind === "survey") a.lanes = orderedLanes(geom.pts, 40);
+    // A search that grows outward from a point has no area to cut into
+    // lanes: it has rings, and a wedge of them for each aircraft.
+    if (kind === "survey" && outward) {
+      a.outward = { x: outward.x, y: outward.y, dir: outward.dir ?? null, R: outward.R ?? OUT_R };
+      a.keep = "until removed";
+      planOutward(a, Math.max(1, Math.min(robots.filter((r) => r.kind !== "ptz").length || 1, crew?.find ?? 99)));
+    }
     // A survey can also be asked for a plant-health map. It needs an
     // aircraft with the multispectral camera on it; the others still fly
     // their blocks and read nothing.
@@ -1479,6 +1486,9 @@
   // Robots on it pick up the new shape where they are.
   W.reshapeArea = function (a, geom) {
     a.geom = geom;
+    // An outward search whose outline is pulled about becomes an ordinary
+    // area with lanes: the operator has said where its edge is.
+    a.outward = null;
     if (a.kind === "survey") {
       a.lanes = orderedLanes(geom.pts, 40);
       a.laneIdx = 0;
@@ -1660,6 +1670,78 @@
     const tail = Math.min(d(L.length - 1), d(L.length - 2));
     return tail < head ? L.reverse() : L;
   }
+
+  // ---- Searching outward from a point ------------------------------------------------
+  //
+  // A report gives a place and not an area. The quick answer to it is to go
+  // there and work outward: rings 40 m apart round the last contact, cut
+  // into one wedge per aircraft, each flown back and forth and one ring
+  // further out each time. Nothing has to be drawn first, and somebody just
+  // past the edge of a guessed shape is not missed because of the guess.
+  // If the operator says which way they went, every ring is centred further
+  // that way than the one inside it, so that side is covered first and
+  // furthest; the wedge straddling that way is the middle aircraft's.
+  const OUT_R = 520; // how far out one pass goes before it starts again
+  const OUT_STEP = 40;
+  const OUT_LEAN = 0.55; // how far a ring's centre moves for each metre of radius
+  function outwardRing(o, r, a0, a1) {
+    const cx = o.x + (o.dir ? o.dir.x * r * OUT_LEAN : 0);
+    const cy = o.y + (o.dir ? o.dir.y * r * OUT_LEAN : 0);
+    const m = Math.max(1, Math.ceil((Math.abs(a1 - a0) * r) / OUT_STEP));
+    const B = W.bounds;
+    return Array.from({ length: m + 1 }, (_, j) => {
+      const g = a0 + ((a1 - a0) * j) / m;
+      return [clamp(cx + Math.sin(g) * r, B.x0 + 30, B.x1 - 30), clamp(cy + Math.cos(g) * r, B.y0 + 30, B.y1 - 30)];
+    });
+  }
+  function planOutward(a, n) {
+    const o = a.outward;
+    // Where each aircraft had got to, as a share of its wedge, so that
+    // saying which way they went does not send anybody back to the start.
+    const was = (a.seats ?? []).map((s2) => ({ robot: s2.robot, share: (s2.idx - s2.from) / Math.max(1, s2.to - s2.from), passes: s2.passes }));
+    const base = o.dir ? Math.atan2(o.dir.x, o.dir.y) : 0;
+    const w = (2 * Math.PI) / n;
+    const L = [];
+    const seats = [];
+    for (let k = 0; k < n; k++) {
+      const a0 = base + (k - n / 2) * w;
+      const from = L.length;
+      let flip = false;
+      for (let r = OUT_STEP / 2; r <= o.R; r += OUT_STEP) {
+        const ring = outwardRing(o, r, a0, a0 + w);
+        L.push(...(flip ? ring.reverse() : ring));
+        flip = !flip;
+      }
+      if ((L.length - from) % 2) L.push([...L[L.length - 1]]);
+      const to = L.length;
+      const old = was[k];
+      const idx = old ? from + 2 * Math.floor((old.share * (to - from)) / 2) : from;
+      seats.push({ from, to, idx: Math.min(idx, to - 2), robot: old?.robot ?? null, passes: old?.passes });
+    }
+    a.lanes = L;
+    a.seats = seats;
+    a.laneIdx = 0;
+    // Its outline: as far as one pass goes.
+    a.geom = { type: "area", pts: outwardRing(o, o.R, 0, 2 * Math.PI).slice(0, -1).filter((_, i) => i % 2 === 0) };
+  }
+  // Which way they went, or null for all round; and optionally a new place
+  // to work outward from. The aircraft carry on from as far out as they were.
+  W.steerOutward = function (a, { dir, at } = {}) {
+    if (!a?.outward) return;
+    if (dir !== undefined) {
+      const d = dir && Math.hypot(dir.x, dir.y);
+      a.outward.dir = d ? { x: dir.x / d, y: dir.y / d } : null;
+    }
+    if (at) [a.outward.x, a.outward.y] = [at.x, at.y];
+    planOutward(a, a.seats?.length || 1);
+    for (const id of a.robots) {
+      const r = W.robot(id);
+      if (!r || r.controller || r.kind === "ptz") continue;
+      // On its way or on station: either way, to the new plan from here.
+      if (r.role === "station" || (r.role === "relief" && r.target?.label === a.id)) dispatch(r, a, "relief");
+    }
+    GCS.emit("areas");
+  };
 
   // ---- Keep-out areas ---------------------------------------------------------------
   //
@@ -2148,7 +2230,11 @@
     if (a.searching && (a.pass ?? 1) > 1) parts.push(`pass ${a.pass}`);
     a.covered = !!st || watchingCams.length > 0;
     a.status = parts.length ? parts.join(" · ") : "NOT COVERED";
-    if (!a.covered && W.t - a.created > 15) W.alert(a, "warn", "uncovered", `${a.name} not covered`);
+    // Not while somebody is on the way to it and it is new: a search sent
+    // a few seconds ago is not uncovered, it is in the air. (Every task
+    // whose aircraft took more than 15 s to arrive used to warn.)
+    const coming = W.t - a.created < 90 && a.robots.some((id) => W.robot(id)?.role === "relief");
+    if (!a.covered && !coming && W.t - a.created > 15) W.alert(a, "warn", "uncovered", `${a.name} not covered`);
     if (a.covered) a.flags.uncovered = false;
   }
 
@@ -3035,13 +3121,13 @@
     };
     // Animals, by size: what else is warm out here. size is against a dog.
     const animal = (id, kind, size, coat, where, to, pace, sd, extra = {}) => W.people.push({ id, dog: true, animal: kind, size, clothes: coat, hdg: 0, ...at(where, extra.dx ?? 0, extra.dy ?? 0), roam: roamIn(where, to, pace, sd), ...extra });
-    animal("hare-1", "hare", 0.45, [236, 236, 232], "South stand", "North stand", 1.4, 311);
-    animal("hare-2", "hare", 0.45, [232, 232, 228], "East stand", "Creek stand", 1.3, 977);
-    animal("fox-1", "fox", 0.8, [196, 96, 40], "Burn stand", "East stand", 1.1, 5501);
-    animal("deer-1", "deer", 1.7, [142, 104, 70], "North stand", "Creek stand", 0.8, 1213);
-    W.people.push({ id: "deer-2", dog: true, animal: "deer", size: 1.6, clothes: [150, 112, 78], hdg: 0, ...at("North stand", 3, 2), with: "deer-1", gap: 4, side: 2.5 });
-    W.people.push({ id: "deer-3", dog: true, animal: "deer", size: 1.3, clothes: [158, 120, 86], hdg: 0, ...at("North stand", -3, 3), with: "deer-1", gap: 7, side: -2 });
-    animal("moose-1", "moose", 2.7, [74, 54, 40], "Ridge stand", "South stand", 0.5, 8089);
+    animal("hare-1", "hare", 0.45, [236, 236, 232], "South woods", "North woods", 1.4, 311);
+    animal("hare-2", "hare", 0.45, [232, 232, 228], "East woods", "Creek woods", 1.3, 977);
+    animal("fox-1", "fox", 0.8, [196, 96, 40], "Burn woods", "East woods", 1.1, 5501);
+    animal("deer-1", "deer", 1.7, [142, 104, 70], "North woods", "Creek woods", 0.8, 1213);
+    W.people.push({ id: "deer-2", dog: true, animal: "deer", size: 1.6, clothes: [150, 112, 78], hdg: 0, ...at("North woods", 3, 2), with: "deer-1", gap: 4, side: 2.5 });
+    W.people.push({ id: "deer-3", dog: true, animal: "deer", size: 1.3, clothes: [158, 120, 86], hdg: 0, ...at("North woods", -3, 3), with: "deer-1", gap: 7, side: -2 });
+    animal("moose-1", "moose", 2.7, [74, 54, 40], "Ridge woods", "South woods", 0.5, 8089);
     for (const p of W.people) stepWalker(p, 0);
     W.setAlertProfile?.("close");
   }

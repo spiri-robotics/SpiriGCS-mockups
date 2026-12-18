@@ -655,6 +655,26 @@ green tasks (most visible in night). The YAML colours stay as they are.
   not seen through. The mockup does not show that state. Should it, and
   what does a robot card say when it is "commandable, no picture"?
 
+- **A report is answered by sending, not by drawing.** The report card's
+  main button is "Send search": the three free aircraft the crew form
+  would have suggested go to the last contact and search outward from it,
+  in rings 40 m apart cut into a wedge each, looking for whoever the
+  report described. No area and no form. While they fly, a prompt asks
+  which way the people went: click or drag toward it and every ring is
+  centred further that way, so that side is covered first and furthest
+  (Backspace: all round again; Enter: done; Shift+D asks again later).
+  "Plan it first" still opens the painted area below. Questions it leaves:
+  - One pass goes out 520 m and then starts again from the middle. Should
+    it keep widening instead, and how does the operator know when to stop?
+  - Its outline on the map is a dashed circle, which reads as an edge the
+    search does not really have. Should it show covered ground instead?
+  - It only takes aircraft that are free. The crew form will take them off
+    other tasks. Which is right for a one-click send?
+  - Painting as priority ("look here first", "not here") is not built.
+  - Pulling its outline about turns it into an ordinary area with lanes.
+  - A task that is new and has aircraft on the way no longer warns "not
+    covered" after 15 s (it waits 90 s). That is for every task.
+
 - **The first search area is painted, not drawn or picked.** "Plan a
   search" on a report opens a red wash over a small circle (100 m) with
   the last contact in the middle, meant to be pulled out. Dragging the

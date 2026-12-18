@@ -809,6 +809,15 @@
     setTimeout(() => map.easeTo({ center: ll(at), zoom, pitch: 0, bearing: 0, duration: 500 }), 60);
     GCS.ui.update();
   }
+  // Which way they went, for a search already working outward from a
+  // point: click or drag toward it and the search leans that way. The
+  // task is live while this is open, so each answer takes effect at once
+  // and it can be asked again.
+  function pickSteer(a) {
+    if (state.mode !== "overview" || !a?.outward) return;
+    state.pick = { prompt: "Which way did they go", cb: () => {}, kind: "steer", pts: [], area: a.id, aim: null, cursor: null };
+    GCS.ui.update();
+  }
   // The brush takes ground out instead of putting it in.
   function toggleErase(on = !state.pick?.erase) {
     const pk = state.pick;
@@ -1011,7 +1020,7 @@
   function addPickPoint(p = cursorWorld(), { finish = false } = {}) {
     const pk = state.pick;
     if (!pk) return;
-    if (pk.kind === "paint") return; // the press that began this click has already painted
+    if (pk.kind === "paint" || pk.kind === "steer") return; // the press that began this click has already done it
     if (pk.kind === "blocks") {
       // The smallest block under the click, so a pitch inside a park can be
       // picked by itself.
@@ -1052,6 +1061,11 @@
   }
   function undoPickPoint() {
     const pk = state.pick;
+    if (pk?.kind === "steer") {
+      W.steerOutward(W.area(pk.area), { dir: null });
+      toast("Searching all round again");
+      return GCS.ui.update();
+    }
     if (pk?.kind === "paint") {
       const u = pk.undo.pop();
       if (u?.stroke) pk.strokes.pop();
@@ -1069,6 +1083,10 @@
       state.pick = null;
       GCS.ui.update();
       return pk.cb(point ?? cursorWorld());
+    }
+    if (pk.kind === "steer") {
+      state.pick = null;
+      return GCS.ui.update();
     }
     if (pk.kind === "paint") {
       const shape = paintOutline(pk);
@@ -1097,8 +1115,9 @@
     pk.cb(pk.pts);
   }
   function cancelPick() {
+    const steer = state.pick?.kind === "steer";
     state.pick = null;
-    toast("Cancelled");
+    if (!steer) toast("Cancelled");
     GCS.ui.update();
   }
 
@@ -1178,7 +1197,7 @@
   // anywhere else paints with the brush for as long as the button is down.
   // Space held gives the drag back to the map, to move it.
   let paintSpace = false;
-  window.addEventListener("keydown", (e) => e.code === "Space" && state.pick?.kind === "paint" && (paintSpace = true));
+  window.addEventListener("keydown", (e) => e.code === "Space" && ["paint", "steer"].includes(state.pick?.kind) && (paintSpace = true));
   window.addEventListener("keyup", (e) => e.code === "Space" && (paintSpace = false));
   const pxPerMetre = (at) => {
     const a = main.project(at.x, at.y);
@@ -1190,6 +1209,43 @@
     if (pk?.kind !== "paint") return false;
     const c = main.project(pk.at.x, pk.at.y);
     return Math.abs(Math.hypot(sx - c.x, sy - c.y) - pk.r * pxPerMetre(pk.at)) < 9;
+  }
+  {
+    const box = map.getContainer();
+    let aiming = false;
+    const world = (e) => {
+      const b = box.getBoundingClientRect();
+      return main.toWorld(e.clientX - b.left, e.clientY - b.top);
+    };
+    box.addEventListener(
+      "pointerdown",
+      (e) => {
+        const pk = state.pick;
+        if (e.button !== 0 || state.mode !== "overview" || pk?.kind !== "steer" || paintSpace || e.target !== map.getCanvas()) return;
+        map.dragPan.disable();
+        aiming = true;
+        pk.aim = world(e);
+      },
+      true,
+    );
+    window.addEventListener("pointermove", (e) => aiming && state.pick?.kind === "steer" && (state.pick.aim = world(e)));
+    window.addEventListener("pointerup", (e) => {
+      if (!aiming) return;
+      aiming = false;
+      map.dragPan.enable();
+      const pk = state.pick;
+      const a = pk?.kind === "steer" && W.area(pk.area);
+      if (!a?.outward) return;
+      const w = pk.aim ?? world(e);
+      pk.aim = null;
+      const dir = { x: w.x - a.outward.x, y: w.y - a.outward.y };
+      // A press on the marker itself says nothing about a direction.
+      if (Math.hypot(dir.x, dir.y) < 15) return;
+      W.steerOutward(a, { dir });
+      const brg = (Math.round((Math.atan2(dir.x, dir.y) / D2R + 360) % 360 / 5) * 5) % 360;
+      toast(`${a.id} leans toward ${String(brg).padStart(3, "0")}°`, "ok");
+      GCS.ui.update();
+    });
   }
   function nearPaintCentre(sx, sy) {
     const pk = state.pick;
@@ -1511,6 +1567,7 @@
     if (state.mode === "overview") {
       const { ctx } = main.update(state, dt);
       drawPaint(ctx);
+      drawSteer(ctx);
       drawCursor(ctx);
       const pr = W.robot(state.peek);
       $("pip").hidden = !pr;
@@ -1614,6 +1671,46 @@
     ctx.restore();
   }
 
+  // Which way: an arrow from where the search works outward from. Solid
+  // for the way it leans now, dashed toward the pointer for the way a
+  // click would set.
+  function drawSteer(ctx) {
+    const pk = state.pick;
+    const a = pk?.kind === "steer" && W.area(pk.area);
+    if (!a?.outward) return;
+    const o = a.outward;
+    const c = main.project(o.x, o.y);
+    const arrow = (to, dashed) => {
+      const g = Math.atan2(to.y - c.y, to.x - c.x);
+      ctx.setLineDash(dashed ? [7, 5] : []);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(to.x, to.y);
+      ctx.lineTo(to.x - Math.cos(g - 0.4) * 14, to.y - Math.sin(g - 0.4) * 14);
+      ctx.lineTo(to.x - Math.cos(g + 0.4) * 14, to.y - Math.sin(g + 0.4) * 14);
+      ctx.closePath();
+      ctx.fill();
+    };
+    ctx.save();
+    ctx.lineCap = "round";
+    if (o.dir) {
+      ctx.strokeStyle = ctx.fillStyle = "#c92a2a";
+      ctx.lineWidth = 4;
+      arrow(main.project(o.x + o.dir.x * 160, o.y + o.dir.y * 160), false);
+    }
+    const tip = pk.aim ? main.project(pk.aim.x, pk.aim.y) : mouse.over && !paintSpace ? mouse : null;
+    if (tip && Math.hypot(tip.x - c.x, tip.y - c.y) > 12) {
+      ctx.strokeStyle = ctx.fillStyle = "rgba(201,42,42,0.6)";
+      ctx.lineWidth = 2;
+      arrow(tip, true);
+    }
+    ctx.restore();
+  }
+
   function drawCursor(ctx) {
     const padCursor = state.modality === "pad";
     if (!padCursor && !state.pick) return;
@@ -1708,6 +1805,9 @@
     pick,
     pickBlocks,
     pickPaint,
+    pickSteer,
+    // Where a point of the world is on the screen, for tests and tools.
+    project: (x, y) => main.project(x, y),
     setBrush,
     toggleErase,
     paintDab,
