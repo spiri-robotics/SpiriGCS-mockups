@@ -647,8 +647,11 @@
       // Without the "sim/" every name here starts with: it is the same for
       // all of them, and dropping it is most of what lets eleven fit.
       chip.title = r.name;
-      chip.append(el("b", "", r.name.replace(/^[^/]+\//, "")), el("span", "", r.kind === "ptz" ? "PTZ" : `${Math.round(r.battery)}%`));
-      if (r.controller && r.controller !== s.me) chip.append(el("span", "ctl", r.controller));
+      // Somebody else flying it goes on the same line as the battery. On a
+      // line of its own it made that one chip a third taller than the rest.
+      const line = el("span", "", r.kind === "ptz" ? "PTZ" : `${Math.round(r.battery)}%`);
+      if (r.controller && r.controller !== s.me) line.append(" ", el("span", "ctl", r.controller));
+      chip.append(el("b", "", r.name.replace(/^[^/]+\//, "")), line);
       chip.onpointerdown = () => r.id !== s.possessed && GCS.app.hop(r);
       root.append(chip);
     }
