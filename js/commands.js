@@ -677,9 +677,14 @@
       return next == null ? "Other cameras · none fitted to this one" : { eo: "Switch to daylight camera", ir: "Switch to thermal camera", ndvi: "Switch to plant-health camera (NDVI)" }[next];
     },
     desc: () => (nextCam(watched()) == null ? fittedTo() : ""),
-    modes: ["remote"],
+    // In the full camera view, and on the map while a peek is open: the
+    // small window is a camera too, and thermal is often the one you want
+    // a glance at.
+    modes: ["overview", "remote"],
+    when: (s) => s.mode === "remote" || !!s.peek,
     keys: ["I"],
-    pad: ["Left"],
+    pad: { remote: ["Left"] },
+    hint: { overview: 26 },
     // Says so rather than doing nothing: a key that works on one aircraft
     // and is dead on the next reads as broken.
     run: () => {
@@ -696,9 +701,9 @@
     icon: "◑",
     title: () => `Thermal palette: ${GCS.fpv.IR_PALETTES[S().irPalette].name.toLowerCase()} · change`,
     desc: "White hot, black hot, ironbow",
-    modes: ["remote"],
+    modes: ["overview", "remote"],
     keys: ["Shift+I"],
-    when: (s) => s.cam === "ir" && !!watched()?.thermal,
+    when: (s) => (s.mode === "remote" || !!s.peek) && s.cam === "ir" && !!watched()?.thermal,
     run: () => {
       const order = Object.keys(GCS.fpv.IR_PALETTES);
       S().irPalette = order[(order.indexOf(S().irPalette) + 1) % order.length];

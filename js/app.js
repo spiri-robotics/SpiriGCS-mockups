@@ -1578,7 +1578,9 @@
       $("pip").hidden = !pr;
       if (pr) {
         const { w, h } = sized(pipRenderer);
-        GCS.fpv.renderView(pipRenderer, pr, w, h);
+        // The peek shows whichever camera is chosen (I), if this one has it.
+        const pipCam = state.cam === "ir" && pr.thermal ? "ir" : state.cam === "ndvi" && pr.ndvi ? "ndvi" : "eo";
+        GCS.fpv.renderView(pipRenderer, pr, w, h, pipCam === "eo" ? {} : { ir: true, palette: pipCam === "ndvi" ? "ndvi" : state.irPalette });
         // A page served without the overlay canvas (an old index.html against
         // new scripts) shouldn't take the whole loop down with it.
         const phc = $("pip").querySelector(".pip-hud");
@@ -1588,7 +1590,8 @@
           GCS.fpv.bareOverlay(ph.ctx, ph.w, ph.h, pr);
         }
         $("pip").querySelector(".pip-title").textContent =
-          pr.kind === "ptz" ? `${pr.name} · ${pr.mode} · ${pr.zoom.toFixed(1)}×` : `${pr.name} · ${pr.mode} · ${Math.round(pr.alt)} m`;
+          (pr.kind === "ptz" ? `${pr.name} · ${pr.mode} · ${pr.zoom.toFixed(1)}×` : `${pr.name} · ${pr.mode} · ${Math.round(pr.alt)} m`) +
+          (pipCam === "ir" ? ` · THERMAL · ${GCS.fpv.IR_PALETTES[state.irPalette].name.toUpperCase()}` : pipCam === "ndvi" ? " · PLANT HEALTH" : "");
         $("pip").style.setProperty("--c", pr.color);
       }
     } else {

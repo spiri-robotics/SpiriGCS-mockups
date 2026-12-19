@@ -351,6 +351,13 @@ One page, two modes, about a minute of scripted activity.
   TAK) walks a short beat where the trail comes in from the east. All of
   it is invented, from general knowledge of field camps and not from
   anything this audience has told us.
+- **The peek window can show thermal.** With a peek open on the map, I
+  switches its camera as it does in the full view (daylight, thermal,
+  plant health, whichever the aircraft carries), Shift+I changes the
+  thermal palette, and the window's title says which it is showing
+  ("THERMAL · IRONBOW"). The choice is the same one the full view uses, so
+  it is forgotten when you leave a remote view, and an aircraft without
+  thermal peeks in daylight.
 - **People seen together are one mark with a number.** On the map, person
   detections within 12 m of each other draw as one yellow symbol with the
   count on a badge ("2"), and the label says "2 people". It counts
