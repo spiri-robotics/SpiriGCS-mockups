@@ -1440,18 +1440,19 @@ ${r?.name ?? "The aircraft"} had this picture ${took} s after the first trip.`,
         run.phase = "split";
         run.splitAt = W.t;
         const tau = W.robot(run.follower);
-        const mus = W.robots.filter((x) => x.kind !== "ptz" && !x.area && x.controller == null && x.mode === "LANDED" && !x.thermal);
+        // Whatever is free: on the pad, or on its way back to it.
+        const mus = W.robots.filter((x) => x.kind !== "ptz" && !x.area && x.controller == null && x.id !== run.follower && x.battery > 30);
         W.alert(tau, "warn", "scenario-trip-split", `They have split up · one running for Burn woods, one north across the open · ${tau?.name ?? "the aircraft"} can stay with one`, run.split);
         GCS.ui?.askConfirm?.({
           title: "They have split up",
           sub: `${tau?.name ?? "The aircraft"} is staying with the one running for Burn woods.
 The other is running north across open ground, toward East woods, and nobody is watching.
-${mus.length ? `${mus.length} Mu are on the pad, ready.` : "No Mu are free."} More can be added to a search at any time from its card.`,
+${mus.length ? `${mus.length} Tau ${mus.length > 1 ? "are" : "is"} free.` : "No aircraft are free."} More can be added to a search at any time from its card.`,
           actions: [
-            { label: mus.length ? `Send ${Math.min(3, mus.length)} Mu after the other` : "Nothing free to send", kind: "yes", run: () => {
+            { label: mus.length ? `Send ${Math.min(3, mus.length)} Tau after the other` : "Nothing free to send", kind: "yes", run: () => {
               const go = mus.slice(0, 3);
               if (!go.length) return;
-              decide(`send ${go.length} Mu north after the one who left the trail`, run.split);
+              decide(`send ${go.length} Tau north after the one who left the trail`, run.split);
               const before = new Set(W.areas.map((x) => x.id));
               GCS.commands.execute(GCS.commands.get("area.survey"), {
                 polygon: [[run.split.x - 20, run.split.y - 20], [run.split.x + 20, run.split.y - 20], [run.split.x, run.split.y + 20]],
