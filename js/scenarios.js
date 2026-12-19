@@ -1423,8 +1423,12 @@ ${r?.name ?? "The aircraft"} had this picture ${took} s after the first trip.`,
       if (run[key + "S"] < rt.L) place(p, q, Math.atan2(q.ux, q.uy));
     };
 
-    // They have seen the aircraft. One for the nearest trees, one the other
-    // way across the open: a single aircraft can stay with a single person.
+    // One of them slips away. The aircraft is on the one whose picture it
+    // took, and stays on them as they keep walking; the other steps off
+    // the trail into the trees and goes, and for most of a minute nobody
+    // notices. The head start is what makes it a search: by the time it is
+    // noticed they could be anywhere within a couple of hundred metres.
+    const HEAD = 45;
     if (run.phase === "tracking" && W.t - run.trackAt > 15) {
       const a = P(run.p1);
       const b = P(run.p2);
@@ -1432,55 +1436,63 @@ ${r?.name ?? "The aircraft"} had this picture ${took} s after the first trip.`,
         run.pairRoute = null;
         for (const k of ["with", "gap", "side"]) (delete a[k], delete b[k]);
         a.wander = b.wander = 0;
-        run.split = { x: a.x, y: a.y };
-        // Into Burn woods, and deep enough to be under something.
-        run.r1 = measure([[a.x, a.y], [470, -300], [425, -335]]);
-        // North over open snow for East woods.
-        run.r2 = measure([[b.x, b.y], [560, -120], [540, 60], [520, 200]]);
-        run.phase = "split";
-        run.splitAt = W.t;
-        const tau = W.robot(run.follower);
-        // Whatever is free: on the pad, or on its way back to it.
-        const mus = W.robots.filter((x) => x.kind !== "ptz" && !x.area && x.controller == null && x.id !== run.follower && x.battery > 30);
-        W.alert(tau, "warn", "scenario-trip-split", `They have split up · one running for Burn woods, one north across the open · ${tau?.name ?? "the aircraft"} can stay with one`, run.split);
-        GCS.ui?.askConfirm?.({
-          title: "They have split up",
-          sub: `${tau?.name ?? "The aircraft"} is staying with the one running for Burn woods.
-The other is running north across open ground, toward East woods, and nobody is watching.
-${mus.length ? `${mus.length} Tau ${mus.length > 1 ? "are" : "is"} free.` : "No aircraft are free."} More can be added to a search at any time from its card.`,
-          actions: [
-            { label: mus.length ? `Send ${Math.min(3, mus.length)} Tau after the other` : "Nothing free to send", kind: "yes", run: () => {
-              const go = mus.slice(0, 3);
-              if (!go.length) return;
-              decide(`send ${go.length} Tau north after the one who left the trail`, run.split);
-              const before = new Set(W.areas.map((x) => x.id));
-              GCS.commands.execute(GCS.commands.get("area.survey"), {
-                polygon: [[run.split.x - 20, run.split.y - 20], [run.split.x + 20, run.split.y - 20], [run.split.x, run.split.y + 20]],
-                robots: go,
-                crew: { find: go.length, hold: 1 },
-                searching: ["adult"],
-                wanted: { top: [], bottom: [], pack: false, hat: false },
-                outward: { x: run.split.x, y: run.split.y + 60, dir: { x: 0, y: 1 }, R: 420 },
-              });
-              const s2 = W.areas.find((x) => !before.has(x.id) && x.outward);
-              if (s2) {
-                s2.name = "Search · the one who went north";
-                s2.cue = "split";
-                s2.alt = 42;
-                run.areas.push(s2.id);
-                run.search2 = s2.id;
-                GCS.app?.selectArea?.(s2.id);
-              }
-            } },
-            { label: "I'll send them myself", kind: "", run: () => decide("no aircraft sent by the card after the split; the operator is sending their own", run.split) },
-          ],
-        });
+        run.split = { x: b.x, y: b.y };
+        // The one being followed carries on up the trail.
+        run.r1 = measure([[a.x, a.y], [470, -180], [250, -150], [60, -40]]);
+        // The other: off to the south-west, deep into Burn woods, and stop.
+        const far = (q) => Math.hypot(q.x - b.x, q.y - b.y);
+        const tree = W.trees.filter((q) => far(q) > 120 && far(q) < 170 && q.y < b.y - 20 && q.x < b.x - 40).sort((p, q) => q.r - p.r)[0] ?? { x: b.x - 110, y: b.y - 70, r: 0 };
+        run.hide = { x: tree.x + tree.r * 0.3, y: tree.y + tree.r * 0.3 };
+        run.r2 = measure([[b.x, b.y], [run.hide.x, run.hide.y]]);
+        run.phase = "slipped";
+        run.slipAt = W.t;
       }
     }
-    if (run.phase === "split" || run.phase === "both") {
-      // Running, then down to a walk once they are tired or under trees.
-      run2(P(run.p1), "r1", 3.4);
-      run2(P(run.p2), "r2", W.t - run.splitAt < 70 ? 3.4 : 1.6);
+    if (run.phase === "slipped" && W.t - run.slipAt > HEAD && !GCS.ui?.confirmOpen?.()) {
+      run.phase = "split";
+      run.splitAt = W.t;
+      const tau = W.robot(run.follower);
+      const free = W.robots.filter((x) => x.kind !== "ptz" && !x.area && x.controller == null && x.id !== run.follower && x.battery > 30);
+      const reach = Math.round((HEAD * 3.4) / 10) * 10;
+      W.alert(tau, "warn", "scenario-trip-split", `Only one of the two in view for the last ${HEAD} s · the other was last seen on the trail in Burn woods`, run.split);
+      GCS.ui?.askConfirm?.({
+        title: "Only one of them now",
+        sub: `${tau?.name ?? "The aircraft"} is still with one person, walking up the trail.
+The other was last seen ${HEAD} s ago where the trail runs through Burn woods. On foot that is up to ${reach} m away by now, in any direction.
+${free.length ? `${free.length} Tau ${free.length > 1 ? "are" : "is"} free.` : "No aircraft are free."} More can be added to a search at any time from its card.`,
+        actions: [
+          { label: free.length ? `Send ${Math.min(3, free.length)} Tau to search` : "Nothing free to send", kind: "yes", run: () => {
+            const go = free.slice(0, 3);
+            if (!go.length) return;
+            decide(`send ${go.length} Tau to search outward from where the second person was last seen`, run.split);
+            const before = new Set(W.areas.map((x) => x.id));
+            GCS.commands.execute(GCS.commands.get("area.survey"), {
+              polygon: [[run.split.x - 20, run.split.y - 20], [run.split.x + 20, run.split.y - 20], [run.split.x, run.split.y + 20]],
+              robots: go,
+              crew: { find: go.length, hold: 1 },
+              searching: ["adult"],
+              wanted: { top: [], bottom: [], pack: false, hat: false },
+              // All round from where they were last seen: nobody saw
+              // which way they went. Shift+D says so if somebody did.
+              outward: { x: run.split.x, y: run.split.y, R: 260 },
+            });
+            const s2 = W.areas.find((x) => !before.has(x.id) && x.outward);
+            if (s2) {
+              s2.name = "Search · the one who slipped away";
+              s2.cue = "split";
+              s2.alt = 42;
+              run.areas.push(s2.id);
+              run.search2 = s2.id;
+              GCS.app?.selectArea?.(s2.id);
+            }
+          } },
+          { label: "I'll send them myself", kind: "", run: () => decide("no aircraft sent by the card; the operator is sending their own", run.split) },
+        ],
+      });
+    }
+    if (["slipped", "split", "both"].includes(run.phase)) {
+      run2(P(run.p1), "r1", 2.1);
+      run2(P(run.p2), "r2", 3.4);
     }
     if (run.phase === "split" && !GCS.ui?.confirmOpen?.()) {
       const follower = W.robot(run.follower);
@@ -1500,15 +1512,15 @@ ${mus.length ? `${mus.length} Tau ${mus.length > 1 ? "are" : "is"} free.` : "No 
         const took = Math.round(W.t - run.splitAt);
         GCS.ui?.askConfirm?.({
           title: "The other one · found",
-          sub: `One person on foot, ${Math.round(Math.hypot(det.x - run.split.x, det.y - run.split.y) / 10) * 10} m north of where they split, still going.
-${r?.name ?? "An aircraft"} had this picture ${took} s after they split up.`,
+          sub: `One person in Burn woods, ${Math.round(Math.hypot((P(run.p2)?.x ?? det.x) - run.split.x, (P(run.p2)?.y ?? det.y) - run.split.y) / 10) * 10} m from where they were last seen, keeping still by a tree.
+${r?.name ?? "An aircraft"} had this picture ${took} s after the search was sent.`,
           img: det.snap,
           actions: [
             { label: `Follow with ${r?.name?.replace(/^sim\//, "") ?? "it"}`, kind: "yes", run: () => {
               decide(`follow the second person with ${r?.name ?? "the aircraft"}; the rest of the search stood down`, det);
               const s2 = W.area(run.search2) ?? W.area(r?.area);
               if (s2 && s2.kind === "survey") W.removeArea(s2);
-              const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: r ? [r] : [], name: "The one who went north" });
+              const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: r ? [r] : [], name: "The one who slipped away" });
               a.alt = 50;
               run.areas.push(a.id);
               found(r, det);
@@ -1523,9 +1535,9 @@ ${r?.name ?? "An aircraft"} had this picture ${took} s after they split up.`,
         run.phase = "done";
         const share = run.held / Math.max(1, run.watched);
         result(false, "One followed, one lost", [
-          `The two on the trail: a picture ${run.pairTook} s after the first trip, then they split up.`,
+          `The two on the trail: a picture ${run.pairTook} s after the first trip. Then one slipped away.`,
           `${follower ? follower.name : "The aircraft"} kept the first in view ${Math.round(share * 100)}% of the time.`,
-          "The second went north and nothing found them in five minutes.",
+          "The second went off into Burn woods and nothing found them in five minutes.",
         ], tripwire);
       }
     }
@@ -1538,8 +1550,8 @@ ${r?.name ?? "An aircraft"} had this picture ${took} s after they split up.`,
         run.blue ? `The ground team walked past a sensor ${run.blue} time${run.blue > 1 ? "s" : ""}: matched on TAK, nothing sent, nobody asked.` : "",
         run.mooseTook != null ? `The moose: a picture ${run.mooseTook} s after the trip, and one click to stand down.` : "The first trip was looked at and nothing was found.",
         `The two on the trail: a picture ${run.pairTook} s after the first trip.`,
-        `They split up. ${r ? r.name : "The first aircraft"} stayed with one and kept them in view ${Math.round(share * 100)}% of the time, trees included.`,
-        `The other was found ${run.otherTook} s after the split${r2 ? `, by ${r2.name}` : ""}.`,
+        `One slipped away. ${r ? r.name : "The first aircraft"} stayed with the other and kept them in view ${Math.round(share * 100)}% of the time, trees included.`,
+        `The one who slipped away had a ${HEAD} s head start and was found ${run.otherTook} s after the search was sent${r2 ? `, by ${r2.name}` : ""}.`,
         `${run.decisions.length} decision${run.decisions.length > 1 ? "s" : ""} in the log, each one the operator's.`,
       ], tripwire);
     }

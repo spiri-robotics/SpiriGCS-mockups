@@ -1299,7 +1299,11 @@
     // A search that grows outward from a point has no area to cut into
     // lanes: it has rings, and a wedge of them for each aircraft.
     if (kind === "survey" && outward) {
-      a.outward = { x: outward.x, y: outward.y, dir: outward.dir ?? null, R: outward.R ?? OUT_R };
+      // The direction is a direction: any length given is taken as one.
+      // (Passed un-normalised it scaled the lean, and a search sent with a
+      // 130 m arrow flew its rings a kilometre off the map.)
+      const dl = outward.dir ? Math.hypot(outward.dir.x, outward.dir.y) : 0;
+      a.outward = { x: outward.x, y: outward.y, dir: dl ? { x: outward.dir.x / dl, y: outward.dir.y / dl } : null, R: outward.R ?? OUT_R };
       a.keep = "until removed";
       planOutward(a, Math.max(1, Math.min(robots.filter((r) => r.kind !== "ptz").length || 1, crew?.find ?? 99)));
     }

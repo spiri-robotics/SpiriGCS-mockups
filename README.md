@@ -333,16 +333,20 @@ One page, two modes, about a minute of scripted activity.
   people come up the trail from the east, a second sensor trips, the two
   trips give a direction and speed and the look leans that way, and the
   operator chooses "Follow and report" or "Ours · stand down". Fifteen
-  seconds into the follow the two split up: the one being followed runs
-  for Burn woods and the other north across open ground. One aircraft can
-  stay with one person, so a card offers "Send 3 Tau after the other" (or
-  "I'll send them myself"); the free Tau search outward, leaning north, and more
-  can be added from the search's card. Whichever finds the second person
-  puts the picture up with "Follow with tau-n", the rest go home, and the
-  result card closes it forty seconds later. In a headless replay the
-  moose's picture came 20 s after the trip, the pair's 30 s after the
-  first trip, and the second person was found 35 s after the split; the
-  whole story ran a little over three minutes. The sensors, what they "hear", and the
+  seconds into the follow one of the two slips off the trail into Burn
+  woods while the aircraft stays on the other, and nobody notices for 45
+  seconds. Then a card says "Only one of them now", with where the other
+  was last seen and how far they could have got (up to 150 m, any
+  direction), and offers "Send 3 Tau to search" or "I'll send them
+  myself". The free Tau search outward, all round, from the last
+  sighting; more can be added from the search's card, and Shift+D leans
+  it if somebody knows which way. Whichever finds the second person,
+  standing still by a tree, puts the picture up with "Follow with
+  tau-n"; the rest go home, and the result card closes it forty seconds
+  later. In a headless replay the moose's picture came 20 s after the
+  trip, the pair's 30 s after the first trip, and the one who slipped
+  away was found 54 s after the search was sent; the whole story ran a
+  little over four minutes. The sensors, what they "hear", and the
   TAK report are all mock: Spiri does not make ground sensors, and this
   assumes some third-party sensor that reports a position, a kind and a
   time onto the network.
@@ -785,14 +789,17 @@ green tasks (most visible in night). The YAML colours stay as they are.
   started: its blocks are not re-cut (so that flown ground stays flown),
   and an aircraft added late is a spare until a block comes free. Should
   those re-cut too, or should the card at least say "spare" plainly?
-- **After the split.** The second person runs across open ground and three
-  Tau find them in about half a minute, which is quick enough that the beat
-  may not feel like a search. Harder versions: they go into the trees and
-  stop; fewer aircraft; a longer head start. The snow world flies Tau
-  only (Caroline, 18 Dec 2026): Mu were added for this beat for half an
-  hour and taken out again. If the operator ignores
-  the card and sends nothing, the story waits five minutes and ends "one
-  followed, one lost".
+- **After one slips away.** Two earlier versions were found in half a
+  minute and did not read as a search: running across the open, and
+  standing under a tree close by. Aircraft at 35 m/s are there before
+  anybody can get far, the woods are thin, and a tree hides a person
+  only from straight above (the camera looks under it from the side).
+  What makes it a search is the 45 s nobody was watching. Open: is 45 s
+  believable, when the mark on the map said "2" and then did not? Should
+  the GCS say "one of the two is no longer in view" by itself after a
+  few seconds, and offer the search then? If the operator sends nothing,
+  the story waits five minutes and ends "one followed, one lost". The
+  snow world flies Tau only (Caroline, 18 Dec 2026).
 - **The camp is a guess.** What is in it, how far apart, and where the
   sensors sit came from general knowledge. Somebody who has set one up
   should say what is wrong: what a detachment of this size really brings,
