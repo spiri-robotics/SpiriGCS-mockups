@@ -2047,7 +2047,7 @@
     // whatever it was doing.) The numbers are placeholders for the real
     // airframe's.
     const urgent = a.kind === "follow" || (a.looking?.length ?? 0) > 0;
-    r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true, speed: urgent ? W.SPEED.urgent : W.SPEED.cruise };
+    r.target = { x: target.x, y: target.y, alt: a.alt, label: a.id, keep: true, speed: urgent ? urgentOf(r) : W.SPEED.cruise };
     // On the pad: it has to get up before it can go anywhere.
     r.launchTo = r.alt < 0.2;
     r.mode = r.launchTo ? "TAKEOFF" : "GUIDED";
@@ -2293,6 +2293,9 @@
   // 35. The lane speed is still a guess, and the thermal sweep is held to
   // the ordinary pace rather than above it.
   if (SNOW) W.SPEED = { survey: 9, sweep: 12, cruise: 12, urgent: 35 };
+  // Flat out is the Tau's 35 only for a Tau: a Mu in the snow world keeps
+  // the town's figure. Both are placeholders.
+  const urgentOf = (r) => (SNOW && r.airframe !== "tau" ? 22 : W.SPEED.urgent);
   const BRAKE = 4; // m/s², against the 5 it can change its velocity by
   function flyToward(r, tx, ty, talt, speed, dt) {
     let arrived = false;
@@ -2644,7 +2647,7 @@
           }
           const ang = Math.atan2(r.x - d.x, r.y - d.y) + 0.6;
           const far = Math.hypot(r.x - d.x, r.y - d.y) > 60;
-          flyToward(r, d.x + Math.sin(ang) * 28, d.y + Math.cos(ang) * 28, r.route?.alt ?? 38, far ? W.SPEED.urgent : 12, dt);
+          flyToward(r, d.x + Math.sin(ang) * 28, d.y + Math.cos(ang) * 28, r.route?.alt ?? 38, far ? urgentOf(r) : 12, dt);
           aimAt(r, d, dt, 2.5);
           r.task = `${r.area} · checking a heat source`;
           break;
@@ -3207,6 +3210,10 @@
       r.airframe = "tau";
       W.robots.push(r);
     });
+    // Four Mu beside them: the small aircraft. Daylight camera only, about
+    // half an hour in the air, and several of them where there is one Tau.
+    // They are what you send when one thing to watch becomes two.
+    for (let i = 0; i < 4; i++) robot(`mu-${i + 1}`, { mode: "LANDED", task: "Landed · ready", x: W.home.x - 9 + i * 6, y: W.home.y + 5, alt: 0, battery: 100 - i, gimbal: -35 });
     if (mast) {
       Object.assign(mast, { x: W.home.x + 14, y: W.home.y + 12, alt: 10, task: "Mast camera · command post", area: null, role: null });
       mast.id = mast.name = `${W.NS}/cam-post`;
