@@ -319,6 +319,23 @@ One page, two modes, about a minute of scripted activity.
   people on a glimpse the daylight camera cannot use, `W.bodyView`); a fixed camera's MAST gauge is now "HEIGHT ·
   FIXED MAST" (it read as a control beside ZOOM); and a click outside the Layers box closes it; beyond the edge of the
   map data is black, not more land-coloured ground.
+- **Sensors on the trail** (snow world; palette "Scenario: sensors on the
+  trail", or `?world=snow&scenario=sensor-trip`). Six ground sensors along
+  the Range trail, five seismic and one acoustic, drawn as small diamonds
+  that ring for 20 s when tripped. The standing order is that a trip nobody
+  can account for sends the nearest free aircraft to look, without asking;
+  the operator is asked about what it finds, with the picture. Three beats:
+  the ground team walks past a sensor and is matched on TAK, so nothing is
+  sent; a moose trips one at the wood's edge, an aircraft looks, and one
+  click stands it down and quiets that sensor for five minutes; then two
+  people come up the trail from the east, a second sensor trips, the two
+  trips give a direction and speed and the look leans that way, and the
+  operator chooses "Follow and report" or "Ours · stand down". In a
+  headless replay the moose's picture came 20 s after the trip and the
+  pair's 30 s after the first trip. The sensors, what they "hear", and the
+  TAK report are all mock: Spiri does not make ground sensors, and this
+  assumes some third-party sensor that reports a position, a kind and a
+  time onto the network.
 - **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*
   it with the controls locked; Enter/Y asks HAWK-2 to hand it over.
 - **TAK**: a ground team and a convoy show as friendly contacts. Detections
@@ -691,6 +708,31 @@ green tasks (most visible in night). The YAML colours stay as they are.
     unused. Should the map's own shapes come back as something to tap in?
   - Is 100 m the right size to start from, or should it depend on the
     report (how long ago, on foot or not)?
+- **A sensor trip launches by itself.** In "sensors on the trail" the
+  aircraft goes without being asked and the operator is asked only about
+  what it finds. Open:
+  - Is launching without a person in the loop acceptable to this audience,
+    or should the trip offer "Send" with a short countdown? Following and
+    reporting stay the operator's either way.
+  - A trip is accounted for only when a TAK contact is within 30 m of the
+    sensor, or the people are already being followed. A real ground team
+    with a stale position would get an aircraft sent at it. How stale is
+    too stale?
+  - "Animal · stand down" quiets that one sensor for five minutes. Right
+    length? Should it quiet only "heavy, slow" and still report footfalls?
+  - A sensor arms again once nothing has been near it for 20 s. Real
+    sensors do their own de-bouncing; this is invented.
+  - Direction and speed come from two trips, so they are only as good as
+    the sensor spacing (about 40 m here) and assume one group on one path.
+  - The look is a 160 m outward search by one aircraft. One nearest free
+    aircraft, or one daylight and one thermal?
+  - The question card sits in the middle of the screen, over the map and
+    the alert toasts, so the sensors and the aircraft are hidden while you
+    answer. The same is true of the lost-pair cards.
+  - With two people one behind the other the picture can show what looks
+    like one, under a title that says two.
+  - Nothing here uses the command registry for the answers: they are
+    buttons on a card.
 
 ## Layout
 

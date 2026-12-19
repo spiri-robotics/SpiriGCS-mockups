@@ -1559,6 +1559,10 @@
 
   // Points on the map: markers we published (to TAK) and detections.
   let markSeq = 0;
+  // Ground sensors: fixed things that report a trip and nothing else.
+  // Empty unless a scenario lays some out; they are not robots (nothing
+  // to command) and not markers (nobody put them there by hand).
+  W.sensors = [];
   W.addMarker = function (x, y, by, label) {
     const id = `MK-${++markSeq}`;
     const m = { id, x, y, label: label ?? id, by, t: W.t };

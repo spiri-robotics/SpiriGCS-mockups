@@ -104,6 +104,7 @@
       W.traffic = W.traffic.filter((c) => c.id !== run.car);
       for (const d of [...W.detections]) if (d.car === run.car) W.detections.splice(W.detections.indexOf(d), 1);
     }
+    run.undo?.();
     for (const id of run.people ?? [run.child]) {
       const i = W.people.findIndex((p) => p.id === id);
       if (i >= 0) W.people.splice(i, 1);
@@ -324,6 +325,7 @@
     if (!run) return;
     if (run.kind === "wander-off") return tickWanderOff();
     if (run.kind === "submarine") return tickSubmarine();
+    if (run.kind === "sensor-trip") return tickTrip();
     if (run.found) return;
     // The search is whatever the operator starts after the report: any
     // survey looking for somebody. It is theirs, and the scenario only
@@ -1087,12 +1089,333 @@
     }
   }
 
-  const ALL = { "lost-child": lostChild, "wander-off": wanderOff, "lost-pair": lostPair, submarine };
+  // ---- Sensors on the trail ------------------------------------------------------
+  //
+  // Ground sensors are cheap, never sleep and know almost nothing: that
+  // something heavy moved near them, and roughly what kind of moving it was.
+  // An aircraft is the opposite. So a trip is not an alarm for the operator
+  // to work out, it is a cue for an aircraft to go and look, and the
+  // operator hears about it when there is a picture to decide on.
+  //
+  // Three trips, in the order a night on a range would give them:
+  //  - the ground team walks past one. TAK says who that was, and nothing
+  //    is sent and nobody is asked;
+  //  - a moose comes out of the woods past another. An aircraft goes by
+  //    itself, and the operator gets a photo of a moose and one button;
+  //  - two people come up the trail from the far end past two more. The
+  //    first trip sends an aircraft; the second, further along, says which
+  //    way they are going and how fast, and the look leans that way. The
+  //    operator gets a photo of two people and a decision that is theirs.
+  //
+  // Assumptions, since Spiri does not make these sensors: each reports a
+  // trip with a kind of movement and nothing about direction; they arrive
+  // over the same network as everything else; and the standing order "a
+  // trip nobody can account for sends the nearest free aircraft" was given
+  // beforehand. All mock.
+  const TRIP_RANGE = 30; // metres within which something heavy sets one off
+  const LOOK_R = 160; // how far out an aircraft looks round a trip
+  function tripwire() {
+    clear();
+    if (!W.snow) return toast("This scenario belongs to the snow world: add ?world=snow to the address", "warn");
+    const S = (id, kind, x, y, where) => ({ id, kind, x, y, where, range: TRIP_RANGE, state: "armed", t: null, rearmAt: 0 });
+    W.sensors.length = 0;
+    W.sensors.push(
+      S("GS-1", "seismic", 155, -95, "trail by the command post"),
+      S("GS-2", "seismic", -120, 90, "trail west"),
+      S("GS-3", "seismic", 45, 235, "edge of Creek woods"),
+      S("GS-4", "seismic", 620, -337, "trail east, far end"),
+      S("GS-5", "acoustic", 590, -307, "trail east"),
+      S("GS-6", "seismic", -700, 330, "trail west, far end"),
+    );
+    // The moose, taken off its wandering and walked out of the woods past
+    // GS-3. It gets its wandering back when the scenario is cleared.
+    const moose = W.people.find((p) => p.id === "moose-1");
+    const was = moose && { roam: moose.roam, x: moose.x, y: moose.y };
+    if (moose) Object.assign(moose, { roam: null, wander: 0, x: 57, y: 283, hdg: Math.PI });
+    run = {
+      kind: "sensor-trip",
+      people: [],
+      areas: [],
+      marks: [],
+      said: {},
+      started: W.t,
+      t0: W.t,
+      lastT: W.t,
+      phase: "quiet",
+      looks: [],
+      mooseRoute: measure([[57, 283], [48, 236], [40, 150], [60, 60]]),
+      mooseS: 0,
+      undo: () => {
+        W.sensors.length = 0;
+        if (moose && was) Object.assign(moose, was);
+      },
+    };
+    GCS.app?.toggleLayer?.("markers", true);
+    W.setAlertProfile?.("close");
+    W.alert(null, "info", "scenario-trip-armed", "Six ground sensors armed along the Range trail · standing order: a trip nobody can account for sends the nearest free aircraft to look", { x: 170, y: -104 });
+    toast("Scenario running: six ground sensors are armed. Nothing to do until one trips.", "ok");
+    return run;
+  }
+
+  // The nearest aircraft with nothing to do goes and looks outward from
+  // the sensor. Nobody is asked: looking costs a few minutes of battery
+  // and can be called off, and a sensor that waits for a click is no
+  // better than a guard who has to be woken first.
+  function sendLook(s, heard) {
+    const r = W.robots
+      .filter((x) => x.kind !== "ptz" && x.controller == null && !x.area && x.mode !== "RTL" && x.battery > 30)
+      .sort((p, q) => Math.hypot(p.x - s.x, p.y - s.y) - Math.hypot(q.x - s.x, q.y - s.y))[0];
+    if (!r) {
+      W.alert(null, "crit", `scenario-trip-none-${s.id}`, `${s.id} tripped · ${heard} · no aircraft free to look`, { x: s.x, y: s.y });
+      return null;
+    }
+    const before = new Set(W.areas.map((a) => a.id));
+    GCS.commands.execute(GCS.commands.get("area.survey"), {
+      polygon: [[s.x - 20, s.y - 20], [s.x + 20, s.y - 20], [s.x, s.y + 20]],
+      robots: [r],
+      crew: { find: 1, hold: 1 },
+      searching: ["adult", "animal"],
+      wanted: { top: [], bottom: [], pack: false, hat: false },
+      outward: { x: s.x, y: s.y, R: LOOK_R },
+    });
+    const a = W.areas.find((x) => !before.has(x.id) && x.outward);
+    if (!a) return null;
+    a.name = `Look · ${s.id}`;
+    a.cue = s.id;
+    a.alt = 42;
+    run.areas.push(a.id);
+    const look = { sensor: s.id, area: a.id, robot: r.id, t: W.t, from: { x: s.x, y: s.y } };
+    run.looks.push(look);
+    W.alert(r, "warn", `scenario-trip-${s.id}-${Math.round(W.t)}`, `${s.id} tripped (${s.where}) · ${heard} · ${r.name} sent to look`, { x: s.x, y: s.y });
+    return look;
+  }
+
+  function endLook(look) {
+    const a = W.area(look.area);
+    if (a) W.removeArea(a);
+    look.done = true;
+  }
+
+  function tripped(s, m) {
+    s.state = "tripped";
+    s.t = W.t;
+    // The ground team is on TAK: a trip with one of them standing on it
+    // is them. Said once, quietly, and nothing is sent.
+    if (m.tak) {
+      s.state = "friendly";
+      s.who = m.tak.id;
+      W.alert(null, "info", `scenario-trip-blue-${s.id}-${Math.round(W.t)}`, `${s.id} tripped · ${m.tak.id} is ${Math.round(m.d)} m from it · the ground team, no response`, { x: s.x, y: s.y });
+      run.blue = (run.blue ?? 0) + 1;
+      return;
+    }
+    const heard = m.p.dog ? "something heavy, slow" : s.kind === "acoustic" ? "voices, moving" : "footfalls, more than one, quick";
+    // Somebody an aircraft is already following is accounted for too.
+    const fol = run.following && W.area(run.following);
+    const known = fol && W.detections.find((d) => d.id === fol.geom.ref);
+    if (known && Math.hypot(known.x - s.x, known.y - s.y) < 70) {
+      s.state = "friendly";
+      s.who = "followed";
+      W.alert(null, "info", `scenario-trip-known-${s.id}-${Math.round(W.t)}`, `${s.id} tripped · the people ${W.robot(run.follower)?.name ?? "an aircraft"} is following · no response`, { x: s.x, y: s.y });
+      return;
+    }
+    // A second trip while an aircraft is already out for one near by is
+    // the same thing further along: a direction and a speed, which is the
+    // one thing a single sensor cannot give.
+    const open = run.looks.find((k) => !k.done && !k.asked && k.sensor !== s.id && W.t - k.t < 120 && Math.hypot(k.from.x - s.x, k.from.y - s.y) < 260);
+    if (open) {
+      const a = W.area(open.area);
+      const dx = s.x - open.from.x;
+      const dy = s.y - open.from.y;
+      const sp = Math.hypot(dx, dy) / Math.max(1, W.t - open.t);
+      open.track = { dir: { x: dx, y: dy }, speed: sp };
+      if (a) W.steerOutward(a, { dir: { x: dx, y: dy }, at: { x: s.x, y: s.y } });
+      const way = COMPASS[Math.round(((Math.atan2(dx, dy) * 180) / Math.PI + 360) / 45) % 8];
+      W.alert(W.robot(open.robot), "warn", `scenario-trip-track-${s.id}`, `${s.id} tripped too, ${Math.round(W.t - open.t)} s after ${open.sensor} · ${heard} · going ${way} at about ${Math.round(sp * 3.6)} km/h · the look moves on and leans that way`, { x: s.x, y: s.y });
+      open.way = way;
+      return;
+    }
+    sendLook(s, heard);
+  }
+
+  function tripCard(look, det, animal) {
+    look.asked = true;
+    look.seenAt = W.t;
+    const r = W.robot(look.robot);
+    const took = Math.round(W.t - look.t);
+    const post = Math.round(Math.hypot(det.x - W.home.x, det.y - W.home.y) / 10) * 10;
+    if (animal) {
+      run.mooseTook = took;
+      return GCS.ui?.askConfirm?.({
+        title: `${look.sensor} trip · a large animal`,
+        sub: `A large animal by the sensor at the ${W.sensors.find((s) => s.id === look.sensor)?.where}, moving slowly.
+${r?.name ?? "The aircraft"} had this picture ${took} s after the trip.`,
+        img: det.snap,
+        actions: [
+          { label: "Animal · stand down", kind: "yes", run: () => {
+            decide(`the ${look.sensor} trip was an animal; ${r?.name ?? "the aircraft"} stood down and ${look.sensor} is quiet for 5 minutes`, det);
+            endLook(look);
+            // Told what it was, the sensor stops reporting it: the moose
+            // is going to stand about by it for a while yet.
+            const sn = W.sensors.find((x) => x.id === look.sensor);
+            if (sn) Object.assign(sn, { state: "quiet", quietUntil: W.t + 300 });
+            run.phase = "between";
+            run.nextAt = W.t + 8;
+          } },
+          { label: "Keep looking", kind: "", run: () => {
+            decide(`keep looking round ${look.sensor}`, det);
+            look.asked = false;
+            look.againAt = W.t + 25;
+          } },
+        ],
+      });
+    }
+    run.pairTook = took;
+    const n = W.detections.filter((d) => run.people.includes(d.person) && W.t - d.t < 6).length;
+    const tr = look.track;
+    GCS.ui?.askConfirm?.({
+      title: `${look.sensor} trip · ${n > 1 ? "two people" : "somebody"} on the trail`,
+      sub: `${n > 1 ? "Two people" : "At least one person"} on foot on the Range trail, ${post} m from the command post${tr ? `, going ${look.way} at about ${Math.round(tr.speed * 3.6)} km/h` : ""}.
+Not the ground team: SAR-1 and SAR-2 are both on TAK, elsewhere.
+${r?.name ?? "The aircraft"} had this picture ${took} s after the first trip.`,
+      img: det.snap,
+      actions: [
+        { label: "Follow and report", kind: "yes", run: () => {
+          decide(`follow the people on the trail${r ? ` with ${r.name}` : ""} and report them`, det);
+          endLook(look);
+          const a = W.addArea({ kind: "follow", geom: { type: "object", ref: det.id }, robots: r ? [r] : [], name: "Unknown people on the trail" });
+          a.alt = 60;
+          run.areas.push(a.id);
+          run.following = a.id;
+          run.follower = r?.id ?? null;
+          GCS.app?.selectArea?.(a.id);
+          W.alert(r, "crit", "scenario-trip-report", "Reported: position, heading and photograph shared to TAK (mock)", { x: det.x, y: det.y });
+          run.phase = "tracking";
+          run.trackAt = W.t;
+          run.held = 0;
+          run.watched = 0;
+        } },
+        { label: "Ours · stand down", kind: "no", run: () => {
+          decide("the people on the trail are ours; stood down", det);
+          endLook(look);
+          run.phase = "done";
+          result(false, "Let go", ["Two people nobody had on TAK walked up the trail toward the command post, and the look was called off.", "They were found and put in front of you; the decision was the operator's, and is in the log."], tripwire);
+        } },
+      ],
+    });
+  }
+
+  function tickTrip() {
+    const dt = W.t - run.lastT;
+    run.lastT = W.t;
+    if (!(dt > 0) || run.result) return;
+    // The moose walks out past GS-3 and on, slowly.
+    const moose = W.people.find((p) => p.id === "moose-1");
+    if (moose && run.mooseS < run.mooseRoute.L) {
+      run.mooseS = Math.min(run.mooseRoute.L, run.mooseS + 0.8 * dt);
+      const q = at(run.mooseRoute, run.mooseS);
+      place(moose, q, Math.atan2(q.ux, q.uy));
+    }
+    // The two on the trail, once the first trip has been dealt with: from
+    // the far end, toward the command post, at a quick walk.
+    if (run.phase === "between" && W.t > run.nextAt) {
+      const route = measure([[658, -380], [470, -180], [250, -150], [60, -40]]);
+      const q = at(route, 0);
+      const hdg = Math.atan2(q.ux, q.uy);
+      const lead = { id: "trail-1", x: q.x, y: q.y, hdg, clothes: [74, 84, 66], legs: [46, 46, 50], pack: true, wander: 0 };
+      const mate = { id: "trail-2", x: q.x - 1, y: q.y - 1, hdg, clothes: [92, 92, 96], legs: [40, 40, 46], hat: true, with: "trail-1", gap: 2.2, side: 0.8 };
+      W.people.push(lead, mate);
+      run.people = [lead.id, mate.id];
+      run.pairRoute = route;
+      run.pairS = 0;
+      run.phase = "approach";
+    }
+    const lead = W.people.find((p) => p.id === "trail-1");
+    if (lead && run.pairRoute) {
+      run.pairS = Math.min(run.pairRoute.L, run.pairS + 2.1 * dt);
+      const q = at(run.pairRoute, run.pairS);
+      place(lead, q, Math.atan2(q.ux, q.uy));
+    }
+
+    // What sets a sensor off: a person, or an animal the size of a moose.
+    // A deer or a hare is under what these are set to notice.
+    for (const s of W.sensors) {
+      let m = null;
+      for (const p of W.tak) {
+        const d = Math.hypot(p.x - s.x, p.y - s.y);
+        if (d < s.range && (!m || d < m.d)) m = { tak: p, d };
+      }
+      if (!m) for (const p of W.people) {
+        if (p.dog && !((p.size ?? 1) >= 2.2)) continue;
+        const d = Math.hypot(p.x - s.x, p.y - s.y);
+        if (d < s.range && (!m || d < m.d)) m = { p, d };
+      }
+      // One trip for one thing going past: it arms again once nothing
+      // has been near it for twenty seconds. (On a timer it tripped again
+      // for the same moose, still standing there a minute later.)
+      if (m) s.lastNear = W.t;
+      if (s.state === "quiet") {
+        if (W.t > s.quietUntil) s.state = "armed";
+        continue;
+      }
+      if (s.state !== "armed") {
+        if (!m && W.t - (s.lastNear ?? -1e9) > 20) s.state = "armed";
+        continue;
+      }
+      if (m) tripped(s, m);
+    }
+
+    // An aircraft out looking, and what it has found.
+    for (const look of run.looks) {
+      if (look.done || look.asked || GCS.ui?.confirmOpen?.()) continue;
+      if (look.againAt && W.t < look.againAt) continue;
+      const det = W.detections.find((d) => d.by === look.robot && W.t - d.t < 4 && d.conf > 0.5 && ((d.animal && d.big) || run.people.includes(d.person)));
+      if (det) {
+        // A moment for the second of two to be made out, so the question
+        // says how many.
+        look.firstAt = look.firstAt ?? W.t;
+        const both = det.animal || W.detections.filter((d) => run.people.includes(d.person) && W.t - d.t < 6).length > 1;
+        if ((both || W.t - look.firstAt > 5) && photo(det)) tripCard(look, det, !!det.animal);
+        continue;
+      }
+      // Looked, and nothing: say so and go home. Whatever tripped it has
+      // gone, or was never anything.
+      if (W.t - look.t > 150) {
+        W.alert(W.robot(look.robot), "info", `scenario-trip-nothing-${look.sensor}`, `${look.sensor}: nothing seen in ${Math.round(W.t - look.t)} s of looking · ${W.robot(look.robot)?.name ?? "the aircraft"} is coming back`, look.from);
+        endLook(look);
+        if (run.phase === "quiet") {
+          run.phase = "between";
+          run.nextAt = W.t + 8;
+        } else if (run.phase === "approach") {
+          run.phase = "done";
+          result(false, "Not found", ["Two sensors tripped on the trail and the aircraft that went to look found nobody."], tripwire);
+        }
+      }
+    }
+
+    if (run.phase === "tracking") {
+      run.watched += dt;
+      const det = W.detections.find((d) => run.people.includes(d.person) && W.t - d.t < 4);
+      if (det) run.held += dt;
+      if (W.t - run.trackAt > 45) {
+        const share = run.held / Math.max(1, run.watched);
+        const r = W.robot(run.follower);
+        run.phase = "done";
+        result(share > 0.6, share > 0.6 ? "Followed and reported" : "Reported, but they were lost", [
+          run.blue ? `The ground team walked past a sensor ${run.blue} time${run.blue > 1 ? "s" : ""}: matched on TAK, nothing sent, nobody asked.` : "",
+          run.mooseTook != null ? `The moose: a picture ${run.mooseTook} s after the trip, and one click to stand down.` : "The first trip was looked at and nothing was found.",
+          `The two on the trail: a picture ${run.pairTook} s after the first trip. ${r ? r.name : "No aircraft"} kept them in view ${Math.round(share * 100)}% of the time since.`,
+          `${run.decisions.length} decision${run.decisions.length > 1 ? "s" : ""} in the log, each one the operator's. No aircraft was sent by hand.`,
+        ], tripwire);
+      }
+    }
+  }
+
+  const ALL = { "lost-child": lostChild, "wander-off": wanderOff, "lost-pair": lostPair, submarine, "sensor-trip": tripwire };
 
   // The picture a search has to go on, while there is a report open.
   const reference = () => (run?.kind === "lost-child" && !run.found ? { img: PORTRAIT, label: "From the report" } : null);
 
-  GCS.scenarios = { reference, lostChild, lostPair, submarine, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
+  GCS.scenarios = { reference, lostChild, lostPair, submarine, tripwire, wanderOff, clear, tick, state: () => run, start: (id) => ALL[id]?.(), onConfirmed, ALL, wood };
 
   // ?scenario=lost-child opens straight into it, so a link is the whole
   // setup: nothing to find in a menu with someone watching over your

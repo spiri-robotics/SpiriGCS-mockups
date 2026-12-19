@@ -697,6 +697,9 @@
       lookAgain.delete(d.id);
       const area = W.searchAreaAt(d.x, d.y);
       if (!area) continue;
+      // A look sent by a ground sensor is not a search for somebody
+      // described: whatever sent it asks about what it finds.
+      if (area.cue) continue;
       // A search for a child does not ask about every adult it finds. It
       // passes over the ones the detector is sure are not who you want,
       // counts them, and says so on the task.
@@ -1566,6 +1569,7 @@
 
     if (state.mode === "overview") {
       const { ctx } = main.update(state, dt);
+      drawSensors(ctx);
       drawPaint(ctx);
       drawSteer(ctx);
       drawCursor(ctx);
@@ -1668,6 +1672,60 @@
     ctx.fill();
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.restore();
+  }
+
+  // Ground sensors, when a scenario has laid some out: a small diamond
+  // with its name, grey while armed. A trip rings it for twenty seconds,
+  // amber for one nobody can account for and blue for one TAK explains,
+  // with the circle it could have been set off from.
+  function drawSensors(ctx) {
+    if (!W.sensors.length || state.mode !== "overview") return;
+    const k = (() => {
+      const a = main.project(0, 0);
+      const b = main.project(100, 0);
+      return Math.hypot(b.x - a.x, b.y - a.y) / 100;
+    })();
+    ctx.save();
+    ctx.font = "600 10px ui-monospace, monospace";
+    for (const s of W.sensors) {
+      const c = main.project(s.x, s.y);
+      const since = s.t == null ? 1e9 : W.t - s.t;
+      const live = since < 20 && (s.state === "tripped" || s.state === "friendly");
+      const col = !live ? (s.state === "quiet" ? "#adb5bd" : "#6b7780") : s.state === "friendly" ? "#1c7ed6" : "#e8590c";
+      if (live) {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.5;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, Math.max(8, s.range * k), 0, Math.PI * 2);
+        ctx.stroke();
+        const beat = (since % 1.6) / 1.6;
+        ctx.globalAlpha = 0.7 * (1 - beat);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 8 + beat * 26, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      ctx.fillStyle = col;
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y - 6);
+      ctx.lineTo(c.x + 6, c.y);
+      ctx.lineTo(c.x, c.y + 6);
+      ctx.lineTo(c.x - 6, c.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      const label = live ? `${s.id} · ${s.state === "friendly" ? s.who : "tripped"}` : s.state === "quiet" ? `${s.id} · quiet` : s.id;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.strokeText(label, c.x + 9, c.y + 3.5);
+      ctx.fillStyle = live ? col : "#3b454c";
+      ctx.fillText(label, c.x + 9, c.y + 3.5);
+    }
     ctx.restore();
   }
 

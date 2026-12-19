@@ -1453,6 +1453,18 @@
     },
   });
   define({
+    id: "scenario.sensorTrip",
+    available: () => !!W.snow,
+    group: "Alerts",
+    icon: "◈",
+    title: "Scenario: sensors on the trail",
+    desc: "Ground sensors trip in turn: the ground team, a moose, two strangers. An aircraft goes to look by itself each time it should",
+    run: () => {
+      GCS.scenarios.tripwire();
+      return "Six ground sensors armed";
+    },
+  });
+  define({
     id: "scenario.submarine",
     available: () => !W.snow,
     group: "Alerts",
