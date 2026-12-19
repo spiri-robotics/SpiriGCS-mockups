@@ -56,8 +56,18 @@
   function toast(text, level = "info") {
     const t = el("div", `toast ${level}`, text);
     $("toasts").append(t);
-    setTimeout(() => t.classList.add("out"), 2800);
-    setTimeout(() => t.remove(), 3300);
+    // Up for as long as it takes to read, and longer the more it matters.
+    // Every message used to get 2.8 s, which is enough for "Paused" and
+    // nowhere near enough for a sentence about which sensor tripped and
+    // what was sent. 2.5 s plus 60 ms a character; a warning at least 6 s,
+    // a critical one at least 9; never more than 12. The alert itself
+    // stays in the alerts list either way.
+    const ms = Math.min(12000, Math.max(level === "crit" ? 9000 : level === "warn" ? 6000 : 0, 2500 + 60 * String(text).length));
+    // No more than five at once: the oldest gives way.
+    const up = [...$("toasts").children].filter((c) => !c.classList.contains("out"));
+    for (const old of up.slice(0, Math.max(0, up.length - 5))) old.remove();
+    setTimeout(() => t.classList.add("out"), ms);
+    setTimeout(() => t.remove(), ms + 500);
   }
 
   // ---- Top bar -------------------------------------------------------------

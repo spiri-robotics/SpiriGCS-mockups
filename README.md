@@ -761,6 +761,13 @@ green tasks (most visible in night). The YAML colours stay as they are.
     like one, under a title that says two.
   - Nothing here uses the command registry for the answers: they are
     buttons on a card.
+- **How long a pop-up message stays.** The messages at the foot of the
+  screen all lasted 2.8 s whatever they said. Now: 2.5 s plus 60 ms a
+  character, at least 6 s for a warning and 9 s for a critical one, never
+  more than 12 s, and no more than five up at once. A sensor trip's
+  message stays about 9 to 10 s. The numbers are a guess at reading
+  speed. Should a warning stay until clicked instead? Should they be
+  clickable at all (they are not: clicks pass through to the map)?
 - **Aircraft added to a search under way.** Assigning more aircraft to an
   outward search (a sensor look, or "Send search") now cuts the rings
   again, one wedge each, and they go; taking one off does the same in
