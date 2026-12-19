@@ -1316,6 +1316,7 @@
     }
     W.areas.push(a);
     for (const r of robots) W.assign(r, a);
+    a.made = true;
     GCS.emit("areas");
     return a;
   };
@@ -1431,6 +1432,11 @@
     r.role = r.kind === "ptz" ? "camera" : r.alt > 0.2 ? "ready" : "charging";
     r.look = null;
     a.robots.push(r.id);
+    // Given to a search by hand after it was set up: the operator wants it
+    // out there, whatever number the search was started with. Without this
+    // a look sent with one aircraft kept every later one on the pad as a
+    // spare.
+    if (a.crew && a.made && r.kind !== "ptz") a.crew.find = Math.max(a.crew.find, a.robots.map(W.robot).filter((o) => o && o.kind !== "ptz").length);
     GCS.emit("areas");
   };
 
@@ -1928,6 +1934,8 @@
   // got: whoever relieves that aircraft carries on from there rather than
   // starting the block again.
   function seatsFor(a, n) {
+    // An outward search cuts its own, one wedge each (planOutward).
+    if (a.outward) return a.seats;
     const want = Math.max(1, Math.min(n, a.lanes.length));
     if (a.seats?.length === want) return a.seats;
     // Keep the work already done when the number changes: progress is per
@@ -2076,7 +2084,23 @@
     // Survey progress, kept on the command so a relief carries on the lanes.
     let onStation = drones.filter((r) => r.role === "station");
     if (a.kind === "survey") {
-      seatsFor(a, Math.max(1, Math.min(drones.length, a.crew?.find ?? drones.length)));
+      const crewN = Math.max(1, Math.min(drones.length, a.crew?.find ?? drones.length));
+      if (a.outward && a.seats && crewN !== a.seats.length) {
+        // More aircraft given to a search already under way (or some taken
+        // off it): the rings are cut again, one wedge each, and everybody
+        // carries on from as far out as they had got. It used to keep the
+        // wedges it started with, so an aircraft added later had nothing
+        // to fly and sat on the pad as a spare.
+        for (const r of onStation) {
+          const seat = seatOf(a, r);
+          if (seat && r.route) seat.idx = seat.from + r.route.idx;
+        }
+        planOutward(a, crewN);
+        for (const r of drones) if (!r.controller && (r.role === "station" || (r.role === "relief" && r.target?.label === a.id))) dispatch(r, a, "relief");
+        onStation = drones.filter((r) => r.role === "station");
+        GCS.emit("areas");
+      }
+      seatsFor(a, crewN);
       for (const r of onStation) {
         const seat = seatOf(a, r);
         if (seat && r.route) seat.idx = seat.from + r.route.idx;

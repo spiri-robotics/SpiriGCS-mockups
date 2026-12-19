@@ -761,6 +761,15 @@ green tasks (most visible in night). The YAML colours stay as they are.
     like one, under a title that says two.
   - Nothing here uses the command registry for the answers: they are
     buttons on a card.
+- **Aircraft added to a search under way.** Assigning more aircraft to an
+  outward search (a sensor look, or "Send search") now cuts the rings
+  again, one wedge each, and they go; taking one off does the same in
+  reverse. Before, the search kept the number it started with and anything
+  added later sat on the pad as a spare, which read as "I assigned it and
+  nothing happened". Still true of a drawn or painted survey that has
+  started: its blocks are not re-cut (so that flown ground stays flown),
+  and an aircraft added late is a spare until a block comes free. Should
+  those re-cut too, or should the card at least say "spare" plainly?
 - **The camp is a guess.** What is in it, how far apart, and where the
   sensors sit came from general knowledge. Somebody who has set one up
   should say what is wrong: what a detachment of this size really brings,
