@@ -1364,12 +1364,16 @@
             ctx.fillStyle = ink;
             ctx.fillRect(-2.5, -1.75, 7.25, 3.5);
           } else {
-            // Signal bars with a stroke through them.
+            // Signal bars: one lit of three for a weak link, all three with
+            // a stroke through them for none.
             const bars = [[-5.5, 3], [-1.5, 6], [2.5, 9]];
             ctx.fillStyle = ink;
             for (const [bx, h] of bars) ctx.fillRect(bx - 1, 4.5 - h - 1, 5, h + 2);
-            ctx.fillStyle = c;
-            for (const [bx, h] of bars) ctx.fillRect(bx, 4.5 - h, 3, h);
+            bars.forEach(([bx, h], n) => {
+              ctx.fillStyle = full.cause === "weak" && n > 0 ? "rgba(233,238,242,0.35)" : c;
+              ctx.fillRect(bx, 4.5 - h, 3, h);
+            });
+            if (full.cause === "weak") return void ctx.restore();
             ctx.strokeStyle = ink;
             ctx.lineWidth = 4;
             ctx.beginPath();
@@ -1806,7 +1810,9 @@
     const worst = (lvl) => unacked.find((a) => a.level === lvl);
     // `cause` picks the mark on the map: a flat battery and a lost link were
     // the same red dot, and they call for different things.
-    const cause = (a) => (a.key === "nolink" ? "link" : "other");
+    // A weak link is by far the commonest reason a robot is flagged, so it
+    // has its own mark too: left as the dot, the dot was nearly all anyone saw.
+    const cause = (a) => (a.key === "nolink" ? "link" : a.key === "link" ? "weak" : /^bat|^autortl/.test(a.key) ? "battery" : "other");
     if (r.battery < 15) return { level: "crit", cause: "battery", why: `Battery critical (${Math.round(r.battery)}%)` };
     const c = worst("crit");
     if (c) return { level: "crit", cause: cause(c), why: c.text };
