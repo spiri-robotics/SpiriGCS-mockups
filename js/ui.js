@@ -56,18 +56,41 @@
   function toast(text, level = "info") {
     const t = el("div", `toast ${level}`, text);
     $("toasts").append(t);
-    // Up for as long as it takes to read, and longer the more it matters.
-    // Every message used to get 2.8 s, which is enough for "Paused" and
-    // nowhere near enough for a sentence about which sensor tripped and
-    // what was sent. 2.5 s plus 60 ms a character; a warning at least 6 s,
-    // a critical one at least 9; never more than 12. The alert itself
-    // stays in the alerts list either way.
-    const ms = Math.min(12000, Math.max(level === "crit" ? 9000 : level === "warn" ? 6000 : 0, 2500 + 60 * String(text).length));
-    // No more than five at once: the oldest gives way.
+    // Up for as long as it takes to read while watching a map, which is a
+    // good deal longer than it takes to read it alone, and longer the more
+    // it matters. It has been 2.8 s for everything, then 2.5 s plus 60 ms a
+    // character, and both were too short in use. Now: 5 s plus 90 ms a
+    // character and never under 7 s; a warning at least 14 s; nothing past
+    // 20 s by the clock. A critical one does not time out at all: it stays
+    // until it is clicked. The clock stops while the pointer is over the
+    // stack, and a click sends any of them away. The alert itself is in the
+    // alerts list either way.
+    const sticky = level === "crit";
+    let left = Math.min(20000, Math.max(level === "warn" ? 14000 : 7000, 5000 + 90 * String(text).length));
+    // No more than five at once: the oldest that is not critical gives way
+    // (the oldest of all, if they all are).
     const up = [...$("toasts").children].filter((c) => !c.classList.contains("out"));
-    for (const old of up.slice(0, Math.max(0, up.length - 5))) old.remove();
-    setTimeout(() => t.classList.add("out"), ms);
-    setTimeout(() => t.remove(), ms + 500);
+    for (let over = up.length - 5; over > 0; over--) {
+      const old = up.find((c) => c.isConnected && !c.classList.contains("crit") && c !== t) ?? up.find((c) => c.isConnected && c !== t);
+      old?.remove();
+    }
+    const go = () => {
+      t.classList.add("out");
+      setTimeout(() => t.remove(), 500);
+    };
+    t.title = sticky ? "Click to dismiss" : "Click to dismiss · stays while the pointer is here";
+    t.style.cursor = "pointer";
+    t.style.pointerEvents = "auto";
+    t.onclick = go;
+    if (sticky) return;
+    let last = performance.now();
+    const tick = setInterval(() => {
+      const now = performance.now();
+      if (!t.isConnected) return clearInterval(tick);
+      if (!$("toasts").matches(":hover")) left -= now - last;
+      last = now;
+      if (left <= 0) (clearInterval(tick), go());
+    }, 200);
   }
 
   // ---- Top bar -------------------------------------------------------------
