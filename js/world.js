@@ -3192,6 +3192,8 @@
     // The ground team walks the trail.
     const trailWalk = measured(W.roads[0].pts.slice(3, 8));
     W.tak.forEach((p, i) => Object.assign(p, { id: `SAR-${i + 1}`, walk: trailWalk, s: 60 + i * 5 }));
+    // A sentry where the trail comes into camp from the east, on a short beat.
+    W.tak.push({ id: "SENTRY-1", role: "", roleName: "Sentry", walk: measured([[84, -66], [112, -82]]), s: 8, x: 0, y: 0, hdg: 0, dir: 1, speed: 0.6, color: "#3ee0e0" });
     for (const p of W.tak) stepTak(p, 0);
 
     const stand = (name) => W.ground.find((g) => g.name === name)?.pts.map((q) => [q[0], q[1]]);

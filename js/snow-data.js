@@ -117,6 +117,31 @@
   // One trail in from the south-east to the pad and on to the north-west.
   const trail = [[940, -560], [700, -420], [470, -180], [250, -150], [60, -40], [-120, 90], [-300, 120], [-470, 200], [-700, 330], [-845, 420]];
 
+  // The camp at the command post: what a small winter position has on the
+  // ground. Low boxes, as the town's buildings are, so the map, the camera
+  // view, sight lines and the radio all treat them as they treat a house.
+  // tone: 0 heated tent, 1 vehicle, 2 generator, 3 cold stores and fuel.
+  const box = (name, cx, cy, len, wid, h, tone, deg = 0) => {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => [cx + (u * len * c) / 2 - (v * wid * s) / 2, cy + (u * len * s) / 2 + (v * wid * c) / 2]);
+    return { name, pts, h, tone };
+  };
+  const camp = [
+    box("Command post tent", 72, 10, 9, 6, 2.6, 0, 15),
+    box("Sleeping tent", 92, -2, 5, 5, 2.2, 0, 15),
+    box("Sleeping tent", 99, 6, 5, 5, 2.2, 0, 15),
+    box("Warming tent", 86, 18, 5, 5, 2.2, 0, 15),
+    // Parked nose to tail beside the trail, clear of the pad.
+    box("Truck", 88, -47, 7.5, 2.6, 2.9, 1, -30),
+    box("Truck", 99, -53.5, 7.5, 2.6, 2.9, 1, -30),
+    box("Tracked carrier", 76, -40, 6.9, 2.1, 2.4, 1, -30),
+    // Noise and fuel downwind of where people sleep.
+    box("Generator", 108, 24, 2.2, 1.2, 1.3, 2, 15),
+    box("Fuel point", 118, 32, 4, 2.5, 1, 3, 15),
+    box("Stores", 60, 26, 6.1, 2.4, 2.6, 3, 15),
+    box("Aircraft charging and spares", 30, -2, 4, 3, 2.2, 3, 15),
+  ];
+
   GCS.citadel = {
     // Nowhere in particular, well north. The satellite layer has nothing to
     // do with this place and is not offered here.
@@ -124,7 +149,7 @@
     bounds: B,
     hill: { grid: { x0: B.x0, y0: B.y0, cell, nx, ny, scale, data: btoa(bin) }, tris: { grass: tris } },
     ground,
-    buildings: [],
+    buildings: camp,
     roads: [{ cls: "service", w: 5, name: "Range trail", car: false, pts: trail }],
     trees,
     coast: [],

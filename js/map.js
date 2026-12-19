@@ -101,6 +101,9 @@
     THEMES.day.trees = "#3f6b52";
     Object.assign(GROUND_COLORS, { land: "#39424a", wood: "#2f3d3a", grass: "#39424a", water: "#2c4656", road: "#59636b", park: "#39424a" });
     THEMES.dark.trees = "#1f3a2c";
+    // The camp: tents, vehicles, generator, stores.
+    THEMES.day.buildings = ["#7b8163", "#4f5947", "#a0954e", "#8a9196"];
+    THEMES.dark.buildings = ["#8a906f", "#66705c", "#b3a85c", "#7d858a"];
     THEMES.day.background = THEMES.day.ground.land;
     THEMES.dark.background = GROUND_COLORS.land;
   }
@@ -1018,10 +1021,32 @@
         ctx.arc(p.x, p.y - (W.isDetection(selMark) ? 0 : 8), 15, 0, Math.PI * 2);
         ctx.stroke();
       }
+      // People seen together are one mark that says how many: two symbols
+      // on top of each other read as one person. Together is within 12 m
+      // and both seen lately.
+      const together = new Map();
+      if (!mini) {
+        const fresh = W.detections.filter((d) => d.kind === "Person" && W.t - d.t <= W.DET_FADE);
+        for (const d of fresh) {
+          if (together.has(d.id)) continue;
+          const g = fresh.filter((e) => e === d || (!together.has(e.id) && Math.hypot(e.x - d.x, e.y - d.y) < 12));
+          if (g.length < 2) continue;
+          const at = { x: g.reduce((n, e) => n + e.x, 0) / g.length, y: g.reduce((n, e) => n + e.y, 0) / g.length };
+          // The selected one, if any, is the one drawn: its picture and its
+          // label hang off it.
+          // The others count whether or not their own marks are showing:
+          // with the people layer off, the one being followed is the only
+          // mark there is, and it still has somebody with it.
+          const lead = g.find((e) => e.id === s.selectedMark && markShown(e)) ?? g.find(markShown) ?? d;
+          for (const e of g) together.set(e.id, { lead: e === lead, n: g.length, at });
+        }
+      }
       for (const d of W.detections) {
         if (!markShown(d)) continue;
-        const p = P(d.x, d.y);
+        const grp = together.get(d.id);
+        const p = grp ? P(grp.at.x, grp.at.y) : P(d.x, d.y);
         marksOnScreen.push({ m: d, x: p.x, y: p.y });
+        if (grp && !grp.lead) continue;
         const stale = W.t - d.t > W.DET_FADE;
         // Nobody has seen them for a while and somebody is looking: where
         // they are is a circle around the last sighting, growing at walking
@@ -1061,12 +1086,31 @@
           // Unknown, on the ground: a person, or a vehicle. Faded once
           // it's stale. (It was a yellow diamond with a question mark.)
           drawMil(ctx, milSymbol(d.kind === "Vessel" ? GCS.MIL.vessel : d.kind === "Vehicle" ? GCS.MIL.vehicle : d.kind === "Animal" ? GCS.MIL.animal : GCS.MIL.person, { faded: stale, inside: d.kind === "Vessel" ? "hull" : d.kind === "Animal" ? (d.big ? "big" : "animal") : null }), p.x, p.y);
+          if (grp) {
+            // How many, on the symbol's shoulder.
+            const t = String(grp.n);
+            ctx.font = "700 12px system-ui, sans-serif";
+            const w = Math.max(17, ctx.measureText(t).width + 8);
+            // Low on the right: an aircraft following them sits above.
+            const [bx, by] = [p.x + 6, p.y + 3];
+            ctx.fillStyle = "#1b1f23";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, w, 17, 8.5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = GCS.colors.detection;
+            ctx.textAlign = "center";
+            ctx.fillText(t, bx + w / 2, by + 13);
+            ctx.textAlign = "start";
+          }
         }
         if (!mini) {
           if (s.layers.detlabels || d.id === s.selectedMark) {
             // A mark that stopped moving looks live unless it says otherwise.
             const age = W.t - d.t;
-            const what = d.big ? "Large animal" : d.kind;
+            const what = grp ? `${grp.n} people` : d.big ? "Large animal" : d.kind;
             const t = stale || lost > 0 ? `${what}, last seen ${age < 90 ? `${Math.round(age)} s` : `${Math.round(age / 60)} min`} ago` : `${what}, seen by ${d.by}`;
             ctx.font = "11px system-ui, sans-serif";
             const ly = bookSpace(p.x + 17, p.y - 15, ctx.measureText(t).width, 12) + 9;

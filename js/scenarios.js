@@ -1120,12 +1120,16 @@
     const S = (id, kind, x, y, where) => ({ id, kind, x, y, where, range: TRIP_RANGE, state: "armed", t: null, rearmAt: 0 });
     W.sensors.length = 0;
     W.sensors.push(
-      S("GS-1", "seismic", 155, -95, "trail by the command post"),
-      S("GS-2", "seismic", -120, 90, "trail west"),
-      S("GS-3", "seismic", 45, 235, "edge of Creek woods"),
-      S("GS-4", "seismic", 620, -337, "trail east, far end"),
-      S("GS-5", "acoustic", 590, -307, "trail east"),
-      S("GS-6", "seismic", -700, 330, "trail west, far end"),
+      // Laid as a unit would lay them: an inner ring a couple of hundred
+      // metres out on each way in, and strings further out on the trail,
+      // where two in a row give a direction.
+      S("GS-1", "seismic", 155, -95, "trail, east of camp"),
+      S("GS-2", "seismic", -120, 90, "trail, west of camp"),
+      S("GS-3", "seismic", 45, 235, "edge of Creek woods, north of camp"),
+      S("GS-4", "seismic", 620, -337, "trail east, outer string"),
+      S("GS-5", "acoustic", 590, -307, "trail east, outer string"),
+      S("GS-6", "seismic", -700, 330, "trail west, outer"),
+      S("GS-7", "seismic", 130, -330, "open ground south of camp"),
     );
     // The moose, taken off its wandering and walked out of the woods past
     // GS-3. It gets its wandering back when the scenario is cleared.
@@ -1152,8 +1156,8 @@
     };
     GCS.app?.toggleLayer?.("markers", true);
     W.setAlertProfile?.("close");
-    W.alert(null, "info", "scenario-trip-armed", "Six ground sensors armed along the Range trail · standing order: a trip nobody can account for sends the nearest free aircraft to look", { x: 170, y: -104 });
-    toast("Scenario running: six ground sensors are armed. Nothing to do until one trips.", "ok");
+    W.alert(null, "info", "scenario-trip-armed", "Seven ground sensors armed on the ways in to camp · standing order: a trip nobody can account for sends the nearest free aircraft to look", { x: 170, y: -104 });
+    toast("Scenario running: seven ground sensors are armed. Nothing to do until one trips.", "ok");
     return run;
   }
 

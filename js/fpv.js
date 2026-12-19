@@ -204,8 +204,10 @@
   // Asphalt is nearly the darkest thing on the ground and concrete nearly the
   // lightest; everything used to sit in the same muddy band of midtones, which
   // is not what a camera sees in daylight.
-  const WALLS = [0xcfc8bb, 0xa3a7ad, 0xd2c09e, 0x8a7f74];
-  const ROOFS = [0x4a4845, 0x3f4348, 0x5c4f44, 0x37332f];
+  // In the snow world the only structures are the camp's, and the tone says
+  // what each is: heated tent, vehicle, generator, cold stores.
+  const WALLS = SNOW ? [0x6f7558, 0x4b5443, 0x9a8f4a, 0x80878c] : [0xcfc8bb, 0xa3a7ad, 0xd2c09e, 0x8a7f74];
+  const ROOFS = SNOW ? [0x868c6c, 0x414a3b, 0x8a8042, 0x6f767b] : [0x4a4845, 0x3f4348, 0x5c4f44, 0x37332f];
 
   const scene = new T.Scene();
   // Daylight from the air has strong light and shade. A fill light as strong
@@ -262,8 +264,11 @@
   if (SNOW) Object.assign(HEAT, { ground: 0.08, wood: 0.1, grass: 0.08, water: 0.05, road: 0.1, pad: 0.3, park: 0.08 });
   // By the building's tone: dark roofs soak up the sun and are among the
   // warmest things in a town; walls sit near the middle.
-  const WALL_HEAT = [0.5, 0.47, 0.52, 0.45];
-  const ROOF_HEAT = [0.7, 0.74, 0.66, 0.78];
+  // In the snow: a heated tent leaks warmth, an engine run this morning is
+  // still warm, a running generator is the hottest thing in camp, and the
+  // stores are as cold as the ground.
+  const WALL_HEAT = SNOW ? [0.42, 0.5, 0.92, 0.12] : [0.5, 0.47, 0.52, 0.45];
+  const ROOF_HEAT = SNOW ? [0.55, 0.62, 0.97, 0.12] : [0.7, 0.74, 0.66, 0.78];
   const IRON = [
     [0.0, 0, 0, 12], [0.18, 40, 0, 110], [0.38, 140, 10, 150], [0.58, 225, 70, 40], [0.78, 255, 170, 0], [0.92, 255, 235, 110], [1.0, 255, 255, 255],
   ];

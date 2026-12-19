@@ -1569,6 +1569,7 @@
 
     if (state.mode === "overview") {
       const { ctx } = main.update(state, dt);
+      drawCamp(ctx);
       drawSensors(ctx);
       drawPaint(ctx);
       drawSteer(ctx);
@@ -1679,6 +1680,30 @@
   // with its name, grey while armed. A trip rings it for twenty seconds,
   // amber for one nobody can account for and blue for one TAK explains,
   // with the circle it could have been set off from.
+  // The camp's structures, named once you are close enough to tell them
+  // apart; from further out, one name for the lot.
+  function drawCamp(ctx) {
+    if (!W.snow || !W.buildings.length || state.mode !== "overview") return;
+    const a = main.project(0, 0);
+    const b = main.project(100, 0);
+    const k = Math.hypot(b.x - a.x, b.y - a.y) / 100;
+    if (k < 0.35) return;
+    ctx.save();
+    ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+    ctx.textAlign = "center";
+    const put = (text, x, y, dy) => {
+      const c = main.project(x, y);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(255,255,255,0.85)";
+      ctx.strokeText(text, c.x, c.y + dy);
+      ctx.fillStyle = "#3b454c";
+      ctx.fillText(text, c.x, c.y + dy);
+    };
+    if (k < 2.2) put("Camp", 85, 8, -14);
+    else for (const s of W.buildings) put(s.name, s.x, s.y, -8);
+    ctx.restore();
+  }
+
   function drawSensors(ctx) {
     if (!W.sensors.length || state.mode !== "overview") return;
     const k = (() => {

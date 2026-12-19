@@ -320,9 +320,11 @@ One page, two modes, about a minute of scripted activity.
   FIXED MAST" (it read as a control beside ZOOM); and a click outside the Layers box closes it; beyond the edge of the
   map data is black, not more land-coloured ground.
 - **Sensors on the trail** (snow world; palette "Scenario: sensors on the
-  trail", or `?world=snow&scenario=sensor-trip`). Six ground sensors along
-  the Range trail, five seismic and one acoustic, drawn as small diamonds
-  that ring for 20 s when tripped. The standing order is that a trip nobody
+  trail", or `?world=snow&scenario=sensor-trip`). Seven ground sensors on the
+  ways in to camp, six seismic and one acoustic, drawn as small diamonds
+  that ring for 20 s when tripped: an inner ring a couple of hundred metres
+  out (the trail each way, the wood's edge to the north, open ground to
+  the south) and strings further out on the trail. The standing order is that a trip nobody
   can account for sends the nearest free aircraft to look, without asking;
   the operator is asked about what it finds, with the picture. Three beats:
   the ground team walks past a sensor and is matched on TAK, so nothing is
@@ -336,6 +338,25 @@ One page, two modes, about a minute of scripted activity.
   TAK report are all mock: Spiri does not make ground sensors, and this
   assumes some third-party sensor that reports a position, a kind and a
   time onto the network.
+- **A camp at the command post** (snow world). Where there was a pad and a
+  mast in empty snow there is now what a small winter position has: a
+  command post tent by the mast, two sleeping tents and a warming tent,
+  two trucks and a tracked carrier parked beside the trail, a generator
+  and a fuel point set apart from the tents, stores, and a charging and
+  spares point by the pad. They are boxes, as the town's buildings are, so
+  they block sight and radio and are flown over. In thermal the tents are
+  a little warm, the vehicles warmer, the generator the hottest thing in
+  camp and the stores as cold as the ground. Each is named on the map when
+  you are close; from further out it says "Camp". A sentry (SENTRY-1, on
+  TAK) walks a short beat where the trail comes in from the east. All of
+  it is invented, from general knowledge of field camps and not from
+  anything this audience has told us.
+- **People seen together are one mark with a number.** On the map, person
+  detections within 12 m of each other draw as one yellow symbol with the
+  count on a badge ("2"), and the label says "2 people". It counts
+  companions whose own marks are hidden, which is the usual case: with the
+  people layer off, only the one being followed is drawn. The camera view's
+  contact pins already merged and counted.
 - **Other operators**: HAWK-2 is flying mu-5 by hand along the waterfront. Remoting into mu-5 *observes*
   it with the controls locked; Enter/Y asks HAWK-2 to hand it over.
 - **TAK**: a ground team and a convoy show as friendly contacts. Detections
@@ -733,6 +754,21 @@ green tasks (most visible in night). The YAML colours stay as they are.
     like one, under a title that says two.
   - Nothing here uses the command registry for the answers: they are
     buttons on a card.
+- **The camp is a guess.** What is in it, how far apart, and where the
+  sensors sit came from general knowledge. Somebody who has set one up
+  should say what is wrong: what a detachment of this size really brings,
+  where the vehicles and the generator go, how far out the sensors are
+  laid and in what pattern, and whether aircraft would launch from inside
+  the camp at all.
+  - Nobody is in the camp except the sentry. People walking between tents
+    would be warm bodies the mast camera reports all day; how should our
+    own people in our own camp be kept from raising detections?
+  - The two people walk up the trail straight into camp, and nothing
+    happens when they arrive.
+- **Counting people on one mark.** 12 m is a guess. Two people further
+  apart are two marks, a crowd is one mark with a large number, and the
+  count is of who was seen lately, not of who is there. Animals and
+  vehicles are not counted this way.
 
 ## Layout
 
