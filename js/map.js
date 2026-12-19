@@ -1185,7 +1185,8 @@
 
     function drawRobot(ctx, { r, g, top }, s, mini) {
       const sel = r.id === s.selected || r.id === s.possessed;
-      const st = statusOf(r);
+      const full = statusFull(r);
+      const st = full.level;
       r[mini ? "_mini" : "_screen"] = top;
 
       // Stem and ground shadow.
@@ -1291,10 +1292,51 @@
         if (st !== "ok") dots.push(STATUS[st]);
         const back = (r.kind === "ptz" ? size * 0.8 : size * 0.75) + 6;
         dots.forEach((c, i) => {
-          ctx.beginPath();
-          ctx.arc((i - (dots.length - 1) / 2) * 9, back, 3.5, 0, Math.PI * 2);
-          ctx.fillStyle = c;
-          ctx.fill();
+          const x = (i - (dots.length - 1) / 2) * 9;
+          if (full.cause === "other") {
+            ctx.beginPath();
+            ctx.arc(x, back, 3.5, 0, Math.PI * 2);
+            ctx.fillStyle = c;
+            ctx.fill();
+            return;
+          }
+          // A battery or a struck-out signal instead of the dot, so the map
+          // says which without a hover. Still behind the icon and turning
+          // with it for where it sits, but drawn upright so it can be read.
+          ctx.save();
+          ctx.translate(x, back + 2);
+          ctx.rotate(-ang);
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          const ink = "rgba(11,20,24,0.9)";
+          if (full.cause === "battery") {
+            // An almost empty cell: outline, nub, one sliver of charge.
+            ctx.fillStyle = ink;
+            ctx.fillRect(-7.5, -4.5, 15, 9);
+            ctx.fillRect(6.5, -2, 2.5, 4);
+            ctx.fillStyle = c;
+            ctx.fillRect(-6, -3, 12, 6);
+            ctx.fillRect(6.5, -1, 1.5, 2);
+            ctx.fillStyle = ink;
+            ctx.fillRect(-2.5, -1.75, 7.25, 3.5);
+          } else {
+            // Signal bars with a stroke through them.
+            const bars = [[-5.5, 3], [-1.5, 6], [2.5, 9]];
+            ctx.fillStyle = ink;
+            for (const [bx, h] of bars) ctx.fillRect(bx - 1, 4.5 - h - 1, 5, h + 2);
+            ctx.fillStyle = c;
+            for (const [bx, h] of bars) ctx.fillRect(bx, 4.5 - h, 3, h);
+            ctx.strokeStyle = ink;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-6.5, -4.5);
+            ctx.lineTo(6.5, 4.5);
+            ctx.stroke();
+            ctx.strokeStyle = c;
+            ctx.lineWidth = 1.75;
+            ctx.stroke();
+          }
+          ctx.restore();
         });
       }
       ctx.restore();
@@ -1718,13 +1760,16 @@
   function statusFull(r) {
     const unacked = W.alerts.filter((a) => a.robot === r.id && !a.acked && W.alertActive(a));
     const worst = (lvl) => unacked.find((a) => a.level === lvl);
-    if (r.battery < 15) return { level: "crit", why: `Battery critical (${Math.round(r.battery)}%)` };
+    // `cause` picks the mark on the map: a flat battery and a lost link were
+    // the same red dot, and they call for different things.
+    const cause = (a) => (a.key === "nolink" ? "link" : "other");
+    if (r.battery < 15) return { level: "crit", cause: "battery", why: `Battery critical (${Math.round(r.battery)}%)` };
     const c = worst("crit");
-    if (c) return { level: "crit", why: c.text };
-    if (r.battery < 25) return { level: "warn", why: `Battery low (${Math.round(r.battery)}%)` };
+    if (c) return { level: "crit", cause: cause(c), why: c.text };
+    if (r.battery < 25) return { level: "warn", cause: "battery", why: `Battery low (${Math.round(r.battery)}%)` };
     const wn = worst("warn");
-    if (wn) return { level: "warn", why: wn.text };
-    return { level: "ok", why: "" };
+    if (wn) return { level: "warn", cause: cause(wn), why: wn.text };
+    return { level: "ok", cause: null, why: "" };
   }
 
   function dot(ctx, x, y, r, color, outline = true) {
