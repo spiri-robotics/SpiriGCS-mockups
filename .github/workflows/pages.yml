@@ -20,7 +20,7 @@ jobs:
     steps:
       # Two sites from one repo. The address everybody has is the demo: it is
       # built from the commit named in the file demo-version and only changes
-      # when that file does. The latest main is at /next/, for trying things
+      # when that file does (HEAD in it means: follow main for now). The latest main is at /next/, for trying things
       # on a real browser without changing what a demo shows.
       - uses: actions/checkout@v4
         with:

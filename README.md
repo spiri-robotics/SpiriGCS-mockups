@@ -16,7 +16,7 @@ Live demo: <https://spiri-robotics.github.io/SpiriGCS-mockups/>, rebuilt by
 [.github/workflows/pages.yml](.github/workflows/pages.yml) on every push to
 `main`.
 
-**Two addresses.** https://spiri-robotics.github.io/SpiriGCS-mockups/ is the demo version: it stays as it is until the commit named in `demo-version` is changed. https://spiri-robotics.github.io/SpiriGCS-mockups/next/ is the latest `main`, rebuilt on every push.
+**Two addresses.** https://spiri-robotics.github.io/SpiriGCS-mockups/ is the demo version, built from the commit named in `demo-version`. That file says `HEAD` for now, so the demo follows `main` like the other address; put a commit there to hold it still. https://spiri-robotics.github.io/SpiriGCS-mockups/next/ is the latest `main`, rebuilt on every push.
 
 ## What's in it
 
